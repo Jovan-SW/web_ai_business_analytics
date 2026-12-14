@@ -17,7 +17,7 @@ export default function HeroSectionDemo() {
         subtitle="Connect your financial data, ERP systems, and daily operational spreadsheets into a single unified workflow. Automatically surface hidden cost leaks, audit margin health across departments, and receive prioritized executive recommendations to scale your profitability with total confidence."
         callToAction={{
           text: "Start Free Analysis",
-          href: "#register",
+          href: "/sign-up",
         }}
         secondaryCallToAction={{
           text: "Explore Live Demo",

@@ -218,7 +218,7 @@ export function StepBeamConnector({
       {/* =====================================================================
           2. MOBILE SVG MULTI-THREAD TRACING BEAM (< md screens)
           ===================================================================== */}
-      <div className="block md:hidden relative w-full h-24 sm:h-28 overflow-visible">
+      <div className="block md:hidden relative w-full h-16 sm:h-28 overflow-visible">
         <svg
           viewBox="0 0 360 120"
           fill="none"

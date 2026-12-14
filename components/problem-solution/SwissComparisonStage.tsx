@@ -100,24 +100,24 @@ export function SwissComparisonStage() {
     <section
       data-slot="ps-comparison-stage"
       aria-label="Interactive Comparison Stage"
-      className="w-full mb-16 select-none"
+      className="w-full mb-10 sm:mb-16 select-none"
     >
-      <div className="bg-white rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden">
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden">
         {/* ===================================================================
             1. TOP CONTROL RAIL
             =================================================================== */}
-        <div className="border-b border-[#18221E]/10 bg-[#F7F5F0]/80 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="border-b border-[#18221E]/10 bg-[#F7F5F0]/80 px-3.5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Left: Mode Switcher Tabs */}
           <div
             role="group"
             aria-label="Stage Mode Selector"
-            className="inline-flex rounded-xl border border-[#18221E]/12 p-1 bg-white shadow-2xs text-xs font-semibold"
+            className="grid grid-cols-3 w-full sm:w-auto sm:inline-flex rounded-xl border border-[#18221E]/12 p-1 bg-white shadow-2xs text-[10.5px] sm:text-xs font-semibold"
           >
             <button
               type="button"
               aria-pressed={mode === "manual"}
               onClick={() => handleModeChange("manual")}
-              className="relative px-3.5 py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg"
+              className="relative min-h-[42px] sm:min-h-0 px-2 sm:px-3.5 py-2 sm:py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg flex items-center justify-center text-center"
             >
               {mode === "manual" && (
                 <motion.span
@@ -127,13 +127,14 @@ export function SwissComparisonStage() {
                 />
               )}
               <span
-                className={`relative z-10 ${
+                className={`relative z-10 leading-tight ${
                   mode === "manual"
                     ? "text-white font-bold"
                     : "text-[#18221E]/70 hover:text-[#18221E]"
                 }`}
               >
-                Manual Method
+                <span className="sm:hidden">Manual</span>
+                <span className="hidden sm:inline">Manual Method</span>
               </span>
             </button>
 
@@ -141,7 +142,7 @@ export function SwissComparisonStage() {
               type="button"
               aria-pressed={mode === "compare"}
               onClick={() => handleModeChange("compare")}
-              className="relative px-3.5 py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg border-x border-[#18221E]/8"
+              className="relative min-h-[42px] sm:min-h-0 px-2 sm:px-3.5 py-2 sm:py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg border-x border-[#18221E]/8 flex items-center justify-center text-center"
             >
               {mode === "compare" && (
                 <motion.span
@@ -151,13 +152,14 @@ export function SwissComparisonStage() {
                 />
               )}
               <span
-                className={`relative z-10 flex items-center gap-1.5 ${
+                className={`relative z-10 flex items-center justify-center gap-1 sm:gap-1.5 leading-tight ${
                   mode === "compare"
                     ? "text-white font-bold"
                     : "text-[#18221E]/70 hover:text-[#18221E]"
                 }`}
               >
-                <span>Compare Split</span>
+                <span className="sm:hidden">Split</span>
+                <span className="hidden sm:inline">Compare Split</span>
                 <span className="text-[10px] opacity-80 tabular-nums">
                   ({displaySplit}%)
                 </span>
@@ -168,7 +170,7 @@ export function SwissComparisonStage() {
               type="button"
               aria-pressed={mode === "ai"}
               onClick={() => handleModeChange("ai")}
-              className="relative px-3.5 py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg"
+              className="relative min-h-[42px] sm:min-h-0 px-2 sm:px-3.5 py-2 sm:py-1.5 uppercase tracking-wider transition-colors z-10 rounded-lg flex items-center justify-center text-center"
             >
               {mode === "ai" && (
                 <motion.span
@@ -178,7 +180,7 @@ export function SwissComparisonStage() {
                 />
               )}
               <span
-                className={`relative z-10 ${
+                className={`relative z-10 leading-tight ${
                   mode === "ai"
                     ? "text-white font-bold"
                     : "text-[#18221E]/70 hover:text-[#18221E]"
@@ -213,62 +215,62 @@ export function SwissComparisonStage() {
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          className="relative w-full min-h-[660px] sm:min-h-[580px] lg:min-h-[520px] overflow-hidden bg-[#FAF8F5] cursor-ew-resize"
+          className="relative w-full min-h-[700px] sm:min-h-[580px] lg:min-h-[520px] overflow-hidden bg-[#FAF8F5] cursor-ew-resize touch-pan-y"
         >
           {/* =================================================================
               LAYER 1 (BASE: MANUAL SPREADSHEETS)
               ================================================================= */}
-          <div className="absolute inset-0 w-full h-full bg-[#F5F1E8]/70 p-5 sm:p-8 flex flex-col justify-between overflow-x-auto">
+          <div className="absolute inset-0 w-full h-full bg-[#F5F1E8]/70 p-4 sm:p-8 flex flex-col justify-between overflow-x-auto">
             <div>
               {/* Header strip */}
-              <div className="pb-3 mb-4 border-b border-[#18221E]/10">
-                <span className="text-xs uppercase tracking-wider px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 font-bold inline-block">
+              <div className="pb-2.5 sm:pb-3 mb-3 sm:mb-4 border-b border-[#18221E]/10">
+                <span className="text-[11px] sm:text-xs uppercase tracking-wider px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-500/25 text-rose-700 font-bold inline-block">
                   {before.badge}
                 </span>
               </div>
 
-              <h3 className="text-base sm:text-lg font-bold text-[#18221E] mb-3 tracking-tight">
+              <h3 className="text-sm sm:text-lg font-bold text-[#18221E] mb-3 tracking-tight">
                 {before.title}
               </h3>
 
               {/* Dense Spreadsheet Matrix with Rounded Frame */}
-              <div className="overflow-x-auto border border-[#18221E]/10 rounded-2xl bg-white shadow-xs mb-4">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F5F0] border-b border-[#18221E]/10 text-[#18221E] text-xs font-semibold uppercase tracking-wider">
+              <div className="overflow-x-auto border border-[#18221E]/10 rounded-xl sm:rounded-2xl bg-white shadow-xs mb-3.5 sm:mb-4">
+                <table className="w-full text-left text-[11px] sm:text-xs">
+                  <thead className="bg-[#F7F5F0] border-b border-[#18221E]/10 text-[#18221E] text-[10px] sm:text-xs font-semibold uppercase tracking-wider">
                     <tr>
-                      <th className="p-2.5 border-r border-[#18221E]/8 text-[#18221E] text-center w-8">
+                      <th className="hidden sm:table-cell p-2.5 border-r border-[#18221E]/8 text-[#18221E] text-center w-8">
                         #
                       </th>
-                      <th className="p-2.5 border-r border-[#18221E]/8">
+                      <th className="p-2 sm:p-2.5 border-r border-[#18221E]/8">
                         Date
                       </th>
-                      <th className="p-2.5 border-r border-[#18221E]/8">
+                      <th className="p-2 sm:p-2.5 border-r border-[#18221E]/8">
                         Transaction Item
                       </th>
-                      <th className="p-2.5 border-r border-[#18221E]/8">
+                      <th className="p-2 sm:p-2.5 border-r border-[#18221E]/8">
                         Gross Revenue
                       </th>
-                      <th className="p-2.5">Diagnostic Friction</th>
+                      <th className="p-2 sm:p-2.5">Diagnostic Friction</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#18221E]/8 text-xs">
+                  <tbody className="divide-y divide-[#18221E]/8 text-[11px] sm:text-xs">
                     {before.rawSpreadsheetRows.map((row, idx) => (
                       <tr key={row.id} className="hover:bg-[#F7F5F0]/60 transition-colors">
-                        <td className="p-2.5 text-[#18221E] text-center border-r border-[#18221E]/8 tabular-nums">
+                        <td className="hidden sm:table-cell p-2.5 text-[#18221E] text-center border-r border-[#18221E]/8 tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="p-2.5 text-[#18221E] whitespace-nowrap border-r border-[#18221E]/8 tabular-nums">
+                        <td className="p-2 sm:p-2.5 text-[#18221E] whitespace-nowrap border-r border-[#18221E]/8 tabular-nums">
                           {row.date}
                         </td>
-                        <td className="p-2.5 font-medium text-[#18221E] border-r border-[#18221E]/8">
+                        <td className="p-2 sm:p-2.5 font-medium text-[#18221E] border-r border-[#18221E]/8">
                           {row.item}
                         </td>
-                        <td className="p-2.5 text-[#18221E] tabular-nums border-r border-[#18221E]/8 font-semibold">
+                        <td className="p-2 sm:p-2.5 text-[#18221E] tabular-nums border-r border-[#18221E]/8 font-semibold">
                           {row.revenue}
                         </td>
-                        <td className="p-2.5">
+                        <td className="p-2 sm:p-2.5">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider ${
+                            className={`inline-block px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-bold uppercase tracking-wider ${
                               row.status === "error"
                                 ? "bg-rose-50 text-rose-700 border border-rose-200"
                                 : row.status === "duplicate"
@@ -288,11 +290,11 @@ export function SwissComparisonStage() {
 
             {/* Bottom strip: Diagnostic friction cards */}
             <div className="pt-3 border-t border-[#18221E]/10">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 md:gap-2.5">
                 {before.manualPainNotes.map((note, idx) => (
                   <div
                     key={idx}
-                    className="p-2.5 bg-rose-50/80 border border-rose-200/80 rounded-xl text-xs text-[#18221E] leading-relaxed shadow-2xs"
+                    className="p-2.5 bg-rose-50/80 border border-rose-200/80 rounded-xl text-[11.5px] sm:text-xs text-[#18221E] leading-snug sm:leading-relaxed shadow-2xs"
                   >
                     {note}
                   </div>
@@ -306,7 +308,7 @@ export function SwissComparisonStage() {
               ================================================================= */}
           <motion.div
             style={{ clipPath }}
-            className="absolute inset-0 w-full h-full bg-[#0D1E1B] text-white p-5 sm:p-8 flex flex-col justify-between overflow-hidden pointer-events-none"
+            className="absolute inset-0 w-full h-full bg-[#0D1E1B] text-white p-4 sm:p-8 flex flex-col justify-between overflow-hidden pointer-events-none"
           >
             {/* Faint Construction Grid Overlay */}
             {showGridOverlay && (
@@ -317,32 +319,32 @@ export function SwissComparisonStage() {
 
             <div className="relative z-20">
               {/* Header strip */}
-              <div className="pb-3 mb-4 border-b border-white/10">
-                <span className="text-xs uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-bold inline-block">
+              <div className="pb-2.5 sm:pb-3 mb-3 sm:mb-4 border-b border-white/10">
+                <span className="text-[11px] sm:text-xs uppercase tracking-wider px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 font-bold inline-block">
                   {after.badge}
                 </span>
               </div>
 
-              <h3 className="text-base sm:text-lg font-bold text-white mb-4 tracking-tight">
+              <h3 className="text-sm sm:text-lg font-bold text-white mb-3 sm:mb-4 tracking-tight">
                 {after.title}
               </h3>
 
-              {/* Top 3-Column KPI Grid with Rounded Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+              {/* Top 3-Column KPI Grid with Rounded Cards (Compact 3-up on mobile to avoid clipping) */}
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-3.5 sm:mb-5">
                 {after.kpis.map((kpi) => (
                   <div
                     key={kpi.id}
-                    className="p-3.5 sm:p-4 rounded-2xl border border-white/10 bg-[#142A25] shadow-sm flex flex-col justify-between"
+                    className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border border-white/10 bg-[#142A25] shadow-sm flex flex-col justify-between min-w-0"
                   >
-                    <span className="text-xs uppercase tracking-wider text-emerald-300/80 font-semibold block mb-1">
+                    <span className="text-[9.5px] sm:text-xs uppercase tracking-wider text-emerald-300/80 font-semibold block mb-1 truncate">
                       {kpi.label}
                     </span>
-                    <div className="text-2xl sm:text-3xl font-extrabold text-white tabular-nums tracking-tight">
+                    <div className="text-base sm:text-3xl font-extrabold text-white tabular-nums tracking-tight truncate">
                       {kpi.value}
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-xs">
+                    <div className="mt-1 flex items-center justify-between text-[10px] sm:text-xs">
                       <span
-                        className={`font-semibold ${
+                        className={`font-semibold truncate ${
                           kpi.trend === "up"
                             ? "text-emerald-400"
                             : kpi.trend === "down"
@@ -361,22 +363,22 @@ export function SwissComparisonStage() {
               </div>
 
               {/* Bottom Split (2 Columns: SVG Chart + AI Business Assistant Exchange) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
                 {/* Left: Line Graph (5 cols) */}
-                <div className="lg:col-span-5 border border-white/10 p-4 rounded-2xl bg-[#142A25] flex flex-col justify-between shadow-sm">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10">
-                    <span className="text-xs uppercase tracking-wider text-emerald-200/80 font-semibold">
+                <div className="lg:col-span-5 border border-white/10 p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#142A25] flex flex-col justify-between shadow-sm">
+                  <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-white/10">
+                    <span className="text-[10.5px] sm:text-xs uppercase tracking-wider text-emerald-200/80 font-semibold truncate">
                       Real-Time Margin Reconciliation
                     </span>
-                    <span className="text-xs text-emerald-400 font-bold tabular-nums">
+                    <span className="text-[11px] sm:text-xs text-emerald-400 font-bold tabular-nums shrink-0">
                       +18.4% Run-Rate
                     </span>
                   </div>
 
                   {/* SVG Trend Curve */}
-                  <div className="w-full my-auto py-2">
+                  <div className="w-full my-auto py-1 sm:py-2">
                     <svg
-                      className="w-full h-24 sm:h-28 overflow-visible"
+                      className="w-full h-20 sm:h-28 overflow-visible"
                       viewBox="0 0 300 100"
                       fill="none"
                       preserveAspectRatio="none"
@@ -442,28 +444,28 @@ export function SwissComparisonStage() {
                 </div>
 
                 {/* Right: AI Business Assistant Exchange (7 cols) */}
-                <div className="lg:col-span-7 border border-white/10 p-4 rounded-2xl bg-[#142A25] flex flex-col justify-between space-y-2.5 shadow-sm">
-                  <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
-                    <span className="text-xs uppercase tracking-wider text-emerald-300/80 font-semibold block mb-0.5">
+                <div className="lg:col-span-7 border border-white/10 p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-[#142A25] flex flex-col justify-between space-y-2 sm:space-y-2.5 shadow-sm">
+                  <div className="p-2.5 sm:p-3 bg-white/5 border border-white/10 rounded-xl">
+                    <span className="text-[10.5px] sm:text-xs uppercase tracking-wider text-emerald-300/80 font-semibold block mb-0.5">
                       Executive Query
                     </span>
-                    <p className="text-zinc-100 text-xs font-medium leading-relaxed">
+                    <p className="text-zinc-100 text-[11.5px] sm:text-xs font-medium leading-snug sm:leading-relaxed">
                       &quot;{after.aiBotExchange.question}&quot;
                     </p>
                   </div>
 
-                  <div className="p-3 bg-[#134E4A]/60 border border-[#134E4A] rounded-xl">
-                    <span className="text-xs uppercase tracking-wider text-[#D97706] font-bold block mb-0.5">
+                  <div className="p-2.5 sm:p-3 bg-[#134E4A]/60 border border-[#134E4A] rounded-xl">
+                    <span className="text-[10.5px] sm:text-xs uppercase tracking-wider text-[#D97706] font-bold block mb-0.5">
                       Copilot Root Cause Synthesis
                     </span>
-                    <p className="text-emerald-50 text-xs leading-relaxed">
+                    <p className="text-emerald-50 text-[11.5px] sm:text-xs leading-snug sm:leading-relaxed">
                       {after.aiBotExchange.answer}
                     </p>
                   </div>
 
                   {/* Warm Amber Action Tag Bar */}
-                  <div className="bg-[#D97706] text-white px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 shadow-xs">
-                    <span className="text-xs font-bold tracking-wide truncate">
+                  <div className="bg-[#D97706] text-white px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl flex items-center justify-between gap-2 shadow-xs">
+                    <span className="text-[11px] sm:text-xs font-bold tracking-wide truncate">
                       {after.aiBotExchange.actionTag}
                     </span>
                     <span className="text-[10px] px-2 py-0.5 bg-black/20 text-white font-bold rounded-lg shrink-0 uppercase tracking-wider">
@@ -485,7 +487,7 @@ export function SwissComparisonStage() {
             <div className="w-full h-full bg-gradient-to-b from-[#134E4A] via-[#D97706] to-[#134E4A] shadow-[0_0_12px_rgba(217,119,6,0.4)]" />
 
             <div
-              className={`w-10 h-10 bg-white text-[#18221E] border-2 border-[#134E4A] flex items-center justify-center cursor-ew-resize rounded-2xl shadow-xl pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-xs font-bold transition-transform duration-150 ${
+              className={`w-11 h-11 sm:w-10 sm:h-10 bg-white text-[#18221E] border-2 border-[#134E4A] flex items-center justify-center cursor-ew-resize touch-none rounded-2xl shadow-xl pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-xs font-bold transition-transform duration-150 ${
                 isDragging ? "scale-110 ring-4 ring-[#D97706]/30" : "hover:scale-105"
               }`}
             >

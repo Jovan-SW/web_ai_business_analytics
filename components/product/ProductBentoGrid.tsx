@@ -86,14 +86,14 @@ function AutoLayoutDashboardCard({
         className="w-full rounded-2xl bg-black/40 border border-white/[0.07] p-4 sm:p-5 relative overflow-hidden backdrop-blur-xs"
       >
         {/* Subtle Live Toggle Pill Header */}
-        <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-white/[0.06]">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-3.5 h-3.5 text-[#D97706]" />
-            <span className="text-[11px] font-mono font-bold text-white/90 uppercase tracking-wider">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-3.5 border-b border-white/[0.06]">
+          <div className="flex items-center gap-2 min-w-0">
+            <BarChart3 className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+            <span className="text-[11px] font-mono font-bold text-white/90 uppercase tracking-wider truncate">
               Mode: Revenue Breakdown
             </span>
           </div>
-          <span className="text-[10px] font-mono text-white/40 tracking-tight">
+          <span className="text-[10px] font-mono text-white/45 tracking-tight shrink-0">
             Auto-partitioned • 100% Volume
           </span>
         </div>
@@ -110,13 +110,13 @@ function AutoLayoutDashboardCard({
           >
             {data.bentoBars.map((bar, index) => (
               <div key={`${activeIndustry}-${bar.label}`} className="group/bar">
-                <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-                  <span className="text-white/80 font-medium truncate max-w-[220px] sm:max-w-none">
+                <div className="flex items-center justify-between gap-2 text-xs font-mono mb-1.5">
+                  <span className="text-white/80 font-medium truncate min-w-0 flex-1">
                     {bar.label}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-white/50 text-[11px]">{bar.amount}</span>
-                    <span className="font-bold text-[#D97706] text-xs">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-white/50 text-[11px] tabular-nums">{bar.amount}</span>
+                    <span className="font-bold text-[#D97706] text-xs tabular-nums">
                       {bar.percentage}
                     </span>
                   </div>
@@ -372,15 +372,15 @@ function ContextualAiBusinessBotCard({
         {/* Input Bar Mockup */}
         <div className="pt-2 border-t border-white/[0.06]">
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/[0.03] border border-white/[0.07]">
-            <span className="text-[10px] font-mono text-white/40 truncate">
+            <span className="text-[11px] sm:text-[10px] font-mono text-white/45 truncate">
               {data.chatScenario.followUpHint}
             </span>
             <button
               type="button"
               aria-label="Send query"
-              className="w-5 h-5 rounded-md bg-[#134E4A] hover:bg-[#0F3F3C] text-white flex items-center justify-center shrink-0 transition-colors"
+              className="w-8 h-8 sm:w-5 sm:h-5 rounded-lg sm:rounded-md bg-[#134E4A] hover:bg-[#0F3F3C] text-white flex items-center justify-center shrink-0 transition-colors"
             >
-              <ArrowRight className="w-3 h-3" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
             </button>
           </div>
         </div>
@@ -466,8 +466,8 @@ function SmartAnomalyRadarCard({
                 <span className="text-[10px] font-mono text-white/40">{item.time}</span>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <h5 className="text-xs sm:text-[13px] font-bold text-white tracking-tight">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                <h5 className="text-xs sm:text-[13px] font-bold text-white tracking-tight min-w-0">
                   {item.title}
                 </h5>
                 <span className="font-mono text-[11px] font-semibold text-[#D97706] bg-[#D97706]/10 px-2 py-0.5 rounded border border-[#D97706]/20 shrink-0">
@@ -588,8 +588,14 @@ function ZeroFrictionPipelineCard() {
           </svg>
         </div>
 
+        {/* Mobile Vertical Connector Line Behind Stacked Nodes (< md) */}
+        <div
+          aria-hidden="true"
+          className="md:hidden absolute left-[43px] top-12 bottom-12 w-px bg-gradient-to-b from-[#D97706]/55 via-[#134E4A]/80 to-[#10B981]/55 pointer-events-none z-0"
+        />
+
         {/* 3 Nodes Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 relative z-10">
           {pipelineNodes.map((node, nodeIdx) => {
             const Icon = node.icon;
             const isPulseActive = activeStepPulse === nodeIdx;
@@ -604,15 +610,15 @@ function ZeroFrictionPipelineCard() {
                   delay: 0.15 + nodeIdx * 0.1,
                   ease: EASE_TASTE,
                 }}
-                className={`p-4 rounded-xl border transition-all duration-300 flex flex-col items-center text-center relative ${
+                className={`p-3.5 md:p-4 rounded-xl border transition-all duration-300 flex flex-row md:flex-col items-center text-left md:text-center gap-3.5 md:gap-0 relative ${
                   isPulseActive
-                    ? "bg-white/[0.08] border-white/20 shadow-md scale-[1.02]"
+                    ? "bg-white/[0.08] border-white/20 shadow-md scale-[1.01] md:scale-[1.02]"
                     : "bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.05]"
                 }`}
               >
                 {/* Node Step Badge & Icon with Synchronized Rhythmic Ring */}
                 <div
-                  className={`relative w-12 h-12 rounded-2xl flex items-center justify-center mb-3 transition-all duration-300 ${
+                  className={`relative w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 md:mb-3 transition-all duration-300 ${
                     isPulseActive
                       ? "bg-white/10 ring-2 ring-[#D97706]/70 shadow-[0_0_24px_rgba(217,119,6,0.35)]"
                       : "bg-white/[0.04] ring-1 ring-white/10"
@@ -628,12 +634,14 @@ function ZeroFrictionPipelineCard() {
                   </span>
                 </div>
 
-                <h5 className="text-sm font-bold text-white tracking-tight">
-                  {node.title}
-                </h5>
-                <p className="text-[11px] font-mono text-white/50 mt-1 leading-relaxed">
-                  {node.sub}
-                </p>
+                <div className="min-w-0">
+                  <h5 className="text-sm font-bold text-white tracking-tight">
+                    {node.title}
+                  </h5>
+                  <p className="text-[11px] font-mono text-white/55 mt-0.5 md:mt-1 leading-relaxed">
+                    {node.sub}
+                  </p>
+                </div>
               </motion.div>
             );
           })}
@@ -656,11 +664,11 @@ export function ProductBentoGrid({
   return (
     <section className="w-full">
       {/* Bento Sub-headline Header */}
-      <div className="mb-8 sm:mb-10">
-        <span className="text-xs font-mono font-bold uppercase tracking-[0.24em] text-[#D97706]">
+      <div className="mb-6 sm:mb-10">
+        <span className="text-[11px] sm:text-xs font-mono font-bold uppercase tracking-[0.2em] sm:tracking-[0.24em] text-[#D97706]">
           ASYMMETRIC CORE ENGINES
         </span>
-        <h3 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[#18221E] mt-2">
+        <h3 className="text-[24px]/[1.2] sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[#18221E] mt-2">
           Four Core Engines Driving Executive Velocity
         </h3>
       </div>

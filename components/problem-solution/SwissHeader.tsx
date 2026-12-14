@@ -6,14 +6,13 @@ import {
   useScroll,
   useTransform,
   useSpring,
-  useReducedMotion,
 } from "framer-motion";
 import { SECTION_HEADER } from "./problem-solution-data";
-import { SwissHairline } from "./swiss-motion";
+import { SwissHairline, useSafeReducedMotion } from "./swiss-motion";
 
 export function SwissHeader() {
   const headerRef = useRef<HTMLElement>(null);
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useSafeReducedMotion();
   const [activeSilo, setActiveSilo] = useState<number | null>(null);
   const [hoveredDay, setHoveredDay] = useState<number | null>(null);
 
@@ -107,12 +106,16 @@ export function SwissHeader() {
   ];
 
   return (
-    <div style={{ perspective: "1200px" }} className="w-full mb-14 sm:mb-20">
+    <div style={{ perspective: "1200px" }} className="w-full mb-10 sm:mb-20">
       <motion.header
         ref={headerRef}
         data-slot="ps-header"
-        style={shouldReduceMotion ? {} : { scale, rotateX, y, opacity }}
-        className="w-full bg-white rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden select-none origin-top will-change-transform"
+        style={
+          shouldReduceMotion
+            ? { scale: 1, rotateX: 0, y: 0, opacity: 1 }
+            : { scale, rotateX, y, opacity }
+        }
+        className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden select-none origin-top will-change-transform max-md:!opacity-100 max-md:!transform-none"
       >
         {/* ===================================================================
             MAIN ASYMMETRIC GRID SPLIT (8 cols Left / 4 cols Right)
@@ -121,10 +124,10 @@ export function SwissHeader() {
           {/* =================================================================
               LEFT CELL (8 COLS): HEADLINE + TOPOLOGY VISUAL
               ================================================================= */}
-          <div className="lg:col-span-8 p-6 sm:p-10 lg:p-12 lg:border-r lg:border-[#18221E]/10 flex flex-col justify-between bg-white">
+          <div className="lg:col-span-8 p-5 sm:p-10 lg:p-12 lg:border-r lg:border-[#18221E]/10 flex flex-col justify-between bg-white">
             <div>
               {/* Clean Eyebrow */}
-              <div className="mb-4">
+              <div className="mb-3 sm:mb-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
                   Problem and Solution
                 </span>
@@ -133,7 +136,7 @@ export function SwissHeader() {
               {/* Monumental Headline */}
               <h2
                 id="problem-solution-heading"
-                className="text-3xl sm:text-5xl lg:text-[54px] font-extrabold tracking-tight leading-[1.08] text-[#18221E]"
+                className="text-[28px]/[1.12] sm:text-5xl lg:text-[54px] font-extrabold tracking-tight sm:leading-[1.08] text-[#18221E]"
               >
                 <span>Business data piles up,</span>
                 <br />
@@ -143,7 +146,7 @@ export function SwissHeader() {
               </h2>
 
               {/* High-Conviction Subtitle */}
-              <p className="mt-4 text-base sm:text-lg text-[#18221E] max-w-2xl leading-relaxed font-normal">
+              <p className="mt-3.5 sm:mt-4 text-[15px] sm:text-lg text-[#18221E] max-w-2xl leading-relaxed font-normal">
                 Daily transactions, merchant banking fees, and marketing spend stay
                 trapped in disconnected spreadsheets. Founders waste hours manually
                 stitching numbers while critical margin leakages go unnoticed.
@@ -152,10 +155,10 @@ export function SwissHeader() {
               {/* =============================================================
                   DATA FRAGMENTATION TOPOLOGY VISUAL
                   ============================================================= */}
-              <div className="mt-8 pt-6 border-t border-[#18221E]/10">
-                <div className="rounded-2xl border border-[#18221E]/12 bg-[#FAF8F5] p-5 sm:p-6 shadow-xs relative overflow-hidden">
+              <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-[#18221E]/10">
+                <div className="rounded-2xl border border-[#18221E]/12 bg-[#FAF8F5] p-4 sm:p-6 shadow-xs relative overflow-hidden">
                   {/* Visual Header */}
-                  <div className="flex items-center justify-between pb-3 mb-4 border-b border-[#18221E]/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#18221E]/10">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#18221E]">
                       Data Silo Topology
                     </span>
@@ -191,12 +194,12 @@ export function SwissHeader() {
                               : "bg-white/95 border-[#18221E]/10 hover:border-[#134E4A]/40 hover:shadow-sm"
                           }`}
                         >
-                          <div className="flex items-center justify-between mb-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                             <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-[#18221E]/5 text-[#18221E]">
                               {silo.badge}
                             </span>
                             <span
-                              className={`text-[11px] font-bold px-1.5 py-0.5 rounded ${silo.color}`}
+                              className={`text-[11px] font-bold px-1.5 py-0.5 rounded shrink-0 ${silo.color}`}
                             >
                               {silo.variance}
                             </span>
@@ -428,16 +431,28 @@ export function SwissHeader() {
                     <span className="uppercase tracking-wider">Hours Lost per Day</span>
                     <span>Total: 5.2 hrs</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-2 items-end h-14">
+                  <div className="grid grid-cols-5 gap-2 items-end h-16 sm:h-14">
                     {weeklyFriction.map((item, idx) => {
                       const isHovered = hoveredDay === idx;
                       const heightPercent = `${(item.hours / 1.5) * 100}%`;
                       return (
                         <div
                           key={item.day}
+                          role="button"
+                          tabIndex={0}
+                          aria-pressed={isHovered}
                           onMouseEnter={() => setHoveredDay(idx)}
                           onMouseLeave={() => setHoveredDay(null)}
-                          className="h-full flex flex-col justify-end items-center cursor-pointer group"
+                          onClick={() =>
+                            setHoveredDay((prev) => (prev === idx ? null : idx))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setHoveredDay((prev) => (prev === idx ? null : idx));
+                            }
+                          }}
+                          className="h-full flex flex-col justify-end items-center cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706] rounded"
                         >
                           <div
                             style={{ height: heightPercent }}
@@ -455,16 +470,17 @@ export function SwissHeader() {
                     })}
                   </div>
 
-                  {/* Micro Tooltip on Hover */}
-                  <div className="min-h-[22px] mt-2">
+                  {/* Micro Tooltip on Hover / Tap */}
+                  <div className="min-h-[26px] sm:min-h-[22px] mt-2">
                     {hoveredDay !== null ? (
-                      <p className="text-xs text-[#D97706] bg-black/30 px-2 py-1 rounded border border-white/10 truncate font-medium">
+                      <p className="text-xs text-[#F59E0B] bg-black/30 px-2.5 py-1.5 sm:px-2 sm:py-1 rounded border border-white/10 leading-snug sm:truncate font-medium">
                         {weeklyFriction[hoveredDay].day}: {weeklyFriction[hoveredDay].hours}h —{" "}
                         {weeklyFriction[hoveredDay].task}
                       </p>
                     ) : (
-                      <p className="text-xs text-emerald-200/50 truncate">
-                        Hover bars to inspect friction drivers
+                      <p className="text-xs text-emerald-200/60 sm:text-emerald-200/50 truncate">
+                        <span className="sm:hidden">Tap bars to inspect friction drivers</span>
+                        <span className="hidden sm:inline">Hover bars to inspect friction drivers</span>
                       </p>
                     )}
                   </div>

@@ -120,7 +120,7 @@ export function HeroProductStage({
       className="relative w-full [perspective:1400px] py-4 sm:py-6"
     >
       {/* Industry Selector Controls (Responsive Grid, Never Clipped on Mobile) */}
-      <div className="w-full max-w-xl mx-auto mb-6 sm:mb-8 px-2 sm:px-0">
+      <div className="w-full max-w-xl mx-auto mb-5 sm:mb-8">
         <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-black/40 border border-white/[0.08] backdrop-blur-md">
           {(["saas", "retail", "logistics"] as IndustryKey[]).map((key) => {
             const isSelected = activeKey === key;
@@ -129,13 +129,13 @@ export function HeroProductStage({
                 key={key}
                 type="button"
                 onClick={() => handleSelectIndustry(key)}
-                className={`w-full py-2 sm:py-2.5 px-1 sm:px-3 rounded-xl text-center transition-all duration-200 cursor-pointer ${
+                className={`w-full min-h-[44px] py-2 px-1.5 sm:py-2.5 sm:px-3 rounded-xl text-center transition-all duration-200 cursor-pointer flex items-center justify-center active:scale-[0.98] ${
                   isSelected
                     ? "bg-[#134E4A] text-white shadow-md font-bold border border-white/10"
-                    : "text-white/60 hover:text-white hover:bg-white/[0.04] font-medium border border-transparent"
+                    : "text-white/65 hover:text-white hover:bg-white/[0.04] font-medium border border-transparent"
                 }`}
               >
-                <span className="block text-[10.5px] sm:text-xs tracking-tight font-semibold truncate">
+                <span className="block text-[11px] sm:text-xs leading-tight tracking-tight font-semibold sm:truncate">
                   {key === "saas"
                     ? "SaaS Subscription"
                     : key === "retail"
@@ -157,28 +157,28 @@ export function HeroProductStage({
           opacity,
           transformStyle: "preserve-3d",
         }}
-        className="relative w-full rounded-2xl bg-[#0C0C0F] border border-white/[0.08] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.85)] overflow-hidden"
+        className="relative w-full rounded-2xl bg-[#0C0C0F] border border-white/[0.08] shadow-[0_30px_90px_-20px_rgba(0,0,0,0.85)] overflow-hidden max-md:!opacity-100 max-md:!transform-none"
       >
         {/* 1. Animated Outer Border Beam (21st.dev signature) */}
         <BorderBeam size={220} duration={10} colorFrom="#D97706" colorTo="#134E4A" />
 
         {/* 2. Minimal App Chrome Top Bar */}
-        <div className="px-4 sm:px-6 py-3.5 bg-white/[0.02] border-b border-white/[0.07] flex items-center justify-between">
+        <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 bg-white/[0.02] border-b border-white/[0.07] flex items-center justify-between gap-2">
           {/* Left: Window Dots & Breadcrumb */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
               <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
               <span className="w-2.5 h-2.5 rounded-full bg-white/20" />
             </div>
-            <span className="text-[#134E4A]/40 font-mono text-xs">|</span>
-            <span className="font-mono text-xs text-white/60 truncate max-w-[180px] sm:max-w-none">
+            <span className="text-[#134E4A]/40 font-mono text-xs shrink-0">|</span>
+            <span className="font-mono text-[11px] sm:text-xs text-white/65 truncate">
               {currentData.workspaceName}
             </span>
           </div>
 
           {/* Right: Plain Minimal Label (Zero Bubbles) */}
-          <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             <span className="font-mono text-[11px] text-white/40">
               Jovix Intelligence Core
             </span>
@@ -190,49 +190,49 @@ export function HeroProductStage({
           {/* ======================================================= */}
           {/* LEFT PANEL (4-Col Desktop): Raw Ingestion Stream        */}
           {/* ======================================================= */}
-          <div className="lg:col-span-4 p-5 sm:p-6 flex flex-col justify-between relative bg-black/30 overflow-hidden">
+          <div className="lg:col-span-4 p-4 sm:p-6 flex flex-col justify-between relative bg-black/30 overflow-hidden">
             {/* Slow AI Scanline Sweeping Effect */}
             <ScanlineEffect color="#D97706" duration={4.2} />
 
             <div>
               {/* Header */}
-              <div className="flex items-center justify-between mb-4">
-                <div>
+              <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
+                <div className="min-w-0">
                   <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-white/90">
                     Raw Ingestion Stream
                   </h4>
-                  <p className="text-[11px] font-mono text-white/40 mt-0.5">
+                  <p className="text-[11px] font-mono text-white/45 mt-0.5 truncate">
                     Unstructured Multi-Source Transactions
                   </p>
                 </div>
-                <span className="text-[10px] font-mono text-[#D97706] bg-[#D97706]/10 px-2 py-0.5 rounded border border-[#D97706]/20">
+                <span className="text-[10px] font-mono text-[#D97706] bg-[#D97706]/10 px-2 py-0.5 rounded border border-[#D97706]/20 shrink-0">
                   Live Buffer
                 </span>
               </div>
 
               {/* Monospace 5-Row Raw Ledger Table */}
-              <div className="space-y-2 mt-4">
+              <div className="space-y-2 mt-3 sm:mt-4">
                 {currentData.rawRows.map((row) => (
                   <div
                     key={row.id}
-                    className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.05] hover:border-white/[0.12] transition-colors flex items-center justify-between text-xs font-mono"
+                    className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.05] hover:border-white/[0.12] transition-colors flex items-center justify-between gap-2 text-xs font-mono"
                   >
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-white/90">
+                        <span className="font-semibold text-white/90 shrink-0">
                           {row.id}
                         </span>
-                        <span className="text-[10px] text-white/40">
+                        <span className="text-[10px] text-white/40 truncate">
                           {row.date}
                         </span>
                       </div>
-                      <p className="text-[11px] text-white/55 truncate max-w-[150px] sm:max-w-[190px] mt-0.5">
+                      <p className="text-[11px] text-white/55 truncate mt-0.5">
                         {row.source}
                       </p>
                     </div>
 
-                    <div className="text-right">
-                      <p className="font-bold text-white tracking-tight">
+                    <div className="text-right shrink-0">
+                      <p className="font-bold text-white tracking-tight tabular-nums">
                         {row.amount}
                       </p>
                       <span
@@ -258,10 +258,10 @@ export function HeroProductStage({
           {/* ======================================================= */}
           <div
             key={activeKey}
-            className="lg:col-span-8 p-5 sm:p-7 flex flex-col justify-between bg-black/10"
+            className="lg:col-span-8 p-4 sm:p-7 flex flex-col justify-between bg-black/10"
           >
             {/* Top Row: 3 Crisp KPI Mini-Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3.5 mb-5 sm:mb-6">
               {currentData.kpis.map((kpi, idx) => (
                 <motion.div
                   key={`${activeKey}-${kpi.label}`}
@@ -305,14 +305,15 @@ export function HeroProductStage({
             </div>
 
             {/* Main Interactive Chart Canvas: Custom SVG Cubic Spline Area Chart */}
-            <div className="relative p-4 sm:p-5 rounded-xl bg-white/[0.015] border border-white/[0.06] overflow-hidden">
-              <div className="flex items-center justify-between mb-2">
+            <div className="relative p-3.5 sm:p-5 rounded-xl bg-white/[0.015] border border-white/[0.06] overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div>
                   <h4 className="text-xs font-mono font-bold text-white uppercase tracking-wider">
                     Audited Revenue Curve
                   </h4>
-                  <p className="text-[11px] font-mono text-white/40">
-                    Hover across columns to inspect exact values
+                  <p className="text-[11px] font-mono text-white/45">
+                    <span className="sm:hidden">Tap columns to inspect values</span>
+                    <span className="hidden sm:inline">Hover across columns to inspect exact values</span>
                   </p>
                 </div>
                 <span className="text-[10px] font-mono font-semibold text-[#10B981] tracking-wider uppercase">
@@ -321,7 +322,7 @@ export function HeroProductStage({
               </div>
 
               {/* Chart SVG */}
-              <div className="relative w-full h-56 sm:h-64 mt-2">
+              <div className="relative w-full h-48 sm:h-64 mt-2">
                 <svg
                   className="w-full h-full overflow-visible"
                   viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -364,6 +365,7 @@ export function HeroProductStage({
                   {/* Scroll-Driven & Industry-Transitioned Rising Chart Group */}
                   <motion.g
                     key={activeKey}
+                    className="max-md:!opacity-100 max-md:!transform-none"
                     style={{
                       scaleY: chartScaleY,
                       y: chartY,
@@ -376,6 +378,7 @@ export function HeroProductStage({
                     <motion.path
                       d={areaPath}
                       fill="url(#splineGradient)"
+                      className="max-md:!opacity-100"
                       style={{ opacity: chartAreaOpacity }}
                     />
 
@@ -430,6 +433,9 @@ export function HeroProductStage({
                             className="cursor-pointer"
                             onMouseEnter={() => setHoveredPointIndex(i)}
                             onMouseLeave={() => setHoveredPointIndex(null)}
+                            onClick={() =>
+                              setHoveredPointIndex((prev) => (prev === i ? null : i))
+                            }
                             onTouchStart={() => setHoveredPointIndex(i)}
                           />
 
@@ -525,7 +531,7 @@ export function HeroProductStage({
               </div>
 
               {/* X-Axis Month Labels */}
-              <div className="flex items-center justify-between px-3 pt-2 border-t border-white/[0.06] text-[10px] font-mono text-white/40">
+              <div className="flex items-center justify-between px-1 sm:px-3 pt-2 border-t border-white/[0.06] text-[9.5px] sm:text-[10px] font-mono text-white/45">
                 {chartData.map((pt) => (
                   <span key={pt.label}>{pt.label}</span>
                 ))}

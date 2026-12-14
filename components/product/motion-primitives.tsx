@@ -3,8 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   motion,
-  useSpring,
-  useTransform,
   useInView,
   animate,
   useMotionValue,
@@ -135,7 +133,9 @@ export function BorderBeam({
 
 /**
  * ScanlineEffect
- * Subtle horizontal AI Scanline sweeping smoothly from top to bottom on a slow 4.2s infinite loop.
+ * Continuous horizontal AI Scanline sweeping smoothly from top to bottom on an infinite loop.
+ * Uses the native Web Animations API (GPU-composited translate3d) so it cannot be stripped by
+ * Tailwind v4 CSS purging or disabled by ancestor Framer Motion reducedMotion configs.
  */
 export function ScanlineEffect({
   color = "#D97706",
@@ -144,23 +144,51 @@ export function ScanlineEffect({
   color?: string;
   duration?: number;
 }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el || typeof el.animate !== "function") return;
+
+    const anim = el.animate(
+      [
+        { transform: "translate3d(0, 0%, 0)" },
+        { transform: "translate3d(0, 100%, 0)" },
+      ],
+      {
+        duration: duration * 1000,
+        iterations: Infinity,
+        easing: "linear",
+      }
+    );
+
+    return () => anim.cancel();
+  }, [duration]);
+
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
-      <motion.div
-        className="w-full h-10 -top-10 absolute pointer-events-none"
-        style={{
-          background: `linear-gradient(to bottom, transparent, ${color}15 70%, ${color}40 98%, ${color} 100%)`,
-          boxShadow: `0 2px 8px ${color}30`,
-        }}
-        animate={{
-          y: ["0%", "1200%"],
-        }}
-        transition={{
-          duration,
-          repeat: Infinity,
-          ease: "linear",
-        }}
-      />
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-hidden z-10"
+    >
+      <div
+        ref={trackRef}
+        className="absolute inset-x-0 -top-12 bottom-0 will-change-transform"
+      >
+        <div
+          className="relative w-full h-12"
+          style={{
+            background: `linear-gradient(to bottom, transparent 0%, ${color}20 60%, ${color}4D 94%, ${color} 100%)`,
+          }}
+        >
+          <div
+            className="absolute inset-x-0 bottom-0 h-[2px]"
+            style={{
+              backgroundColor: color,
+              boxShadow: `0 0 12px ${color}, 0 2px 14px ${color}99`,
+            }}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -195,7 +223,7 @@ export function SpotlightCard({
   return (
     <div
       onMouseMove={handleMouseMove}
-      className={`group/spotlight relative rounded-3xl border border-white/[0.08] bg-[#0E1210] p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.7)] hover:border-white/[0.16] transition-colors duration-300 overflow-hidden ${className}`}
+      className={`group/spotlight relative rounded-3xl border border-white/[0.08] bg-[#0E1210] p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.7)] hover:border-white/[0.16] transition-colors duration-300 overflow-hidden ${className}`}
     >
       <motion.div
         className="pointer-events-none absolute -inset-px rounded-3xl opacity-0 transition-opacity duration-300 group-hover/spotlight:opacity-100 z-0"

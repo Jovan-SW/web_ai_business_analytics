@@ -22,10 +22,10 @@ export function SwissResolutionMatrix() {
       <section
         data-slot="ps-resolution-grid"
         aria-label="Resolution Matrix"
-        className="w-full bg-white rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden select-none"
+        className="w-full bg-white rounded-2xl sm:rounded-3xl border border-[#18221E]/10 shadow-sm overflow-hidden select-none"
       >
           {/* 1. SECTION SUB-HEADER WITH STEP TELEMETRY */}
-          <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-[#18221E]/10 bg-[#F7F5F0]/70 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-4 sm:px-8 py-4 sm:py-5 border-b border-[#18221E]/10 bg-[#F7F5F0]/70 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
             <h3 className="text-lg sm:text-2xl font-extrabold tracking-tight text-[#18221E]">
               Systemic Friction Points Transformed Instantly
             </h3>
@@ -94,7 +94,7 @@ export function SwissResolutionMatrix() {
                       )}
 
                       {/* Main Grid Row Content */}
-                      <div className="relative z-10 px-5 sm:px-8 py-4 sm:py-5">
+                      <div className="relative z-10 px-4 sm:px-8 py-4 sm:py-5">
                         {/* DESKTOP LAYOUT (12 Columns) */}
                         <div className="hidden lg:grid grid-cols-12 items-start gap-6">
                           {/* Col 1: Index */}
@@ -185,7 +185,7 @@ export function SwissResolutionMatrix() {
                           <div className="flex items-center justify-between">
                             <span
                               className={`text-xs font-bold transition-colors duration-300 ${
-                                isActive ? "text-[#134E4A]" : "text-[#18221E]/40"
+                                isActive ? "text-[#134E4A]" : "text-[#18221E]/60"
                               }`}
                             >
                               No. {pair.index}
@@ -195,17 +195,17 @@ export function SwissResolutionMatrix() {
                                 className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded transition-colors duration-300 ${
                                   isActive
                                     ? "bg-rose-100 text-rose-800"
-                                    : "bg-stone-100/70 text-stone-400"
+                                    : "bg-rose-50/70 text-rose-700/75"
                                 }`}
                               >
                                 Before
                               </span>
-                              <span className="text-stone-300 text-xs">→</span>
+                              <span className="text-stone-400 text-xs">→</span>
                               <span
                                 className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded transition-colors duration-300 ${
                                   isActive
                                     ? "bg-[#134E4A]/10 text-[#134E4A]"
-                                    : "bg-stone-100/70 text-stone-400"
+                                    : "bg-[#134E4A]/8 text-[#134E4A]/75"
                                 }`}
                               >
                                 After
@@ -219,16 +219,16 @@ export function SwissResolutionMatrix() {
                               className={`text-sm tracking-tight transition-colors duration-300 ${
                                 isActive
                                   ? "font-bold text-[#18221E]"
-                                  : "font-medium text-[#18221E]/45"
+                                  : "font-semibold text-[#18221E]/80"
                               }`}
                             >
                               {pair.problemTitle}
                             </h4>
                             <p
-                              className={`text-xs leading-relaxed mt-0.5 transition-colors duration-300 ${
+                              className={`text-[13px] leading-relaxed mt-1 transition-colors duration-300 ${
                                 isActive
                                   ? "text-[#18221E]"
-                                  : "text-[#18221E]/40"
+                                  : "text-[#18221E]/70"
                               }`}
                             >
                               {pair.problemDetail}
@@ -236,17 +236,17 @@ export function SwissResolutionMatrix() {
                           </div>
 
                           {/* Solution Header Mobile */}
-                          <div className="pt-2 border-t border-[#18221E]/8">
+                          <div className="pt-2.5 border-t border-[#18221E]/8">
                             <h5
                               className={`text-sm tracking-tight flex items-center gap-1.5 transition-colors duration-300 ${
                                 isActive
                                   ? "font-bold text-[#134E4A]"
-                                  : "font-medium text-[#18221E]/45"
+                                  : "font-semibold text-[#134E4A]/85"
                               }`}
                             >
                               <span
                                 className={
-                                  isActive ? "text-[#134E4A]" : "text-stone-300"
+                                  isActive ? "text-[#134E4A]" : "text-[#134E4A]/65"
                                 }
                               >
                                 →
@@ -254,10 +254,10 @@ export function SwissResolutionMatrix() {
                               <span>{pair.solutionTitle}</span>
                             </h5>
                             <p
-                              className={`text-xs leading-relaxed mt-0.5 transition-colors duration-300 ${
+                              className={`text-[13px] leading-relaxed mt-1 transition-colors duration-300 ${
                                 isActive
                                   ? "text-[#18221E]"
-                                  : "text-[#18221E]/40"
+                                  : "text-[#18221E]/70"
                               }`}
                             >
                               {pair.solutionDetail}

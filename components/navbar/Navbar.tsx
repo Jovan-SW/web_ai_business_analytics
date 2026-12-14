@@ -54,22 +54,22 @@ export function Navbar() {
             </div>
 
             {/* Mobile / Tablet Controls (under 768px): Primary CTA + Menu Button */}
-            <div className="flex md:hidden items-center gap-2">
+            <div className="flex md:hidden items-center gap-2.5">
               {/* Keep primary button accessible on tablet / small screens */}
               <Link
-                href="#register"
-                className="inline-flex items-center justify-center px-3 py-1.5 text-[13px] font-medium text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-md transition-all duration-150"
+                href="/sign-up"
+                className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 text-[13px] font-semibold text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
               >
                 Get started
               </Link>
 
-              {/* 40x40 Menu Toggle Button */}
+              {/* 44x44 Touch-Safe Menu Toggle Button */}
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 aria-expanded={mobileMenuOpen}
                 aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-                className="w-10 h-10 flex items-center justify-center rounded-md border border-[#EFECE6] bg-[#FFFFFF] text-[#18221E] hover:bg-[#EFECE6]/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A]"
+                className="w-11 h-11 flex items-center justify-center rounded-lg border border-[#18221E]/12 bg-[#FFFFFF] text-[#18221E] hover:bg-[#EFECE6]/60 active:scale-[0.97] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A]"
               >
                 {mobileMenuOpen ? (
                   <svg
@@ -107,6 +107,7 @@ export function Navbar() {
       {/* Mobile Drawer Sheet */}
       <MobileMenu
         isOpen={mobileMenuOpen}
+        isScrolled={isScrolled}
         onClose={() => setMobileMenuOpen(false)}
       />
     </>

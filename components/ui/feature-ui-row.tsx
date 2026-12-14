@@ -93,11 +93,11 @@ export function ChecklistVisual({
   const inView = useInView(ref, { once: true, amount: 0.3 });
 
   return (
-    <div ref={ref} className="relative mt-8 sm:mt-12 w-[min(400px,84vw)]">
+    <div ref={ref} className="relative mt-12 sm:mt-12 w-full max-w-[400px] md:w-[min(400px,84vw)]">
       {/* Floating Odometer Metric Pill with Continuous Breathing Float */}
       <motion.div
         className={cn(
-          "absolute -right-3 -top-16 z-20 rounded-2xl border px-5 py-3.5 text-white shadow-2xl md:-right-6",
+          "absolute right-1 -top-12 sm:-right-3 sm:-top-16 z-20 rounded-2xl border px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl md:-right-6",
           badgeTone === "spruce"
             ? "border-emerald-400/30 bg-[#134E4A]/95 backdrop-blur-md"
             : "border-white/15 bg-[#18221E]/95 backdrop-blur-md"
@@ -149,13 +149,13 @@ export function ChecklistVisual({
           transition={{ duration: 3.2, repeat: Infinity, ease: "linear" }}
         />
 
-        <div className="rounded-xl bg-white p-4 sm:p-5 shadow-xs">
-          <div className="pb-3 flex items-center justify-between border-b border-[#18221E]/8">
-            <p className="text-[14px] font-bold text-[#18221E] tracking-tight flex items-center gap-2">
-              <span className="size-2 rounded-full bg-[#134E4A]" />
-              <span>{title}</span>
+        <div className="rounded-xl bg-white p-3.5 sm:p-5 shadow-xs">
+          <div className="pb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#18221E]/8">
+            <p className="text-[13.5px] sm:text-[14px] font-bold text-[#18221E] tracking-tight flex items-center gap-2 min-w-0">
+              <span className="size-2 rounded-full bg-[#134E4A] shrink-0" />
+              <span className="truncate">{title}</span>
             </p>
-            <span className="text-[10px] font-mono uppercase font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
+            <span className="text-[10px] font-mono uppercase font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60 shrink-0">
               Live Verified
             </span>
           </div>
@@ -164,15 +164,15 @@ export function ChecklistVisual({
             {rows.map((r, i) => (
               <motion.li
                 key={r.label}
-                className="group flex items-center justify-between gap-4 py-2.5 text-[13px] transition-colors rounded-lg px-1.5 hover:bg-[#F7F5F0]/80"
+                className="group flex items-center justify-between gap-2 sm:gap-4 py-2.5 text-[12.5px] sm:text-[13px] transition-colors rounded-lg px-1 sm:px-1.5 hover:bg-[#F7F5F0]/80"
                 initial={{ opacity: 0, x: -16 }}
                 animate={inView ? { opacity: 1, x: 0 } : {}}
                 transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: 0.3 + i * 0.1 }}
                 whileHover={{ x: 3 }}
               >
-                <span className="flex items-center gap-2.5 text-[#18221E]/85 font-medium">
+                <span className="flex items-center gap-2 sm:gap-2.5 text-[#18221E]/85 font-medium min-w-0">
                   <motion.span
-                    className="grid size-4 place-items-center rounded-full bg-[#134E4A] text-white shadow-2xs"
+                    className="grid size-4 shrink-0 place-items-center rounded-full bg-[#134E4A] text-white shadow-2xs"
                     initial={{ scale: 0, rotate: -45 }}
                     animate={inView ? { scale: 1, rotate: 0 } : {}}
                     transition={{
@@ -184,9 +184,9 @@ export function ChecklistVisual({
                   >
                     <Check className="size-2.5" strokeWidth={3} />
                   </motion.span>
-                  <span>{r.label}</span>
+                  <span className="truncate">{r.label}</span>
                 </span>
-                <span className="text-[#18221E] font-bold font-mono text-xs">{r.value}</span>
+                <span className="text-[#18221E] font-bold font-mono text-[11px] sm:text-xs shrink-0">{r.value}</span>
               </motion.li>
             ))}
           </ul>
@@ -215,7 +215,7 @@ export function TimelineVisual({ title, stages, total, note }: TimelineVisualPro
   return (
     <motion.div
       ref={ref}
-      className="relative w-[min(450px,86vw)] rounded-2xl border border-white/15 bg-[#18221E]/95 p-5 sm:p-6 text-white backdrop-blur-md shadow-2xl space-y-4"
+      className="relative w-full max-w-[450px] md:w-[min(450px,86vw)] rounded-2xl border border-white/15 bg-[#18221E]/95 p-4 sm:p-6 text-white backdrop-blur-md shadow-2xl space-y-4"
       initial={{ opacity: 0, y: 50, scale: 0.96 }}
       animate={
         inView
@@ -236,12 +236,12 @@ export function TimelineVisual({ title, stages, total, note }: TimelineVisualPro
         ease: [0.16, 1, 0.3, 1],
       }}
     >
-      <div className="flex items-center justify-between text-[14px]">
-        <div className="flex items-center gap-2.5">
-          <Database className="size-4 text-[#D97706]" />
-          <span className="font-bold tracking-tight text-white">{title}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px] sm:text-[14px]">
+        <div className="flex items-center gap-2 min-w-0">
+          <Database className="size-4 text-[#D97706] shrink-0" />
+          <span className="font-bold tracking-tight text-white truncate">{title}</span>
         </div>
-        <span className="flex items-center gap-1.5 text-xs font-mono text-emerald-300 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+        <span className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono text-emerald-300 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 shrink-0">
           <span className="size-1.5 rounded-full bg-emerald-400 animate-ping" />
           <span>Active Pipeline</span>
         </span>
@@ -282,7 +282,7 @@ export function TimelineVisual({ title, stages, total, note }: TimelineVisualPro
       </div>
 
       {/* Real-Time Telemetry Markers */}
-      <div className="flex justify-between text-[11px] font-mono text-white/60 tabular-nums pt-1">
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1.5 text-[11px] font-mono text-white/60 tabular-nums pt-1">
         <span className="flex items-center gap-1">
           <span className="size-1.5 rounded-full bg-[#134E4A]" />
           <span>Stripe Live</span>
@@ -299,15 +299,15 @@ export function TimelineVisual({ title, stages, total, note }: TimelineVisualPro
 
       {/* Execution Note with Dynamic Tag */}
       <motion.div
-        className="pt-2 border-t border-white/10 flex items-center justify-between text-xs"
+        className="pt-2.5 border-t border-white/10 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between text-xs"
         initial={{ opacity: 0 }}
         animate={inView ? { opacity: 1 } : {}}
         transition={{ delay: 1.3, duration: 0.6 }}
       >
-        <span className="rounded-md bg-[#D97706] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider font-mono">
+        <span className="rounded-md bg-[#D97706] px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider font-mono shrink-0">
           Ready
         </span>
-        <span className="text-white/80 font-normal leading-relaxed text-right pl-2">
+        <span className="text-white/80 font-normal leading-relaxed text-left sm:text-right sm:pl-2">
           {note}
         </span>
       </motion.div>
@@ -334,10 +334,10 @@ export function DashboardVisual({
   const inView = useInView(ref, { once: true, amount: 0.3 });
 
   return (
-    <div ref={ref} className="relative mt-8 sm:mt-12 w-[min(440px,86vw)]">
+    <div ref={ref} className="relative mt-12 sm:mt-12 w-full max-w-[440px] md:w-[min(440px,86vw)]">
       {/* Floating Odometer Pill */}
       <motion.div
-        className="absolute -right-3 -top-16 z-20 rounded-2xl border border-emerald-400/30 bg-[#134E4A]/95 px-5 py-3.5 text-white shadow-2xl backdrop-blur-md md:-right-6"
+        className="absolute right-1 -top-12 sm:-right-3 sm:-top-16 z-20 rounded-2xl border border-emerald-400/30 bg-[#134E4A]/95 px-3.5 py-2.5 sm:px-5 sm:py-3.5 text-white shadow-2xl backdrop-blur-md md:-right-6"
         initial={{ opacity: 0, y: 24, scale: 0.9 }}
         animate={
           inView
@@ -379,38 +379,38 @@ export function DashboardVisual({
         transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
       >
         {/* KPI Dual Cards */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
           <motion.div
-            className="rounded-xl bg-white p-3.5 shadow-sm border border-[#18221E]/8 hover:border-[#134E4A]/40 transition-colors"
+            className="rounded-xl bg-white p-3 sm:p-3.5 shadow-sm border border-[#18221E]/8 hover:border-[#134E4A]/40 transition-colors min-w-0"
             whileHover={{ y: -2 }}
           >
             <span className="text-[10px] font-mono uppercase font-bold text-[#18221E]/60 block mb-1">
               Gross Margin
             </span>
-            <p className="text-xl font-black text-[#18221E] tabular-nums">{marginYield}</p>
+            <p className="text-lg sm:text-xl font-black text-[#18221E] tabular-nums">{marginYield}</p>
             <div className="mt-1 flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-              <TrendingUp className="size-3" />
+              <TrendingUp className="size-3 shrink-0" />
               <span>+4.2% yield</span>
             </div>
           </motion.div>
 
           <motion.div
-            className="rounded-xl bg-white p-3.5 shadow-sm border border-[#18221E]/8 hover:border-[#134E4A]/40 transition-colors"
+            className="rounded-xl bg-white p-3 sm:p-3.5 shadow-sm border border-[#18221E]/8 hover:border-[#134E4A]/40 transition-colors min-w-0"
             whileHover={{ y: -2 }}
           >
             <span className="text-[10px] font-mono uppercase font-bold text-[#18221E]/60 block mb-1">
               Net Reconciled
             </span>
-            <p className="text-xl font-black text-[#18221E] tabular-nums">{reconciledNet}</p>
-            <span className="mt-1 inline-block text-[11px] font-bold text-[#134E4A] font-mono">
+            <p className="text-lg sm:text-xl font-black text-[#18221E] tabular-nums truncate">{reconciledNet}</p>
+            <span className="mt-1 inline-block text-[10.5px] sm:text-[11px] font-bold text-[#134E4A] font-mono">
               0 Unmatched Rows
             </span>
           </motion.div>
         </div>
 
         {/* Dynamic Animated Sparkline Wave Chart */}
-        <div className="rounded-xl bg-[#134E4A] p-4 text-white relative overflow-hidden space-y-2 border border-emerald-400/20">
-          <div className="flex items-center justify-between text-xs font-mono">
+        <div className="rounded-xl bg-[#134E4A] p-3.5 sm:p-4 text-white relative overflow-hidden space-y-2 border border-emerald-400/20">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] sm:text-xs font-mono">
             <span className="text-emerald-100">PROFIT RUNWAY TRAJECTORY</span>
             <span className="text-[#D97706] font-bold">OPTIMAL YIELD</span>
           </div>
@@ -469,7 +469,7 @@ export function CopilotVisual({ question, answer, actionTag }: CopilotVisualProp
   return (
     <motion.div
       ref={ref}
-      className="relative w-[min(450px,86vw)] rounded-2xl border border-white/15 bg-[#18221E]/95 p-5 sm:p-6 text-white backdrop-blur-md shadow-2xl space-y-4 my-2"
+      className="relative w-full max-w-[450px] md:w-[min(450px,86vw)] rounded-2xl border border-white/15 bg-[#18221E]/95 p-4 sm:p-6 text-white backdrop-blur-md shadow-2xl space-y-3.5 sm:space-y-4 my-1 sm:my-2"
       initial={{ opacity: 0, y: 30, scale: 0.98 }}
       animate={
         inView
@@ -592,7 +592,7 @@ export function FeatureUIRow({
     <div
       ref={rowRef}
       className={cn(
-        "grid w-full items-center gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-14 lg:gap-18",
+        "grid w-full items-center gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-14 lg:gap-18",
         className
       )}
     >
@@ -603,14 +603,14 @@ export function FeatureUIRow({
         animate={inView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
       >
-        <p className="flex items-center gap-2.5 text-xs sm:text-sm font-mono font-bold uppercase tracking-[0.2em] text-[#D97706]">
+        <p className="flex items-center gap-2.5 text-[11px] sm:text-sm font-mono font-bold uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#D97706]">
           <span className="h-px w-5 bg-[#D97706]" />
           {eyebrow}
         </p>
-        <h3 className="mt-4 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-[-0.03em] text-[#18221E] leading-[1.18]">
+        <h3 className="mt-3 sm:mt-4 text-[24px]/[1.18] sm:text-3xl md:text-4xl font-extrabold tracking-[-0.03em] text-[#18221E]">
           {title}
         </h3>
-        <p className="mt-3.5 text-sm sm:text-base leading-relaxed text-[#18221E]/75 font-normal">
+        <p className="mt-3 sm:mt-3.5 text-[14.5px] sm:text-base leading-relaxed text-[#18221E]/75 font-normal">
           {body}
         </p>
         {cta && (
@@ -629,7 +629,7 @@ export function FeatureUIRow({
       {/* Visual Canvas Panel with Subtle 3D Hover Lift & Ambient Glow */}
       <motion.div
         className={cn(
-          "relative flex w-full items-center justify-center overflow-hidden rounded-3xl px-5 py-10 sm:py-14 md:min-h-[460px] lg:min-h-[500px] md:px-8 md:py-8 shadow-xl border border-[#18221E]/10 cursor-default",
+          "relative flex w-full items-center justify-center overflow-hidden rounded-2xl sm:rounded-3xl px-3.5 pt-10 pb-7 sm:px-5 sm:py-14 md:min-h-[460px] lg:min-h-[500px] md:px-8 md:py-8 shadow-xl border border-[#18221E]/10 cursor-default",
           getToneBackground(),
           reverse && "md:order-1"
         )}
@@ -665,7 +665,7 @@ export function FeatureUIRow({
           }}
         />
 
-        <div className="relative z-10">{visual}</div>
+        <div className="relative z-10 w-full flex justify-center">{visual}</div>
       </motion.div>
     </div>
   );

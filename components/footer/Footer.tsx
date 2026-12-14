@@ -5,10 +5,10 @@ import { Mail, ArrowUpRight } from "lucide-react";
 
 export function Footer() {
   return (
-    <footer className="w-full bg-[#18221E] text-[#F7F5F0] border-t border-[#18221E] py-14 sm:py-16">
+    <footer className="w-full bg-[#18221E] text-[#F7F5F0] border-t border-[#18221E] pt-12 pb-[max(2.75rem,env(safe-area-inset-bottom))] sm:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Footer Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#F7F5F0]/10">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 pb-9 sm:pb-12 border-b border-[#F7F5F0]/10">
           {/* Brand & Creator Bio (6 cols) */}
           <div className="md:col-span-6 flex flex-col gap-3">
             <div className="flex items-center gap-2">
@@ -35,17 +35,17 @@ export function Footer() {
             <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#D97706]">
               Navigation
             </span>
-            <nav className="flex flex-col gap-2.5 text-sm text-[#F7F5F0]/75" aria-label="Footer Navigation">
-              <a href="#product" className="hover:text-white transition-colors duration-150 w-fit">
+            <nav className="flex flex-col gap-0.5 sm:gap-2.5 text-sm text-[#F7F5F0]/75" aria-label="Footer Navigation">
+              <a href="#product" className="min-h-[42px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors duration-150 w-fit">
                 Product
               </a>
-              <a href="#solution" className="hover:text-white transition-colors duration-150 w-fit">
+              <a href="#solution" className="min-h-[42px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors duration-150 w-fit">
                 Solution
               </a>
-              <a href="#how-it-works" className="hover:text-white transition-colors duration-150 w-fit">
+              <a href="#how-it-works" className="min-h-[42px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors duration-150 w-fit">
                 How it Works
               </a>
-              <a href="#faq" className="hover:text-white transition-colors duration-150 w-fit">
+              <a href="#faq" className="min-h-[42px] sm:min-h-0 inline-flex items-center hover:text-white transition-colors duration-150 w-fit">
                 FAQ
               </a>
             </nav>
@@ -56,21 +56,21 @@ export function Footer() {
             <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#D97706]">
               Connect
             </span>
-            <div className="flex flex-col gap-2.5 text-sm text-[#F7F5F0]/75">
+            <div className="flex flex-col gap-1 sm:gap-2.5 text-sm text-[#F7F5F0]/75">
               <a
                 href="mailto:jovsebwil723@gmail.com"
-                className="inline-flex items-center gap-2 hover:text-white transition-colors duration-150 w-fit group"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 hover:text-white transition-colors duration-150 w-fit group"
               >
                 <Mail className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
-                <span>jovsebwil723@gmail.com</span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#F7F5F0]/40 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                <span className="break-all sm:break-normal">jovsebwil723@gmail.com</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#F7F5F0]/40 group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
               </a>
 
               <a
                 href="https://github.com/Jovan-SW"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 hover:text-white transition-colors duration-150 w-fit group"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-2 hover:text-white transition-colors duration-150 w-fit group"
               >
                 <svg
                   className="w-4 h-4 text-[#D97706] fill-current shrink-0"
@@ -91,7 +91,7 @@ export function Footer() {
         </div>
 
         {/* Bottom Bar: Copyright & Attribution */}
-        <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#F7F5F0]/50 font-mono">
+        <div className="pt-6 sm:pt-8 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4 text-center sm:text-left text-xs text-[#F7F5F0]/55 sm:text-[#F7F5F0]/50 font-mono">
           <p>© 2026 Jovix. All rights reserved. Zero Data Retention Architecture.</p>
           <p className="text-[#F7F5F0]/60">
             Crafted by <span className="text-[#F7F5F0]">Jovan Sebastian William</span>

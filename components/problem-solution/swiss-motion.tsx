@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React, { useRef, useSyncExternalStore } from "react";
 import {
   motion,
   useScroll,
@@ -17,6 +17,26 @@ export const TACTILE_SPRING = {
   damping: 36,
   mass: 0.8,
 } as const;
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
+/**
+ * Hydration-safe wrapper around Framer Motion's useReducedMotion().
+ * Returns false during SSR and initial client hydration so server and client
+ * HTML match, then reflects the user's reduced-motion preference on the client.
+ */
+export function useSafeReducedMotion(): boolean {
+  const prefersReducedMotion = useReducedMotion();
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot
+  );
+
+  return isHydrated ? Boolean(prefersReducedMotion) : false;
+}
 
 /**
  * SwissMaskReveal:
@@ -36,23 +56,24 @@ export function SwissMaskReveal({
   duration = 0.65,
   className = "",
 }: SwissMaskRevealProps) {
-  const shouldReduceMotion = useReducedMotion();
-
-  if (shouldReduceMotion) {
-    return <div className={className}>{children}</div>;
-  }
+  const shouldReduceMotion = useSafeReducedMotion();
 
   return (
     <div className={`overflow-visible ${className}`}>
       <motion.div
-        initial={{ y: 18, opacity: 0 }}
-        whileInView={{ y: 0, opacity: 1 }}
+        initial={shouldReduceMotion ? false : { y: 18, opacity: 0 }}
+        animate={shouldReduceMotion ? { y: 0, opacity: 1 } : undefined}
+        whileInView={shouldReduceMotion ? undefined : { y: 0, opacity: 1 }}
         viewport={{ once: true, amount: 0.05 }}
-        transition={{
-          duration,
-          delay,
-          ease: SWISS_EASE,
-        }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0 }
+            : {
+                duration,
+                delay,
+                ease: SWISS_EASE,
+              }
+        }
       >
         {children}
       </motion.div>
@@ -80,7 +101,7 @@ export function SwissHairline({
   duration = 0.9,
   color = "bg-[#18221E]/10",
 }: SwissHairlineProps) {
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useSafeReducedMotion();
 
   if (shouldReduceMotion) {
     return (
@@ -144,7 +165,7 @@ export function SwissScrollFrame({
   className = "",
 }: SwissScrollFrameProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const shouldReduceMotion = useReducedMotion();
+  const shouldReduceMotion = useSafeReducedMotion();
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -166,18 +187,10 @@ export function SwissScrollFrame({
     [24, 0, 0, -20]
   );
 
-  if (shouldReduceMotion) {
-    return (
-      <div ref={containerRef} className={className}>
-        {children}
-      </div>
-    );
-  }
-
   return (
     <motion.div
       ref={containerRef}
-      style={{ opacity, y }}
+      style={shouldReduceMotion ? { opacity: 1, y: 0 } : { opacity, y }}
       className={className}
     >
       {children}

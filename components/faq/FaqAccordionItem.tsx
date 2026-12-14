@@ -27,9 +27,9 @@ export function FaqAccordionItem({ item, isOpen, onToggle }: FaqAccordionItemPro
         onClick={onToggle}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        className="w-full text-left py-5 sm:py-6 px-4 sm:px-6 flex items-start sm:items-center justify-between gap-4 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] select-none group"
+        className="w-full min-h-[56px] text-left py-4 sm:py-6 px-4 sm:px-6 flex items-start sm:items-center justify-between gap-3 sm:gap-4 cursor-pointer active:bg-[#F7F5F0]/70 sm:active:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] select-none group"
       >
-        <div className="flex items-start sm:items-center gap-4 flex-1 min-w-0">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-4 flex-1 min-w-0">
           {/* Numerical Index */}
           <span className="font-mono text-xs sm:text-sm font-bold text-[#D97706] tracking-wider shrink-0 pt-0.5 sm:pt-0">
             {item.index}
@@ -37,7 +37,7 @@ export function FaqAccordionItem({ item, isOpen, onToggle }: FaqAccordionItemPro
 
           {/* Question Text */}
           <h3
-            className={`text-base sm:text-lg font-bold tracking-tight transition-colors duration-150 leading-snug ${
+            className={`text-[15px] sm:text-lg font-bold tracking-tight transition-colors duration-150 leading-snug ${
               isOpen ? "text-[#134E4A]" : "text-[#18221E] group-hover:text-[#134E4A]"
             }`}
           >
@@ -69,8 +69,8 @@ export function FaqAccordionItem({ item, isOpen, onToggle }: FaqAccordionItemPro
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="overflow-hidden"
           >
-            <div className="pb-6 pt-1 px-4 sm:px-6 pl-10 sm:pl-14">
-              <p className="text-sm sm:text-base text-[#18221E]/80 leading-relaxed font-normal">
+            <div className="pb-5 sm:pb-6 pt-0.5 sm:pt-1 px-4 sm:px-6 sm:pl-14">
+              <p className="text-[14px] sm:text-base text-[#18221E]/80 leading-relaxed font-normal">
                 {item.answer}
               </p>
             </div>

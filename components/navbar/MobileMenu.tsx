@@ -1,16 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NAV_ITEMS } from "./NavLinks";
 
 interface MobileMenuProps {
   isOpen: boolean;
+  isScrolled?: boolean;
   onClose: () => void;
 }
 
-export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
+export function MobileMenu({ isOpen, isScrolled = false, onClose }: MobileMenuProps) {
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   const handleNavClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -35,38 +53,46 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
 
   return (
     <div
-      className="md:hidden fixed inset-x-0 top-16 bottom-0 z-40 bg-[#18221E]/20 backdrop-blur-xs animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Mobile navigation"
+      className={`md:hidden fixed inset-x-0 bottom-0 z-40 bg-[#18221E]/25 backdrop-blur-xs transition-[top] duration-300 ${
+        isScrolled ? "top-14" : "top-16"
+      }`}
       onClick={onClose}
     >
       <div
-        className="bg-[#F7F5F0] border-b border-[#18221E]/10 p-5 shadow-lg max-h-[calc(100vh-4rem)] overflow-y-auto"
+        className={`bg-[#F7F5F0] border-b border-[#18221E]/12 px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-xl overflow-y-auto ${
+          isScrolled ? "max-h-[calc(100dvh-3.5rem)]" : "max-h-[calc(100dvh-4rem)]"
+        }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="divide-y divide-[#EFECE6]">
+        <nav aria-label="Mobile sections" className="divide-y divide-[#18221E]/8">
           {NAV_ITEMS.map((item) => {
             const hasSub = Boolean(item.subItems && item.subItems.length > 0);
             const isExpanded = expandedSection === item.label;
 
             return (
-              <div key={item.label} className="py-2.5">
+              <div key={item.label} className="py-1">
                 {hasSub ? (
                   <div>
                     <button
                       type="button"
+                      aria-expanded={isExpanded}
                       onClick={() =>
                         setExpandedSection(isExpanded ? null : item.label)
                       }
-                      className="w-full flex items-center justify-between py-1.5 text-[15px] font-medium text-[#18221E] hover:text-[#134E4A] transition-colors"
+                      className="w-full min-h-[48px] flex items-center justify-between px-2 rounded-xl text-[15px] font-semibold text-[#18221E] hover:text-[#134E4A] active:bg-[#EFECE6]/70 transition-colors"
                     >
                       <span>{item.label}</span>
                       <svg
-                        className={`w-4 h-4 text-[#18221E]/50 transition-transform duration-150 ${
+                        className={`w-4 h-4 text-[#18221E]/60 transition-transform duration-200 ${
                           isExpanded ? "rotate-180 text-[#134E4A]" : ""
                         }`}
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
-                        strokeWidth="2"
+                        strokeWidth="2.2"
                         aria-hidden="true"
                       >
                         <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -74,18 +100,18 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
                     </button>
 
                     {isExpanded && (
-                      <div className="mt-2 pl-3 border-l-2 border-[#134E4A]/30 space-y-2 py-1">
+                      <div className="mt-1 mb-2.5 ml-2 pl-3.5 border-l-2 border-[#134E4A]/35 space-y-1">
                         {item.subItems?.map((sub) => (
                           <Link
                             key={sub.title}
                             href={sub.href}
                             onClick={(e) => handleNavClick(e, sub.href)}
-                            className="block py-1 hover:text-[#134E4A]"
+                            className="block min-h-[44px] py-2 px-2.5 rounded-lg active:bg-[#EFECE6]/80 hover:text-[#134E4A] transition-colors"
                           >
-                            <p className="text-[14px] font-medium text-[#18221E]">
+                            <p className="text-[14px] font-semibold text-[#18221E]">
                               {sub.title}
                             </p>
-                            <p className="text-[12px] text-[#18221E]/60 leading-snug">
+                            <p className="text-[12.5px] text-[#18221E]/65 leading-snug mt-0.5">
                               {sub.description}
                             </p>
                           </Link>
@@ -97,7 +123,7 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
                   <Link
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
-                    className="flex items-center justify-between py-1.5 text-[15px] font-medium text-[#18221E] hover:text-[#134E4A] transition-colors"
+                    className="min-h-[48px] flex items-center justify-between px-2 rounded-xl text-[15px] font-semibold text-[#18221E] hover:text-[#134E4A] active:bg-[#EFECE6]/70 transition-colors"
                   >
                     <span>{item.label}</span>
                   </Link>
@@ -105,21 +131,21 @@ export function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
               </div>
             );
           })}
-        </div>
+        </nav>
 
         {/* Mobile Action Rows */}
-        <div className="mt-6 pt-4 border-t border-[#EFECE6] flex flex-col gap-2.5">
+        <div className="mt-5 pt-4 border-t border-[#18221E]/10 flex flex-col gap-2.5">
           <Link
-            href="#login"
+            href="/sign-in"
             onClick={onClose}
-            className="w-full py-2.5 text-center text-[14px] font-medium text-[#18221E] rounded-md border border-[#EFECE6] bg-[#FFFFFF] hover:bg-[#EFECE6]/50 transition-colors"
+            className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-[#18221E] rounded-xl border border-[#18221E]/18 bg-[#FFFFFF] active:scale-[0.98] hover:bg-[#EFECE6]/50 transition-all"
           >
             Sign in
           </Link>
           <Link
-            href="#register"
+            href="/sign-up"
             onClick={onClose}
-            className="w-full py-2.5 text-center text-[14px] font-medium text-white rounded-md bg-[#134E4A] hover:bg-[#0F3F3C] transition-colors"
+            className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-white rounded-xl bg-[#134E4A] shadow-sm active:scale-[0.98] hover:bg-[#0F3F3C] transition-all"
           >
             Get started
           </Link>

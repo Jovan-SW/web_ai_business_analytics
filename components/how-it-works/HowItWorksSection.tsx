@@ -18,7 +18,7 @@ export function HowItWorksSection() {
         id="how-it-works"
         aria-labelledby="how-it-works-heading"
         data-section="how-it-works"
-        className="relative w-full pt-14 sm:pt-20 pb-20 sm:pb-28 lg:pb-32 bg-[#F7F5F0] text-[#18221E] border-b border-[#18221E]/10 scroll-mt-20 overflow-hidden"
+        className="relative w-full pt-12 sm:pt-20 pb-14 sm:pb-28 lg:pb-32 bg-[#F7F5F0] text-[#18221E] border-b border-[#18221E]/10 scroll-mt-20 overflow-hidden"
       >
         {/* Subtle Atmospheric Grid Background */}
         <div
@@ -30,17 +30,17 @@ export function HowItWorksSection() {
           {/* ===================================================================
               1. SECTION HEADER
               =================================================================== */}
-          <div className="max-w-3xl mx-auto text-center mb-16 sm:mb-24">
-            <span className="font-mono text-xs font-bold uppercase tracking-[0.24em] text-[#D97706] block mb-3">
+          <div className="max-w-3xl mx-auto text-center mb-10 sm:mb-24">
+            <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em] sm:tracking-[0.24em] text-[#D97706] block mb-2.5 sm:mb-3">
               HOW IT WORKS
             </span>
             <h2
               id="how-it-works-heading"
-              className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-[-0.03em] text-[#18221E] leading-[1.16]"
+              className="text-[28px]/[1.16] sm:text-4xl md:text-5xl font-extrabold tracking-[-0.03em] text-[#18221E] sm:leading-[1.16]"
             >
               From Raw Data Chaos to Boardroom Clarity in Four Steps
             </h2>
-            <p className="mt-4 text-base sm:text-lg text-[#18221E]/75 leading-relaxed font-normal">
+            <p className="mt-3.5 sm:mt-4 text-[15px] sm:text-lg text-[#18221E]/75 leading-relaxed font-normal">
               No fragile ETL pipelines and zero manual formula wrangling.
               Activate live multi-source intelligence in under two minutes.
             </p>
