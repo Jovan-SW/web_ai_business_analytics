@@ -1,17 +1,29 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/neon/auth-server";
+import { connection } from "next/server";
+import { getAuthenticatedSessionUser } from "@/lib/neon/rls";
+import { syncAuthenticatedUser } from "@/lib/neon/user-sync";
 import { AuthUI, type AuthMode } from "@/components/ui/auth-ui";
 
 export type AuthSearchParams = Promise<{
   [key: string]: string | string[] | undefined;
 }>;
 
+const DEFAULT_AUTH_REDIRECT = "/onboarding";
+
 function firstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
 function safeRedirect(value: string | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (
+    !value ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.startsWith("/sign-in") ||
+    value.startsWith("/sign-up")
+  ) {
+    return DEFAULT_AUTH_REDIRECT;
+  }
   return value;
 }
 
@@ -31,15 +43,17 @@ export async function AuthGate({
   const redirectTo = safeRedirect(firstParam(params.redirectTo));
   const initialEmail = firstParam(params.email) ?? "";
 
-  let isSignedIn = false;
-  try {
-    const { data: session } = await auth.getSession();
-    isSignedIn = Boolean(session?.user);
-  } catch {
-    isSignedIn = false;
-  }
+  await connection();
+  const sessionUser = await getAuthenticatedSessionUser();
 
-  if (isSignedIn) redirect(redirectTo);
+  if (sessionUser) {
+    try {
+      await syncAuthenticatedUser(sessionUser);
+    } catch (error) {
+      console.error("[auth-gate] profile sync warning", error);
+    }
+    redirect(redirectTo);
+  }
 
   return (
     <AuthUI

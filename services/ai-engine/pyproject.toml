@@ -1,0 +1,27 @@
+[project]
+name = "jovix-ai-engine"
+version = "0.1.0"
+description = "Stateless Python FastAPI AI ingestion and business analytics engine for Jovix AI"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0,<1.0.0",
+  "uvicorn[standard]>=0.32.0,<1.0.0",
+  "pydantic>=2.10.0,<3.0.0",
+  "httpx>=0.28.0,<1.0.0",
+  "google-genai>=1.0.0,<2.0.0",
+  "pypdf>=5.0.0,<7.0.0",
+  "pdfplumber>=0.11.4,<1.0.0",
+  "openpyxl>=3.1.5,<4.0.0",
+  "python-dotenv>=1.0.1,<2.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0,<10.0.0",
+  "pytest-asyncio>=0.24.0,<2.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

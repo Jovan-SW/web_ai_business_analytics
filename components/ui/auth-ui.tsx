@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   AnimatePresence,
@@ -129,7 +128,7 @@ const Label = React.forwardRef<
 Label.displayName = LabelPrimitive.Root.displayName;
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B46B5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EFF6FF] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B46B5] focus-visible:ring-offset-2 focus-visible:ring-offset-white active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -294,8 +293,18 @@ async function runAuthCall<T>(call: Promise<T>): Promise<T> {
   return result;
 }
 
+const DEFAULT_AUTH_REDIRECT = "/onboarding";
+
 function getSafeRedirect(target: string | undefined): string {
-  if (!target || !target.startsWith("/") || target.startsWith("//")) return "/";
+  if (
+    !target ||
+    !target.startsWith("/") ||
+    target.startsWith("//") ||
+    target.startsWith("/sign-in") ||
+    target.startsWith("/sign-up")
+  ) {
+    return DEFAULT_AUTH_REDIRECT;
+  }
   return target;
 }
 
@@ -368,7 +377,6 @@ function SignInForm({
   switchMode,
   redirectTo,
 }: FormSharedProps) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [password, setPassword] = useState("");
 
@@ -396,8 +404,11 @@ function SignInForm({
         await runAuthCall(
           authClient.signIn.email({ email: normalizedEmail, password })
         );
-        router.replace(redirectTo);
-        router.refresh();
+        // Sync signed-in user into Neon `public.user_profiles` under RLS.
+        await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
+        // Full document navigation guarantees the newly minted HttpOnly auth cookies
+        // are sent cleanly to `proxy.ts` and `/onboarding` without stale RSC Router Cache.
+        window.location.assign(redirectTo);
       } catch (err) {
         setNotice({
           tone: "error",
@@ -502,6 +513,10 @@ function SignUpForm({
             password,
           })
         );
+
+        // 2b. Immediately persist the new account into Neon `public.user_profiles` under RLS
+        //     before closing the temporary registration session.
+        await fetch("/api/auth/sync", { method: "POST" }).catch(() => undefined);
 
         // 3. Registration comes first, sign-in second: close the auto-created session
         //    and hand the user to the sign-in form with their email filled in.
@@ -1000,22 +1015,22 @@ function AuthVisualStage({
         <rect width="100%" height="100%" filter={`url(#${grainFilterId})`} />
       </svg>
 
-      {/* Delicate architectural inner glass frame (fades cleanly into the left seam) */}
+      {/* Delicate architectural inner glass frame (fades cleanly into the midnight seam) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-5 z-10 rounded-2xl border border-sky-200/[0.16] transition-colors duration-500 [mask-image:linear-gradient(to_right,transparent_0%,black_20%,black_100%)] group-hover/visual:border-sky-200/[0.26]"
+        className="pointer-events-none absolute inset-5 z-10 rounded-2xl border border-sky-200/[0.15] transition-colors duration-500 [mask-image:linear-gradient(to_right,transparent_0%,black_24%,black_100%)] group-hover/visual:border-sky-200/[0.24]"
       >
         <span className="absolute -top-px -right-px h-3.5 w-3.5 rounded-tr-2xl border-t-2 border-r-2 border-sky-300/75" />
         <span className="absolute -bottom-px -right-px h-3.5 w-3.5 rounded-br-2xl border-b-2 border-r-2 border-cyan-300/75" />
       </div>
 
-      {/* Subtle multi-stop left feather so the blue visual melts seamlessly into the ice-blue form side */}
+      {/* Deep midnight-cobalt multi-stop left feather so the image melts seamlessly into the dark blue page */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-20 lg:w-28"
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 lg:w-36"
         style={{
           background:
-            "linear-gradient(to right, rgba(224, 236, 253, 0.98) 0%, rgba(224, 236, 253, 0.68) 18%, rgba(224, 236, 253, 0.28) 44%, rgba(224, 236, 253, 0.08) 72%, transparent 100%)",
+            "linear-gradient(to right, rgba(2, 11, 36, 0.98) 0%, rgba(2, 11, 36, 0.78) 22%, rgba(2, 11, 36, 0.4) 48%, rgba(2, 11, 36, 0.12) 76%, transparent 100%)",
         }}
       />
 
@@ -1056,7 +1071,7 @@ export function AuthUI({
 
     // Keep the address bar in sync (/sign-in <-> /sign-up) without remounting the page.
     const params = new URLSearchParams();
-    if (redirectTo !== "/") params.set("redirectTo", redirectTo);
+    if (redirectTo !== DEFAULT_AUTH_REDIRECT) params.set("redirectTo", redirectTo);
     const query = params.toString();
     window.history.replaceState(null, "", `/${nextMode}${query ? `?${query}` : ""}`);
   };
@@ -1074,7 +1089,7 @@ export function AuthUI({
   const isSignIn = mode === "sign-in";
 
   return (
-    <div className="min-h-dvh w-full bg-[#EFF6FF] text-[#07142B] md:grid md:grid-cols-2">
+    <div className="min-h-dvh w-full bg-[#020B24] text-white md:grid md:grid-cols-2">
       <style>{`
         input[type="password"]::-ms-reveal,
         input[type="password"]::-ms-clear {
@@ -1082,18 +1097,18 @@ export function AuthUI({
         }
       `}</style>
 
-      {/* Left: layered cool cobalt-cyan studio gradient + elevated form surface */}
+      {/* Left: deep midnight-cobalt studio gradient seamlessly fused with the right blue visuals */}
       <div className="relative flex min-h-dvh flex-col overflow-hidden px-4 py-6 sm:px-10 md:min-h-0">
-        {/* Atmospheric studio gradient background (Ice Porcelain · Pale Sapphire · Soft Sky) */}
+        {/* Deep midnight-navy base gradient matching the dark blue edge of both auth visuals */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "linear-gradient(152deg, #F4F8FF 0%, #EAF2FE 48%, #DDE9FC 100%)",
+              "linear-gradient(148deg, #04163D 0%, #03102E 48%, #020B24 100%)",
           }}
         />
-        {/* Upper-left Royal Cobalt studio wash (stronger in Sign In to echo auth-sign-in.avif) */}
+        {/* Upper-left Royal Cobalt studio pool (stronger in Sign In to echo auth-sign-in.avif) */}
         <div
           aria-hidden="true"
           className={cn(
@@ -1102,56 +1117,56 @@ export function AuthUI({
           )}
           style={{
             background:
-              "radial-gradient(ellipse 74% 62% at 6% 4%, rgba(3, 45, 138, 0.22) 0%, rgba(14, 79, 194, 0.12) 28%, rgba(37, 99, 235, 0.045) 54%, transparent 78%)",
+              "radial-gradient(ellipse 76% 64% at 8% 8%, rgba(12, 74, 196, 0.44) 0%, rgba(7, 52, 152, 0.24) 30%, rgba(4, 30, 96, 0.1) 56%, transparent 78%)",
           }}
         />
-        {/* Lower-right Electric Cyan studio glow (stronger in Sign Up to echo auth-sign-up.avif) */}
+        {/* Lower-right Electric Cyan & Sapphire glow (stronger in Sign Up to echo auth-sign-up.avif) */}
         <div
           aria-hidden="true"
           className={cn(
             "pointer-events-none absolute inset-0 z-0 transition-opacity duration-700",
-            isSignIn ? "opacity-80" : "opacity-100"
+            isSignIn ? "opacity-75" : "opacity-100"
           )}
           style={{
             background:
-              "radial-gradient(ellipse 70% 58% at 96% 94%, rgba(6, 182, 212, 0.22) 0%, rgba(14, 165, 233, 0.11) 30%, rgba(56, 189, 248, 0.04) 56%, transparent 80%)",
+              "radial-gradient(ellipse 72% 60% at 94% 92%, rgba(6, 182, 212, 0.26) 0%, rgba(2, 132, 199, 0.15) 32%, rgba(7, 52, 152, 0.06) 58%, transparent 80%)",
           }}
         />
-        {/* Upper-right sky mist + lower-left sapphire bounce */}
+        {/* Upper-right sky bridge + lower-left deep cobalt bounce */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(ellipse 54% 46% at 92% 10%, rgba(56, 189, 248, 0.15) 0%, rgba(14, 165, 233, 0.05) 45%, transparent 75%), radial-gradient(ellipse 52% 48% at 8% 88%, rgba(2, 132, 199, 0.13) 0%, rgba(3, 54, 156, 0.045) 45%, transparent 75%)",
+              "radial-gradient(ellipse 56% 46% at 92% 14%, rgba(56, 189, 248, 0.18) 0%, rgba(14, 165, 233, 0.07) 44%, transparent 76%), radial-gradient(ellipse 52% 48% at 10% 88%, rgba(14, 79, 194, 0.24) 0%, rgba(4, 30, 96, 0.09) 46%, transparent 76%)",
           }}
         />
-        {/* Architectural dot grid framing the outer margins */}
+        {/* Luminous sky dot grid framing the outer dark navy margins */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(rgba(12,74,166,0.16)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_78%_72%_at_50%_50%,transparent_28%,black_100%)]"
+          className="pointer-events-none absolute inset-0 z-0 bg-[radial-gradient(rgba(125,211,252,0.18)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_82%_76%_at_50%_50%,transparent_24%,black_100%)]"
         />
-        {/* Lit studio sweep behind the form card */}
+        {/* Soft sapphire studio halo behind the crisp form card */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0"
           style={{
             background:
-              "radial-gradient(ellipse 62% 50% at 50% 48%, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.3) 52%, transparent 78%)",
+              "radial-gradient(ellipse 58% 48% at 50% 50%, rgba(14, 165, 233, 0.16) 0%, rgba(7, 52, 152, 0.08) 48%, transparent 76%)",
           }}
         />
-        {/* Subtle top cobalt-to-cyan accent line */}
+        {/* Subtle top luminous sky-to-cobalt accent line */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-gradient-to-r from-[#062E8F]/80 via-[#0284C7]/70 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-gradient-to-r from-[#38BDF8]/80 via-[#0284C7]/65 to-transparent"
         />
-        {/* Soft right-edge seam bridge matching the blue visual panel's left feather */}
+        {/* Seamless right-edge midnight bridge matching the visual stage's left feather */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden w-16 md:block lg:w-24"
+          className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden w-20 md:block lg:w-28"
           style={{
             background:
-              "linear-gradient(to left, rgba(224, 236, 253, 0.98) 0%, rgba(224, 236, 253, 0.45) 45%, transparent 100%)",
+              "linear-gradient(to left, rgba(2, 11, 36, 0.98) 0%, rgba(2, 11, 36, 0.54) 46%, transparent 100%)",
           }}
         />
 
@@ -1159,7 +1174,7 @@ export function AuthUI({
           <Link
             href="/"
             aria-label="Jovix home"
-            className="rounded-sm text-[26px] font-extrabold tracking-[-0.045em] text-[#07142B] transition-colors hover:text-[#0734A6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B46B5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EFF6FF]"
+            className="rounded-sm text-[26px] font-extrabold tracking-[-0.045em] text-white transition-colors hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#020B24]"
           >
             Jovix
           </Link>
@@ -1167,7 +1182,7 @@ export function AuthUI({
             asChild
             variant="ghost"
             size="sm"
-            className="min-h-11 rounded-xl border border-[#0B2358]/18 bg-white/75 hover:border-[#0B46B5]/40 hover:bg-white"
+            className="min-h-11 rounded-xl border border-sky-200/20 bg-white/[0.08] text-sky-50 backdrop-blur-sm hover:border-sky-300/40 hover:bg-white/[0.15] hover:text-white focus-visible:ring-[#38BDF8] focus-visible:ring-offset-[#020B24]"
           >
             <Link href="/">
               <ArrowLeft aria-hidden="true" />
@@ -1182,10 +1197,10 @@ export function AuthUI({
           transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 flex flex-1 items-center justify-center py-8 sm:py-10"
         >
-          <div className="relative w-full max-w-[436px] overflow-hidden rounded-3xl border-[1.5px] border-[#0B2358]/22 bg-white p-6 shadow-[0_24px_60px_-20px_rgba(4,28,92,0.24),0_4px_14px_-2px_rgba(6,24,68,0.1)] sm:p-9">
+          <div className="relative w-full max-w-[436px] overflow-hidden rounded-3xl border-[1.5px] border-sky-300/35 bg-white p-6 text-[#07142B] shadow-[0_28px_80px_-20px_rgba(0,4,18,0.85),0_0_0_1px_rgba(56,189,248,0.14)] sm:p-9">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#062E8F] via-[#0284C7] to-[#22D3EE]/70"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#062E8F] via-[#0284C7] to-[#38BDF8]"
             />
             <AuthFormContainer
               mode={mode}
@@ -1199,7 +1214,7 @@ export function AuthUI({
           </div>
         </motion.div>
 
-        <p className="relative z-10 text-center text-xs font-semibold text-[#0B1E42]/70 md:text-left">
+        <p className="relative z-10 text-center text-xs font-semibold text-sky-100/65 md:text-left">
           Jovix AI
         </p>
       </div>

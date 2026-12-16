@@ -1,0 +1,916 @@
+import crypto from "crypto";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  isValidUuid,
+  runAsUser,
+  type AuthenticatedSessionUser,
+} from "./rls";
+import { isObjectStorageConfigured, s3 } from "./storage";
+import type {
+  AiBusinessAnalysisDTO,
+  ComputedBaselineDTO,
+  DocumentReadSummaryDTO,
+  EnrichedAiAnalysisDTO,
+  ExtractedMetricDTO,
+  IngestionJobDTO,
+  IngestionJobStatus,
+  RecommendedKpiDTO,
+} from "@/lib/onboarding/ai-types";
+import type { StarterKpi } from "@/lib/onboarding/schema";
+
+const ASSETS_BUCKET = "assets";
+const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes short-lived URL
+const ACTIVE_JOB_COOLDOWN_MS = 90_000; // Prevent double-submit quota burn
+const FASTAPI_DISPATCH_TIMEOUT_MS = 10_000;
+
+interface RawIngestionJobRow {
+  id: string;
+  workspace_id: string;
+  trigger_type: string;
+  status: string;
+  progress_pct: number;
+  status_message: string;
+  model_used: string | null;
+  input_snapshot?: unknown;
+  result_payload: unknown;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string | Date;
+  updated_at: string | Date;
+  completed_at: string | Date | null;
+}
+
+interface RawWorkspaceForAiRow {
+  id: string;
+  business_name: string;
+  industry: string;
+  business_model: string;
+  currency: string;
+  reporting_cadence: string;
+  team_size: string | null;
+  monthly_revenue: string | number | null;
+  monthly_expenses: string | number | null;
+  target_margin_pct: string | number | null;
+  primary_goal: string | null;
+  business_story: string | null;
+  key_challenges: string | null;
+  kpi_dictionary: StarterKpi[] | string | null;
+}
+
+interface RawDocForAiRow {
+  id: string;
+  source_type: "pdf" | "csv" | "xlsx";
+  file_name: string | null;
+  mime_type: string | null;
+  storage_key: string | null;
+  period_label: string | null;
+}
+
+const VALID_JOB_STATUSES = new Set<string>([
+  "queued",
+  "reading",
+  "extracting",
+  "ready_preview",
+  "failed",
+]);
+
+const VALID_KPI_UNITS = new Set<string>(["currency", "percent", "number", "ratio"]);
+const VALID_METRIC_UNITS = new Set<string>([
+  "currency",
+  "percent",
+  "number",
+  "ratio",
+  "text",
+]);
+const VALID_CONFIDENCE = new Set<string>(["high", "medium", "low"]);
+const VALID_DOC_TYPES = new Set<string>(["pdf", "csv", "xlsx"]);
+
+function getAiEngineUrl(): string {
+  return (process.env.AI_ENGINE_URL || "http://127.0.0.1:8000").trim().replace(/\/+$/, "");
+}
+
+function getInternalApiSecret(): string {
+  return (process.env.INTERNAL_API_SECRET || "").trim();
+}
+
+export function verifyInternalCallbackSecret(providedHeader: string | null): boolean {
+  const expected = getInternalApiSecret();
+  if (!expected || expected.length < 16) {
+    return false;
+  }
+  const provided = (providedHeader || "").trim();
+  if (!provided) {
+    return false;
+  }
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+function parseJsonField(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object"
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+}
+
+function toFiniteNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const n = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function clampString(raw: unknown, maxLen: number, fallback = ""): string {
+  if (typeof raw !== "string") return fallback;
+  return raw.trim().slice(0, maxLen);
+}
+
+/**
+ * Normalizes and allowlists the FastAPI snake_case (or camelCase) AI payload
+ * into a strict, XSS-safe camelCase `EnrichedAiAnalysisDTO`.
+ */
+export function normalizeEnrichedAnalysis(raw: unknown): EnrichedAiAnalysisDTO | null {
+  const obj = parseJsonField(raw);
+  if (!obj) return null;
+
+  const rawAnalysis = parseJsonField(obj.analysis);
+  const rawBaseline = parseJsonField(obj.computed_baseline ?? obj.computedBaseline);
+  if (!rawAnalysis) return null;
+
+  const rawMetrics = Array.isArray(rawAnalysis.extracted_metrics ?? rawAnalysis.extractedMetrics)
+    ? ((rawAnalysis.extracted_metrics ?? rawAnalysis.extractedMetrics) as unknown[])
+    : [];
+
+  const extractedMetrics: ExtractedMetricDTO[] = rawMetrics
+    .slice(0, 12)
+    .map((item): ExtractedMetricDTO | null => {
+      const m = parseJsonField(item);
+      if (!m) return null;
+      const label = clampString(m.label, 120);
+      const displayValue = clampString(m.display_value ?? m.displayValue, 80);
+      if (!label || !displayValue) return null;
+
+      const unitRaw = clampString(m.unit, 20, "number");
+      const confRaw = clampString(m.confidence, 20, "medium");
+
+      return {
+        key: clampString(m.key, 64, label.toLowerCase().replace(/[^a-z0-9]+/g, "_")),
+        label,
+        value: toFiniteNumber(m.value),
+        displayValue,
+        unit: (VALID_METRIC_UNITS.has(unitRaw)
+          ? unitRaw
+          : "number") as ExtractedMetricDTO["unit"],
+        period: clampString(m.period, 48) || null,
+        sourceReference: clampString(
+          m.source_reference ?? m.sourceReference,
+          160,
+          "Business workspace"
+        ),
+        confidence: (VALID_CONFIDENCE.has(confRaw)
+          ? confRaw
+          : "medium") as ExtractedMetricDTO["confidence"],
+      };
+    })
+    .filter((item): item is ExtractedMetricDTO => item !== null);
+
+  const rawKpis = Array.isArray(rawAnalysis.recommended_kpis ?? rawAnalysis.recommendedKpis)
+    ? ((rawAnalysis.recommended_kpis ?? rawAnalysis.recommendedKpis) as unknown[])
+    : [];
+
+  const recommendedKpis: RecommendedKpiDTO[] = rawKpis
+    .slice(0, 8)
+    .map((item): RecommendedKpiDTO | null => {
+      const k = parseJsonField(item);
+      if (!k) return null;
+      const label = clampString(k.label, 100);
+      const key = clampString(k.key, 64);
+      if (!label || !key) return null;
+      const unitRaw = clampString(k.unit, 20, "number");
+      return {
+        key,
+        label,
+        unit: (VALID_KPI_UNITS.has(unitRaw)
+          ? unitRaw
+          : "number") as RecommendedKpiDTO["unit"],
+        description: clampString(k.description, 240),
+      };
+    })
+    .filter((item): item is RecommendedKpiDTO => item !== null);
+
+  const rawDocSummaries = Array.isArray(
+    rawAnalysis.document_summaries ?? rawAnalysis.documentSummaries
+  )
+    ? ((rawAnalysis.document_summaries ?? rawAnalysis.documentSummaries) as unknown[])
+    : [];
+
+  const documentSummaries: DocumentReadSummaryDTO[] = rawDocSummaries
+    .slice(0, 10)
+    .map((item): DocumentReadSummaryDTO | null => {
+      const d = parseJsonField(item);
+      if (!d) return null;
+      const fileName = clampString(d.file_name ?? d.fileName, 160);
+      const summary = clampString(d.summary, 400);
+      if (!fileName || !summary) return null;
+      const typeRaw = clampString(d.source_type ?? d.sourceType, 16, "pdf");
+      const highlightsRaw = Array.isArray(d.key_highlights ?? d.keyHighlights)
+        ? ((d.key_highlights ?? d.keyHighlights) as unknown[])
+        : [];
+      return {
+        fileName,
+        sourceType: (VALID_DOC_TYPES.has(typeRaw)
+          ? typeRaw
+          : "pdf") as DocumentReadSummaryDTO["sourceType"],
+        detectedPeriod: clampString(d.detected_period ?? d.detectedPeriod, 48) || null,
+        summary,
+        keyHighlights: highlightsRaw
+          .slice(0, 5)
+          .map((h) => clampString(h, 180))
+          .filter(Boolean),
+      };
+    })
+    .filter((item): item is DocumentReadSummaryDTO => item !== null);
+
+  const rawInsights = Array.isArray(rawAnalysis.initial_insights ?? rawAnalysis.initialInsights)
+    ? ((rawAnalysis.initial_insights ?? rawAnalysis.initialInsights) as unknown[])
+    : [];
+  const rawQuestions = Array.isArray(
+    rawAnalysis.missing_data_questions ?? rawAnalysis.missingDataQuestions
+  )
+    ? ((rawAnalysis.missing_data_questions ?? rawAnalysis.missingDataQuestions) as unknown[])
+    : [];
+
+  const scoreRaw = toFiniteNumber(rawAnalysis.readiness_score ?? rawAnalysis.readinessScore);
+  const readinessScore =
+    scoreRaw !== null ? Math.max(0, Math.min(100, Math.round(scoreRaw))) : 50;
+
+  const analysis: AiBusinessAnalysisDTO = {
+    businessSummary: clampString(
+      rawAnalysis.business_summary ?? rawAnalysis.businessSummary,
+      800
+    ),
+    detectedBusinessType: clampString(
+      rawAnalysis.detected_business_type ?? rawAnalysis.detectedBusinessType,
+      120,
+      "General Business"
+    ),
+    extractedMetrics,
+    recommendedKpis,
+    documentSummaries,
+    initialInsights: rawInsights
+      .slice(0, 5)
+      .map((s) => clampString(s, 260))
+      .filter(Boolean),
+    missingDataQuestions: rawQuestions
+      .slice(0, 4)
+      .map((s) => clampString(s, 220))
+      .filter(Boolean),
+    readinessScore,
+  };
+
+  if (!analysis.businessSummary) return null;
+
+  const computedBaseline: ComputedBaselineDTO = {
+    currency: clampString(rawBaseline?.currency, 10, "IDR"),
+    monthlyRevenue: toFiniteNumber(
+      rawBaseline?.monthly_revenue ?? rawBaseline?.monthlyRevenue
+    ),
+    monthlyExpenses: toFiniteNumber(
+      rawBaseline?.monthly_expenses ?? rawBaseline?.monthlyExpenses
+    ),
+    estimatedMonthlyProfit: toFiniteNumber(
+      rawBaseline?.estimated_monthly_profit ?? rawBaseline?.estimatedMonthlyProfit
+    ),
+    estimatedNetMarginPct: toFiniteNumber(
+      rawBaseline?.estimated_net_margin_pct ?? rawBaseline?.estimatedNetMarginPct
+    ),
+    targetMarginPct: toFiniteNumber(
+      rawBaseline?.target_margin_pct ?? rawBaseline?.targetMarginPct
+    ),
+    marginGapPct: toFiniteNumber(
+      rawBaseline?.margin_gap_pct ?? rawBaseline?.marginGapPct
+    ),
+    documentsParsedCount:
+      toFiniteNumber(
+        rawBaseline?.documents_parsed_count ?? rawBaseline?.documentsParsedCount
+      ) ?? 0,
+    documentsMultimodalCount:
+      toFiniteNumber(
+        rawBaseline?.documents_multimodal_count ?? rawBaseline?.documentsMultimodalCount
+      ) ?? 0,
+  };
+
+  const parsingNotesRaw = Array.isArray(obj.parsing_notes ?? obj.parsingNotes)
+    ? ((obj.parsing_notes ?? obj.parsingNotes) as unknown[])
+    : [];
+
+  return {
+    analysis,
+    computedBaseline,
+    modelUsed: clampString(obj.model_used ?? obj.modelUsed, 80, "gemini"),
+    parsingNotes: parsingNotesRaw
+      .slice(0, 10)
+      .map((n) => clampString(n, 200))
+      .filter(Boolean),
+  };
+}
+
+function toIngestionJobDTO(row: RawIngestionJobRow): IngestionJobDTO {
+  const statusVal = VALID_JOB_STATUSES.has(row.status)
+    ? (row.status as IngestionJobStatus)
+    : "failed";
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    triggerType: (row.trigger_type === "reanalyze" || row.trigger_type === "update"
+      ? row.trigger_type
+      : "onboarding") as IngestionJobDTO["triggerType"],
+    status: statusVal,
+    progressPct: Math.max(0, Math.min(100, Number(row.progress_pct) || 0)),
+    statusMessage: row.status_message || "",
+    modelUsed: row.model_used,
+    resultPayload: normalizeEnrichedAnalysis(row.result_payload),
+    errorCode: row.error_code,
+    errorMessage: row.error_message,
+    createdAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    updatedAt:
+      row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+    completedAt:
+      row.completed_at instanceof Date
+        ? row.completed_at.toISOString()
+        : row.completed_at
+          ? String(row.completed_at)
+          : null,
+  };
+}
+
+export async function getLatestIngestionJob(
+  userId: string,
+  workspaceId: string
+): Promise<IngestionJobDTO | null> {
+  if (!isValidUuid(userId) || !isValidUuid(workspaceId)) {
+    return null;
+  }
+
+  const [rows] = await runAsUser(userId, (txn) => [
+    txn`
+      SELECT
+        id,
+        workspace_id,
+        trigger_type,
+        status,
+        progress_pct,
+        status_message,
+        model_used,
+        result_payload,
+        error_code,
+        error_message,
+        created_at,
+        updated_at,
+        completed_at
+      FROM public.ingestion_jobs
+      WHERE workspace_id = ${workspaceId}::uuid
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+  ]);
+
+  const row = rows?.[0] as unknown as RawIngestionJobRow | undefined;
+  return row ? toIngestionJobDTO(row) : null;
+}
+
+export async function markJobFailed(
+  userId: string,
+  jobId: string,
+  errorCode: string,
+  errorMessage: string
+): Promise<IngestionJobDTO | null> {
+  const [rows] = await runAsUser(userId, (txn) => [
+    txn`
+      UPDATE public.ingestion_jobs
+      SET
+        status = 'failed',
+        progress_pct = 100,
+        status_message = ${errorMessage.slice(0, 200)},
+        error_code = ${errorCode.slice(0, 64)},
+        error_message = ${errorMessage.slice(0, 320)},
+        completed_at = NOW(),
+        updated_at = NOW()
+      WHERE id = ${jobId}::uuid
+        AND status NOT IN ('ready_preview', 'failed')
+      RETURNING
+        id,
+        workspace_id,
+        trigger_type,
+        status,
+        progress_pct,
+        status_message,
+        model_used,
+        result_payload,
+        error_code,
+        error_message,
+        created_at,
+        updated_at,
+        completed_at
+    `,
+  ]);
+
+  const row = rows?.[0] as unknown as RawIngestionJobRow | undefined;
+  return row ? toIngestionJobDTO(row) : null;
+}
+
+/**
+ * Creates an RLS-protected `ingestion_jobs` record and dispatches it asynchronously
+ * to Python FastAPI (`POST /internal/v1/ingest`) with short-lived presigned URLs.
+ */
+export async function startWorkspaceAiAnalysis(
+  user: AuthenticatedSessionUser,
+  workspaceId: string,
+  triggerType: "onboarding" | "reanalyze" | "update" = "onboarding"
+): Promise<IngestionJobDTO> {
+  if (!isValidUuid(workspaceId)) {
+    throw new Error("Invalid workspace ID");
+  }
+
+  // 1. Load workspace, uploaded documents, and check for an active in-flight job under RLS
+  const [wsRows, docRows, activeJobRows] = await runAsUser(user.id, (txn) => [
+    txn`
+      SELECT
+        id,
+        business_name,
+        industry,
+        business_model,
+        currency,
+        reporting_cadence,
+        team_size,
+        monthly_revenue,
+        monthly_expenses,
+        target_margin_pct,
+        primary_goal,
+        business_story,
+        key_challenges,
+        kpi_dictionary
+      FROM public.workspaces
+      WHERE id = ${workspaceId}::uuid
+      LIMIT 1
+    `,
+    txn`
+      SELECT
+        id,
+        source_type,
+        file_name,
+        mime_type,
+        storage_key,
+        period_label
+      FROM public.data_sources
+      WHERE workspace_id = ${workspaceId}::uuid
+        AND source_type IN ('pdf', 'csv', 'xlsx')
+      ORDER BY created_at DESC
+      LIMIT 10
+    `,
+    txn`
+      SELECT
+        id,
+        workspace_id,
+        trigger_type,
+        status,
+        progress_pct,
+        status_message,
+        model_used,
+        input_snapshot,
+        result_payload,
+        error_code,
+        error_message,
+        created_at,
+        updated_at,
+        completed_at
+      FROM public.ingestion_jobs
+      WHERE workspace_id = ${workspaceId}::uuid
+        AND status IN ('queued', 'reading', 'extracting')
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+  ]);
+
+  const workspace = wsRows?.[0] as unknown as RawWorkspaceForAiRow | undefined;
+  if (!workspace) {
+    throw new Error("Workspace not found");
+  }
+
+  const docs = (docRows as unknown as RawDocForAiRow[]) ?? [];
+  const inputFingerprint = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        businessName: workspace.business_name,
+        industry: workspace.industry,
+        monthlyRevenue: workspace.monthly_revenue,
+        monthlyExpenses: workspace.monthly_expenses,
+        targetMarginPct: workspace.target_margin_pct,
+        primaryGoal: workspace.primary_goal,
+        businessStory: workspace.business_story,
+        keyChallenges: workspace.key_challenges,
+        docIds: docs.map((d) => d.id).sort(),
+      })
+    )
+    .digest("hex")
+    .slice(0, 24);
+
+  const inputSnapshot = JSON.stringify({
+    fingerprint: inputFingerprint,
+    businessName: workspace.business_name,
+    industry: workspace.industry,
+    documentCount: docs.length,
+    documentNames: docs.map((d) => d.file_name).filter(Boolean),
+  });
+
+  // Deduplicate rapid double-clicks only when an in-flight job has identical inputs (< 90s)
+  const existingActive = activeJobRows?.[0] as unknown as RawIngestionJobRow | undefined;
+  if (existingActive) {
+    const existingSnap = parseJsonField(existingActive.input_snapshot);
+    const sameInputs = existingSnap?.fingerprint === inputFingerprint;
+    const createdAtMs = new Date(existingActive.created_at).getTime();
+    if (
+      sameInputs &&
+      Number.isFinite(createdAtMs) &&
+      Date.now() - createdAtMs < ACTIVE_JOB_COOLDOWN_MS
+    ) {
+      return toIngestionJobDTO(existingActive);
+    }
+  }
+
+  // 2. Create queued job + point workspace.latest_ingestion_job_id atomically under RLS
+  const [insertedRows] = await runAsUser(user.id, (txn) => [
+    txn`
+      INSERT INTO public.ingestion_jobs (
+        workspace_id,
+        user_id,
+        trigger_type,
+        status,
+        progress_pct,
+        status_message,
+        input_snapshot,
+        started_at
+      )
+      VALUES (
+        ${workspace.id}::uuid,
+        ${user.id}::uuid,
+        ${triggerType},
+        'queued',
+        10,
+        'Queued for Python AI engine...',
+        ${inputSnapshot}::jsonb,
+        NOW()
+      )
+      RETURNING
+        id,
+        workspace_id,
+        trigger_type,
+        status,
+        progress_pct,
+        status_message,
+        model_used,
+        result_payload,
+        error_code,
+        error_message,
+        created_at,
+        updated_at,
+        completed_at
+    `,
+  ]);
+
+  const createdRow = insertedRows?.[0] as unknown as RawIngestionJobRow | undefined;
+  if (!createdRow) {
+    throw new Error("Failed to create ingestion job");
+  }
+
+  const job = toIngestionJobDTO(createdRow);
+
+  await runAsUser(user.id, (txn) => [
+    txn`
+      UPDATE public.workspaces
+      SET latest_ingestion_job_id = ${job.id}::uuid, updated_at = NOW()
+      WHERE id = ${workspace.id}::uuid
+    `,
+  ]);
+
+  // 3. Verify internal bridge secret is configured
+  const internalSecret = getInternalApiSecret();
+  if (!internalSecret || internalSecret.length < 16) {
+    const failed = await markJobFailed(
+      user.id,
+      job.id,
+      "BRIDGE_NOT_CONFIGURED",
+      "INTERNAL_API_SECRET is not configured. Add it to .env and restart both servers."
+    );
+    return failed ?? job;
+  }
+
+  // 4. Generate short-lived presigned GET URLs for private S3 objects owned by this user
+  const presignedDocuments: Array<{
+    id: string;
+    source_type: "pdf" | "csv" | "xlsx";
+    file_name: string;
+    mime_type: string | null;
+    period_label: string | null;
+    presigned_url: string;
+  }> = [];
+
+  if (docs.length > 0 && isObjectStorageConfigured()) {
+    const expectedPrefix = `users/${user.id}/`;
+    for (const doc of docs) {
+      if (!doc.storage_key || !doc.storage_key.startsWith(expectedPrefix)) {
+        continue;
+      }
+      try {
+        const presignedUrl = await getSignedUrl(
+          s3,
+          new GetObjectCommand({
+            Bucket: ASSETS_BUCKET,
+            Key: doc.storage_key,
+          }),
+          { expiresIn: PRESIGNED_URL_TTL_SECONDS }
+        );
+        presignedDocuments.push({
+          id: doc.id,
+          source_type: doc.source_type,
+          file_name: doc.file_name || "document",
+          mime_type: doc.mime_type,
+          period_label: doc.period_label,
+          presigned_url: presignedUrl,
+        });
+      } catch (err) {
+        console.error("[ai-jobs] failed signing document URL", err);
+      }
+    }
+  }
+
+  // 5. Parse starter KPIs safely
+  let existingKpis: StarterKpi[] = [];
+  if (Array.isArray(workspace.kpi_dictionary)) {
+    existingKpis = workspace.kpi_dictionary;
+  } else if (typeof workspace.kpi_dictionary === "string") {
+    try {
+      const parsed = JSON.parse(workspace.kpi_dictionary);
+      if (Array.isArray(parsed)) existingKpis = parsed as StarterKpi[];
+    } catch {
+      existingKpis = [];
+    }
+  }
+
+  // 6. Dispatch async job to Python FastAPI (`POST /internal/v1/ingest`)
+  const aiPayload = {
+    job_id: job.id,
+    user_id: user.id,
+    workspace_id: workspace.id,
+    trigger_type: triggerType,
+    workspace: {
+      business_name: workspace.business_name,
+      industry: workspace.industry,
+      business_model: workspace.business_model,
+      currency: workspace.currency,
+      reporting_cadence: workspace.reporting_cadence,
+      team_size: workspace.team_size,
+      monthly_revenue: toFiniteNumber(workspace.monthly_revenue),
+      monthly_expenses: toFiniteNumber(workspace.monthly_expenses),
+      target_margin_pct: toFiniteNumber(workspace.target_margin_pct),
+      primary_goal: workspace.primary_goal,
+      business_story: workspace.business_story,
+      key_challenges: workspace.key_challenges,
+      existing_kpis: existingKpis.slice(0, 12),
+    },
+    documents: presignedDocuments,
+  };
+
+  try {
+    const response = await fetch(`${getAiEngineUrl()}/internal/v1/ingest`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Internal-Secret": internalSecret,
+      },
+      body: JSON.stringify(aiPayload),
+      signal: AbortSignal.timeout(FASTAPI_DISPATCH_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      const failed = await markJobFailed(
+        user.id,
+        job.id,
+        `AI_ENGINE_HTTP_${response.status}`,
+        "The Python AI engine rejected or could not queue this job. Please retry."
+      );
+      return failed ?? job;
+    }
+
+    return job;
+  } catch (err) {
+    console.error("[ai-jobs] failed reaching FastAPI AI engine", err);
+    const failed = await markJobFailed(
+      user.id,
+      job.id,
+      "AI_ENGINE_UNREACHABLE",
+      "Python AI engine is currently offline. Start services/ai-engine (FastAPI) and click Re-analyze."
+    );
+    return failed ?? job;
+  }
+}
+
+export interface InternalCallbackInput {
+  jobId: string;
+  userId: string;
+  workspaceId: string;
+  status: "reading" | "extracting" | "ready_preview" | "failed";
+  progressPct: number;
+  statusMessage: string;
+  modelUsed: string | null;
+  resultPayload: EnrichedAiAnalysisDTO | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+export function validateInternalCallbackBody(raw: unknown): InternalCallbackInput | null {
+  const obj = parseJsonField(raw);
+  if (!obj) return null;
+
+  const jobId = clampString(obj.job_id ?? obj.jobId, 64);
+  const userId = clampString(obj.user_id ?? obj.userId, 64);
+  const workspaceId = clampString(obj.workspace_id ?? obj.workspaceId, 64);
+  const statusRaw = clampString(obj.status, 32);
+
+  if (!isValidUuid(jobId) || !isValidUuid(userId) || !isValidUuid(workspaceId)) {
+    return null;
+  }
+
+  if (
+    statusRaw !== "reading" &&
+    statusRaw !== "extracting" &&
+    statusRaw !== "ready_preview" &&
+    statusRaw !== "failed"
+  ) {
+    return null;
+  }
+
+  const pctNum = toFiniteNumber(obj.progress_pct ?? obj.progressPct) ?? 0;
+  const progressPct = Math.max(0, Math.min(100, Math.round(pctNum)));
+  const statusMessage = clampString(
+    obj.status_message ?? obj.statusMessage,
+    240,
+    "Processing business data..."
+  );
+
+  const normalizedResult =
+    statusRaw === "ready_preview"
+      ? normalizeEnrichedAnalysis(obj.result_payload ?? obj.resultPayload)
+      : null;
+
+  if (statusRaw === "ready_preview" && !normalizedResult) {
+    return null;
+  }
+
+  return {
+    jobId,
+    userId,
+    workspaceId,
+    status: statusRaw,
+    progressPct,
+    statusMessage,
+    modelUsed: clampString(obj.model_used ?? obj.modelUsed, 80) || null,
+    resultPayload: normalizedResult,
+    errorCode: clampString(obj.error_code ?? obj.errorCode, 64) || null,
+    errorMessage: clampString(obj.error_message ?? obj.errorMessage, 320) || null,
+  };
+}
+
+/**
+ * Applies a verified internal FastAPI callback strictly within the owning user's RLS context.
+ * Idempotent: ignores updates for jobs that already reached a terminal state.
+ */
+export async function applyAiCallbackUpdate(
+  input: InternalCallbackInput
+): Promise<{ found: boolean; updated: boolean }> {
+  const [existingRows] = await runAsUser(input.userId, (txn) => [
+    txn`
+      SELECT id, status
+      FROM public.ingestion_jobs
+      WHERE id = ${input.jobId}::uuid
+        AND workspace_id = ${input.workspaceId}::uuid
+      LIMIT 1
+    `,
+  ]);
+
+  const existing = existingRows?.[0] as { id?: string; status?: string } | undefined;
+  if (!existing?.id) {
+    return { found: false, updated: false };
+  }
+
+  // Never overwrite a completed or failed job with late/stale progress updates
+  if (existing.status === "ready_preview" || existing.status === "failed") {
+    return { found: true, updated: false };
+  }
+
+  if (input.status === "ready_preview" && input.resultPayload) {
+    const serializedResult = JSON.stringify(input.resultPayload);
+    const refinedKpis = input.resultPayload.analysis.recommendedKpis;
+    const shouldUpdateKpis = refinedKpis.length >= 3;
+    const serializedKpis = JSON.stringify(refinedKpis);
+
+    await runAsUser(input.userId, (txn) => [
+      txn`
+        UPDATE public.ingestion_jobs
+        SET
+          status = 'ready_preview',
+          progress_pct = 100,
+          status_message = ${input.statusMessage},
+          model_used = ${input.modelUsed || input.resultPayload?.modelUsed || null},
+          result_payload = ${serializedResult}::jsonb,
+          error_code = NULL,
+          error_message = NULL,
+          completed_at = NOW(),
+          updated_at = NOW()
+        WHERE id = ${input.jobId}::uuid
+          AND workspace_id = ${input.workspaceId}::uuid
+          AND status NOT IN ('ready_preview', 'failed')
+      `,
+      shouldUpdateKpis
+        ? txn`
+            UPDATE public.workspaces
+            SET
+              ai_analysis = ${serializedResult}::jsonb,
+              kpi_dictionary = ${serializedKpis}::jsonb,
+              latest_ingestion_job_id = ${input.jobId}::uuid,
+              updated_at = NOW()
+            WHERE id = ${input.workspaceId}::uuid
+          `
+        : txn`
+            UPDATE public.workspaces
+            SET
+              ai_analysis = ${serializedResult}::jsonb,
+              latest_ingestion_job_id = ${input.jobId}::uuid,
+              updated_at = NOW()
+            WHERE id = ${input.workspaceId}::uuid
+          `,
+      txn`
+        UPDATE public.data_sources
+        SET
+          status = 'ready_preview',
+          updated_at = NOW()
+        WHERE workspace_id = ${input.workspaceId}::uuid
+          AND status = 'uploaded'
+      `,
+    ]);
+
+    return { found: true, updated: true };
+  }
+
+  if (input.status === "failed") {
+    await runAsUser(input.userId, (txn) => [
+      txn`
+        UPDATE public.ingestion_jobs
+        SET
+          status = 'failed',
+          progress_pct = 100,
+          status_message = ${input.statusMessage},
+          error_code = ${input.errorCode || "AI_PROCESSING_ERROR"},
+          error_message = ${input.errorMessage || "AI reading failed. Please retry."},
+          completed_at = NOW(),
+          updated_at = NOW()
+        WHERE id = ${input.jobId}::uuid
+          AND workspace_id = ${input.workspaceId}::uuid
+          AND status NOT IN ('ready_preview', 'failed')
+      `,
+    ]);
+
+    return { found: true, updated: true };
+  }
+
+  // Intermediate progress update ('reading' | 'extracting')
+  await runAsUser(input.userId, (txn) => [
+    txn`
+      UPDATE public.ingestion_jobs
+      SET
+        status = ${input.status},
+        progress_pct = GREATEST(progress_pct, ${input.progressPct}),
+        status_message = ${input.statusMessage},
+        updated_at = NOW()
+      WHERE id = ${input.jobId}::uuid
+        AND workspace_id = ${input.workspaceId}::uuid
+        AND status NOT IN ('ready_preview', 'failed')
+    `,
+  ]);
+
+  return { found: true, updated: true };
+}
