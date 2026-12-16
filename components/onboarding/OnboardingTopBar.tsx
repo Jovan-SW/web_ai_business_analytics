@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Loader2 } from "lucide-react";
+import { LayoutDashboard, LogOut, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/neon/auth-client";
 import type { UserProfileDTO } from "@/lib/onboarding/schema";
 
@@ -58,8 +58,18 @@ export function OnboardingTopBar({ profile }: OnboardingTopBarProps) {
           </span>
         </div>
 
-        {/* Right: Synced User Identity + Sign Out */}
+        {/* Right: Dashboard shortcut + Synced User Identity + Sign Out */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {profile.onboardingCompleted && (
+            <Link
+              href="/dashboard"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#134E4A] px-3.5 text-[13px] font-semibold text-white shadow-2xs transition-all duration-150 hover:bg-[#0F3F3C] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+            >
+              <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Dashboard</span>
+            </Link>
+          )}
+
           <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-[#18221E]/10 bg-white py-1 pl-1.5 pr-3 shadow-2xs">
             <div
               aria-hidden="true"

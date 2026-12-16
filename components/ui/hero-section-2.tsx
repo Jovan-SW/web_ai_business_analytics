@@ -498,16 +498,41 @@ const HeroSection = React.forwardRef<HTMLElement, HeroSectionProps>(
                   {secondaryCallToAction && (
                     <a
                       href={secondaryCallToAction.href}
-                      className="inline-flex items-center gap-2 px-5 py-3.5 text-sm sm:text-base font-medium text-[#18221E] hover:text-[#134E4A] bg-[#FFFFFF] hover:bg-[#EFECE6] border border-[#18221E]/15 rounded-xl transition-colors duration-150"
+                      onClick={(e) => {
+                        if (secondaryCallToAction.href.startsWith("#")) {
+                          const target = document.getElementById(
+                            secondaryCallToAction.href.slice(1)
+                          );
+                          if (target) {
+                            e.preventDefault();
+                            target.scrollIntoView({
+                              behavior: "smooth",
+                              block: "start",
+                            });
+                            window.history.pushState(
+                              null,
+                              "",
+                              secondaryCallToAction.href
+                            );
+                          }
+                        }
+                      }}
+                      className="group inline-flex items-center gap-2 px-5 py-3.5 text-sm sm:text-base font-medium text-[#18221E] hover:text-[#134E4A] bg-[#FFFFFF] hover:bg-[#EFECE6] border border-[#18221E]/15 rounded-xl transition-colors duration-150"
                     >
-                      <svg
-                        className="w-4 h-4 text-[#134E4A]"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                      >
-                        <polygon points="5 3 19 12 5 21 5 3" />
-                      </svg>
                       <span>{secondaryCallToAction.text}</span>
+                      <svg
+                        className="w-4 h-4 text-[#134E4A] transition-transform duration-200 group-hover:translate-y-0.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14" />
+                        <path d="m19 12-7 7-7-7" />
+                      </svg>
                     </a>
                   )}
                 </motion.div>

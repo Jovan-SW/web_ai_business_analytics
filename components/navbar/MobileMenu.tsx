@@ -1,17 +1,51 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  SlidersHorizontal,
+} from "lucide-react";
+import { authClient } from "@/lib/neon/auth-client";
 import { NAV_ITEMS } from "./NavLinks";
+import {
+  getNavUserDisplay,
+  type NavbarSessionUser,
+} from "./NavAuthActions";
 
 interface MobileMenuProps {
   isOpen: boolean;
   isScrolled?: boolean;
+  user?: NavbarSessionUser | null;
   onClose: () => void;
 }
 
-export function MobileMenu({ isOpen, isScrolled = false, onClose }: MobileMenuProps) {
+export function MobileMenu({
+  isOpen,
+  isScrolled = false,
+  user = null,
+  onClose,
+}: MobileMenuProps) {
+  const router = useRouter();
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await authClient.signOut();
+    } catch {
+      // Proceed even if session already cleared
+    } finally {
+      setIsSigningOut(false);
+      onClose();
+      router.refresh();
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -134,22 +168,83 @@ export function MobileMenu({ isOpen, isScrolled = false, onClose }: MobileMenuPr
         </nav>
 
         {/* Mobile Action Rows */}
-        <div className="mt-5 pt-4 border-t border-[#18221E]/10 flex flex-col gap-2.5">
-          <Link
-            href="/sign-in"
-            onClick={onClose}
-            className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-[#18221E] rounded-xl border border-[#18221E]/18 bg-[#FFFFFF] active:scale-[0.98] hover:bg-[#EFECE6]/50 transition-all"
-          >
-            Sign in
-          </Link>
-          <Link
-            href="/sign-up"
-            onClick={onClose}
-            className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-white rounded-xl bg-[#134E4A] shadow-sm active:scale-[0.98] hover:bg-[#0F3F3C] transition-all"
-          >
-            Get started
-          </Link>
-        </div>
+        {user ? (
+          (() => {
+            const { displayName, initials, email } = getNavUserDisplay(user);
+            return (
+              <div className="mt-5 pt-4 border-t border-[#18221E]/10 flex flex-col gap-2.5">
+                <div className="flex items-center gap-3 rounded-xl border border-[#18221E]/10 bg-white px-3.5 py-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-xs font-bold text-white"
+                  >
+                    {initials}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-[14px] font-bold text-[#18221E]">
+                      {displayName}
+                    </p>
+                    {email && (
+                      <p className="truncate text-xs text-[#18221E]/60">
+                        {email}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <Link
+                  href="/dashboard"
+                  onClick={onClose}
+                  className="w-full min-h-[46px] flex items-center justify-center gap-2 text-[14px] font-semibold text-white rounded-xl bg-[#134E4A] shadow-sm active:scale-[0.98] hover:bg-[#0F3F3C] transition-all"
+                >
+                  <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                  <span>Open AI Dashboard</span>
+                </Link>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    href="/onboarding"
+                    onClick={onClose}
+                    className="min-h-[46px] flex items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#18221E] rounded-xl border border-[#18221E]/15 bg-white active:scale-[0.98] hover:bg-[#EFECE6]/50 transition-all"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                    <span>Setup</span>
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={isSigningOut}
+                    onClick={() => void handleSignOut()}
+                    className="min-h-[46px] flex items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#C2410C] rounded-xl border border-[#C2410C]/20 bg-white active:scale-[0.98] hover:bg-[#FCE7DC]/50 transition-all disabled:opacity-60"
+                  >
+                    {isSigningOut ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>{isSigningOut ? "Signing out" : "Sign out"}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()
+        ) : (
+          <div className="mt-5 pt-4 border-t border-[#18221E]/10 flex flex-col gap-2.5">
+            <Link
+              href="/sign-in"
+              onClick={onClose}
+              className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-[#18221E] rounded-xl border border-[#18221E]/18 bg-[#FFFFFF] active:scale-[0.98] hover:bg-[#EFECE6]/50 transition-all"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/sign-up"
+              onClick={onClose}
+              className="w-full min-h-[46px] flex items-center justify-center text-[14px] font-semibold text-white rounded-xl bg-[#134E4A] shadow-sm active:scale-[0.98] hover:bg-[#0F3F3C] transition-all"
+            >
+              Get started
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

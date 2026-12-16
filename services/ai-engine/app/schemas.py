@@ -81,6 +81,20 @@ class DocumentReadSummary(BaseModel):
     key_highlights: list[str] = Field(default_factory=list, max_length=5)
 
 
+class FinancialPeriodPoint(BaseModel):
+    period_label: str = Field(..., max_length=48, description="Exact period label from document, e.g. 'Jan 2026', 'Week 1', 'Q4'")
+    revenue: float | None = Field(default=None, description="Exact revenue figure for this period if stated")
+    expenses: float | None = Field(default=None, description="Exact total expenses figure for this period if stated")
+    profit: float | None = Field(default=None, description="Exact profit figure for this period if stated or computed from revenue - expenses")
+    source_reference: str = Field(..., max_length=160, description="Exact filename & page/sheet citation")
+
+
+class ExpenseBreakdownItem(BaseModel):
+    category: str = Field(..., max_length=80, description="Exact expense category name from document or narrative, e.g. 'Raw Materials', 'Payroll', 'Rent'")
+    amount: float = Field(..., ge=0, description="Exact numeric expense amount in workspace currency")
+    source_reference: str = Field(..., max_length=160, description="Exact filename & page/sheet or 'Guided business profile'")
+
+
 class AiBusinessAnalysis(BaseModel):
     business_summary: str = Field(
         ...,
@@ -101,6 +115,14 @@ class AiBusinessAnalysis(BaseModel):
     document_summaries: list[DocumentReadSummary] = Field(
         default_factory=list,
         description="Summary of each uploaded document that was read.",
+    )
+    period_series: list[FinancialPeriodPoint] = Field(
+        default_factory=list,
+        description="Chronological financial periods ONLY if explicitly present in uploaded documents or narrative. Return empty list [] if only a single baseline or no multi-period table exists. NEVER invent periods.",
+    )
+    expense_breakdown: list[ExpenseBreakdownItem] = Field(
+        default_factory=list,
+        description="Actual itemized expense categories ONLY if explicitly stated in documents or narrative. Return empty list [] if no cost breakdown was given. NEVER estimate or invent splits.",
     )
     initial_insights: list[str] = Field(
         default_factory=list,

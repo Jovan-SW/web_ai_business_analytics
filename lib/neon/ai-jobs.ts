@@ -12,7 +12,9 @@ import type {
   ComputedBaselineDTO,
   DocumentReadSummaryDTO,
   EnrichedAiAnalysisDTO,
+  ExpenseBreakdownItemDTO,
   ExtractedMetricDTO,
+  FinancialPeriodPointDTO,
   IngestionJobDTO,
   IngestionJobStatus,
   RecommendedKpiDTO,
@@ -243,6 +245,71 @@ export function normalizeEnrichedAnalysis(raw: unknown): EnrichedAiAnalysisDTO |
     })
     .filter((item): item is DocumentReadSummaryDTO => item !== null);
 
+  const rawPeriodSeries = Array.isArray(
+    rawAnalysis.period_series ?? rawAnalysis.periodSeries
+  )
+    ? ((rawAnalysis.period_series ?? rawAnalysis.periodSeries) as unknown[])
+    : [];
+
+  const periodSeries: FinancialPeriodPointDTO[] = rawPeriodSeries
+    .slice(0, 24)
+    .map((item): FinancialPeriodPointDTO | null => {
+      const p = parseJsonField(item);
+      if (!p) return null;
+      const periodLabel = clampString(p.period_label ?? p.periodLabel, 48);
+      if (!periodLabel) return null;
+      const revenue = toFiniteNumber(p.revenue);
+      const expenses = toFiniteNumber(p.expenses);
+      const rawProfit = toFiniteNumber(p.profit);
+      const profit =
+        rawProfit !== null
+          ? rawProfit
+          : revenue !== null && expenses !== null
+            ? Math.round(revenue - expenses)
+            : null;
+      if (revenue === null && expenses === null && profit === null) {
+        return null;
+      }
+      return {
+        periodLabel,
+        revenue,
+        expenses,
+        profit,
+        sourceReference: clampString(
+          p.source_reference ?? p.sourceReference,
+          160,
+          "Uploaded report"
+        ),
+      };
+    })
+    .filter((item): item is FinancialPeriodPointDTO => item !== null);
+
+  const rawExpenseBreakdown = Array.isArray(
+    rawAnalysis.expense_breakdown ?? rawAnalysis.expenseBreakdown
+  )
+    ? ((rawAnalysis.expense_breakdown ?? rawAnalysis.expenseBreakdown) as unknown[])
+    : [];
+
+  const expenseBreakdown: ExpenseBreakdownItemDTO[] = rawExpenseBreakdown
+    .slice(0, 10)
+    .map((item): ExpenseBreakdownItemDTO | null => {
+      const e = parseJsonField(item);
+      if (!e) return null;
+      const category = clampString(e.category, 80);
+      const amount = toFiniteNumber(e.amount);
+      if (!category || amount === null || amount <= 0) return null;
+      return {
+        category,
+        amount,
+        sourceReference: clampString(
+          e.source_reference ?? e.sourceReference,
+          160,
+          "Uploaded report"
+        ),
+      };
+    })
+    .filter((item): item is ExpenseBreakdownItemDTO => item !== null);
+
   const rawInsights = Array.isArray(rawAnalysis.initial_insights ?? rawAnalysis.initialInsights)
     ? ((rawAnalysis.initial_insights ?? rawAnalysis.initialInsights) as unknown[])
     : [];
@@ -269,6 +336,8 @@ export function normalizeEnrichedAnalysis(raw: unknown): EnrichedAiAnalysisDTO |
     extractedMetrics,
     recommendedKpis,
     documentSummaries,
+    periodSeries,
+    expenseBreakdown,
     initialInsights: rawInsights
       .slice(0, 5)
       .map((s) => clampString(s, 260))

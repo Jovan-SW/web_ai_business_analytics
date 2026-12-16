@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
@@ -11,6 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   FileUp,
+  LayoutDashboard,
   Loader2,
   PencilLine,
   Sparkles,
@@ -351,7 +353,7 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                   {savedWorkspace.businessName} is configured
                 </h1>
                 <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-[#18221E]/70">
-                  Your account profile, business baseline, and starter KPI dictionary are isolated under Postgres Row-Level Security. When the Python FastAPI analytics engine connects next, your live interactive dashboard and decision copilot will build directly from this workspace.
+                  Your account profile, business baseline, and AI-extracted KPI workspace are saved under Postgres Row-Level Security. Open your interactive dashboard anytime or update your baseline and reports below.
                 </p>
 
                 {/* Structured Summary Grid */}
@@ -411,14 +413,22 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                 )}
 
                 {/* Action Buttons */}
-                <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                  <Link
+                    href="/dashboard"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#134E4A] px-5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-[#0F3F3C] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2"
+                  >
+                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    Open AI Dashboard
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedTab("guided");
                       setViewMode("form");
                     }}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#134E4A] px-5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-[#0F3F3C] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#18221E]/15 bg-white px-5 text-sm font-semibold text-[#18221E] transition-all duration-150 hover:border-[#134E4A] hover:text-[#134E4A] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2"
                   >
                     <PencilLine className="h-4 w-4" aria-hidden="true" />
                     Edit workspace details
@@ -463,6 +473,10 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                 primaryGoal={savedWorkspace.primaryGoal ?? ""}
                 documents={documents}
                 customKpis={savedWorkspace.kpiDictionary}
+                aiAnalysis={
+                  latestJob?.resultPayload ?? savedWorkspace.aiAnalysis ?? null
+                }
+                isCompleted
               />
             </div>
           </motion.section>
@@ -522,6 +536,11 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                     targetMarginPct={parsedTargetMargin}
                     primaryGoal={primaryGoal}
                     documents={documents}
+                    aiAnalysis={
+                      latestJob?.resultPayload ??
+                      savedWorkspace?.aiAnalysis ??
+                      null
+                    }
                   />
                 </div>
               )}
@@ -1329,7 +1348,7 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                 </div>
               </form>
 
-              {/* Right Column: Sticky Dark Architectural Blueprint Preview (Desktop) */}
+              {/* Right Column: Sticky Live Dashboard Blueprint Preview (Desktop) */}
               <div className="hidden lg:sticky lg:top-24 lg:col-span-5 lg:block xl:col-span-4">
                 <WorkspacePreviewCard
                   profile={profile}
@@ -1343,6 +1362,11 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                   targetMarginPct={parsedTargetMargin}
                   primaryGoal={primaryGoal}
                   documents={documents}
+                  aiAnalysis={
+                    latestJob?.resultPayload ??
+                    savedWorkspace?.aiAnalysis ??
+                    null
+                  }
                 />
               </div>
             </div>

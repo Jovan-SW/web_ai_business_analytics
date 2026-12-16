@@ -47,12 +47,19 @@ export async function AuthGate({
   const sessionUser = await getAuthenticatedSessionUser();
 
   if (sessionUser) {
+    let destination = redirectTo;
     try {
-      await syncAuthenticatedUser(sessionUser);
+      const syncedProfile = await syncAuthenticatedUser(sessionUser);
+      if (
+        redirectTo === DEFAULT_AUTH_REDIRECT &&
+        syncedProfile.onboardingCompleted
+      ) {
+        destination = "/dashboard";
+      }
     } catch (error) {
       console.error("[auth-gate] profile sync warning", error);
     }
-    redirect(redirectTo);
+    redirect(destination);
   }
 
   return (

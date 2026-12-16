@@ -2,15 +2,29 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { authClient } from "@/lib/neon/auth-client";
 import { NavbarLogo } from "./NavbarLogo";
 import { NavLinks } from "./NavLinks";
-import { NavAuthActions } from "./NavAuthActions";
+import {
+  NavAuthActions,
+  getNavUserDisplay,
+  type NavbarSessionUser,
+} from "./NavAuthActions";
 import { MobileMenu } from "./MobileMenu";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const { data: session } = authClient.useSession();
+  const sessionUser: NavbarSessionUser | null = session?.user
+    ? {
+        id: session.user.id,
+        name: session.user.name,
+        email: session.user.email,
+      }
+    : null;
+  const mobileUserDisplay = sessionUser ? getNavUserDisplay(sessionUser) : null;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -50,18 +64,35 @@ export function Navbar() {
 
             {/* Right Edge: Auth Actions (Desktop) */}
             <div className="hidden md:flex items-center">
-              <NavAuthActions />
+              <NavAuthActions user={sessionUser} />
             </div>
 
-            {/* Mobile / Tablet Controls (under 768px): Primary CTA + Menu Button */}
+            {/* Mobile / Tablet Controls (under 768px): Primary CTA / Account Pill + Menu Button */}
             <div className="flex md:hidden items-center gap-2.5">
-              {/* Keep primary button accessible on tablet / small screens */}
-              <Link
-                href="/sign-up"
-                className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 text-[13px] font-semibold text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
-              >
-                Get started
-              </Link>
+              {mobileUserDisplay ? (
+                <Link
+                  href="/dashboard"
+                  aria-label={`Open dashboard for ${mobileUserDisplay.displayName}`}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#18221E]/12 bg-white py-1 pl-1.5 pr-3 text-[13px] font-semibold text-[#18221E] shadow-2xs transition-all duration-150 hover:border-[#134E4A]/40 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-[11px] font-bold text-white"
+                  >
+                    {mobileUserDisplay.initials}
+                  </span>
+                  <span className="max-w-[96px] truncate">
+                    {mobileUserDisplay.displayName}
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  href="/sign-up"
+                  className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 text-[13px] font-semibold text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+                >
+                  Get started
+                </Link>
+              )}
 
               {/* 44x44 Touch-Safe Menu Toggle Button */}
               <button
@@ -108,6 +139,7 @@ export function Navbar() {
       <MobileMenu
         isOpen={mobileMenuOpen}
         isScrolled={isScrolled}
+        user={sessionUser}
         onClose={() => setMobileMenuOpen(false)}
       />
     </>

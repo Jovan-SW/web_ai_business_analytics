@@ -31,12 +31,28 @@ export interface DocumentReadSummaryDTO {
   keyHighlights: string[];
 }
 
+export interface FinancialPeriodPointDTO {
+  periodLabel: string;
+  revenue: number | null;
+  expenses: number | null;
+  profit: number | null;
+  sourceReference: string;
+}
+
+export interface ExpenseBreakdownItemDTO {
+  category: string;
+  amount: number;
+  sourceReference: string;
+}
+
 export interface AiBusinessAnalysisDTO {
   businessSummary: string;
   detectedBusinessType: string;
   extractedMetrics: ExtractedMetricDTO[];
   recommendedKpis: RecommendedKpiDTO[];
   documentSummaries: DocumentReadSummaryDTO[];
+  periodSeries: FinancialPeriodPointDTO[];
+  expenseBreakdown: ExpenseBreakdownItemDTO[];
   initialInsights: string[];
   missingDataQuestions: string[];
   readinessScore: number;

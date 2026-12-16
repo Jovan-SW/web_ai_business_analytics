@@ -1,15 +1,27 @@
 "use client";
 
+import { useId, useMemo, useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
 import {
+  ArrowUpRight,
   CheckCircle2,
   Database,
+  FileSpreadsheet,
   FileText,
-  Layers,
-  ShieldCheck,
-  TrendingUp,
+  FolderOpen,
+  LayoutGrid,
+  Moon,
+  Sparkles,
+  Sun,
 } from "lucide-react";
 import {
-  formatMoneyCompact,
+  formatMoneyFull,
+  formatMoneyShort,
+  getInitials,
+} from "@/lib/dashboard/derive-dashboard";
+import type { EnrichedAiAnalysisDTO } from "@/lib/onboarding/ai-types";
+import {
   getIndustryOption,
   type BusinessModelId,
   type CurrencyCode,
@@ -33,6 +45,33 @@ interface WorkspacePreviewCardProps {
   primaryGoal: string;
   documents: DataSourceDTO[];
   customKpis?: StarterKpi[];
+  aiAnalysis?: EnrichedAiAnalysisDTO | null;
+  isCompleted?: boolean;
+}
+
+type PreviewTab = "overview" | "kpis" | "sources";
+type PreviewTheme = "light" | "dark";
+
+const EASE_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const GAUGE_TICKS = 19;
+const GAUGE_ARC = "M22 92 A68 68 0 0 1 158 92";
+const GAUGE_TICK_LINES = Array.from({ length: GAUGE_TICKS }, (_, i) => {
+  const angle = Math.PI - (i / (GAUGE_TICKS - 1)) * Math.PI;
+  const r1 = 78;
+  const r2 = i % 3 === 0 ? 85 : 82;
+  return {
+    x1: round2(90 + r1 * Math.cos(angle)),
+    y1: round2(92 - r1 * Math.sin(angle)),
+    x2: round2(90 + r2 * Math.cos(angle)),
+    y2: round2(92 - r2 * Math.sin(angle)),
+  };
+});
+
+function formatFileSize(bytes: number | null): string {
+  if (!bytes || bytes <= 0) return "0 KB";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export function WorkspacePreviewCard({
@@ -48,212 +87,972 @@ export function WorkspacePreviewCard({
   primaryGoal,
   documents,
   customKpis,
+  aiAnalysis,
+  isCompleted = false,
 }: WorkspacePreviewCardProps) {
+  const svgId = useId().replace(/:/g, "");
+  const [activeTab, setActiveTab] = useState<PreviewTab>("overview");
+  const [previewTheme, setPreviewTheme] = useState<PreviewTheme>("light");
+  const [activeBarIdx, setActiveBarIdx] = useState(0);
+
   const industryMeta = getIndustryOption(industry);
-  const displayKpis =
-    customKpis && customKpis.length > 0 ? customKpis : industryMeta.starterKpis;
+  const displayKpis = useMemo(() => {
+    if (aiAnalysis?.analysis.recommendedKpis?.length) {
+      return aiAnalysis.analysis.recommendedKpis;
+    }
+    if (customKpis && customKpis.length > 0) {
+      return customKpis;
+    }
+    return industryMeta.starterKpis;
+  }, [aiAnalysis, customKpis, industryMeta.starterKpis]);
 
-  const hasBaseline = monthlyRevenue !== null && monthlyRevenue > 0;
+  // 100% real figures strictly from form inputs or AI computed baseline
+  const resolvedRevenue =
+    monthlyRevenue !== null && monthlyRevenue > 0
+      ? monthlyRevenue
+      : aiAnalysis?.computedBaseline?.monthlyRevenue ?? null;
+  const resolvedExpenses =
+    monthlyExpenses !== null
+      ? monthlyExpenses
+      : aiAnalysis?.computedBaseline?.monthlyExpenses ?? null;
+
+  const hasBaseline = resolvedRevenue !== null && resolvedRevenue > 0;
   const estProfit =
-    hasBaseline && monthlyExpenses !== null
-      ? monthlyRevenue - monthlyExpenses
+    hasBaseline && resolvedExpenses !== null
+      ? Math.round(resolvedRevenue - resolvedExpenses)
       : null;
-  const currentMargin =
+  const netMarginPct =
     hasBaseline && estProfit !== null
-      ? Math.round((estProfit / monthlyRevenue) * 1000) / 10
+      ? Math.round((estProfit / resolvedRevenue) * 1000) / 10
       : null;
+  const marginGapPct =
+    netMarginPct !== null && targetMarginPct !== null
+      ? Math.round((netMarginPct - targetMarginPct) * 10) / 10
+      : null;
+  const targetProfit =
+    hasBaseline && targetMarginPct !== null
+      ? Math.round((resolvedRevenue * targetMarginPct) / 100)
+      : null;
+  const marginTargetShare =
+    netMarginPct !== null && targetMarginPct !== null && targetMarginPct > 0
+      ? Math.max(0, Math.min(1, netMarginPct / targetMarginPct))
+      : netMarginPct !== null
+        ? Math.max(0, Math.min(1, netMarginPct / 100))
+        : 0;
 
-  const marginBarWidth =
-    currentMargin !== null ? Math.max(0, Math.min(100, currentMargin)) : 0;
+  // Dynamic live readiness score (updates live as user types or attaches files)
+  const readinessScore = useMemo(() => {
+    if (aiAnalysis?.analysis.readinessScore) {
+      return aiAnalysis.analysis.readinessScore;
+    }
+    let score = 25;
+    if (businessName.trim().length >= 2) score += 15;
+    if (hasBaseline) score += 20;
+    if (resolvedExpenses !== null) score += 15;
+    if (primaryGoal.trim().length >= 6) score += 10;
+    if (documents.length > 0) score += 15;
+    return Math.min(100, score);
+  }, [
+    aiAnalysis,
+    businessName,
+    hasBaseline,
+    resolvedExpenses,
+    primaryGoal,
+    documents.length,
+  ]);
 
-  const isGoogle =
-    profile.primaryAuthProvider === "google" ||
-    profile.authProviders.includes("google");
+  const healthScore = useMemo(() => {
+    if (!hasBaseline || netMarginPct === null) return readinessScore;
+    const bench = targetMarginPct ?? 20;
+    const marginRatioScore = Math.max(
+      10,
+      Math.min(100, Math.round((Math.max(0, netMarginPct) / Math.max(1, bench)) * 90))
+    );
+    return Math.round(marginRatioScore * 0.55 + readinessScore * 0.45);
+  }, [hasBaseline, netMarginPct, targetMarginPct, readinessScore]);
+
+  const healthHeadline = useMemo(() => {
+    if (hasBaseline && netMarginPct !== null) {
+      if (targetMarginPct !== null && netMarginPct >= targetMarginPct) {
+        return "Net margin meets your target";
+      }
+      if (targetMarginPct !== null && netMarginPct >= targetMarginPct * 0.7) {
+        return "Positive margin, approaching target";
+      }
+      if (netMarginPct > 0) return "Operating profitably this period";
+      return "Expenses exceed monthly revenue";
+    }
+    if (documents.length > 0) return "Documents attached for AI parsing";
+    return "Live blueprint updating as you type";
+  }, [hasBaseline, netMarginPct, targetMarginPct, documents.length]);
+
+  const ownerName = profile.fullName || profile.email.split("@")[0] || "Owner";
+  const ownerInitials = getInitials(ownerName);
+  const displayBusinessName = businessName.trim() || "Your Business Workspace";
+  const isDark = previewTheme === "dark";
+
+  // 100% REAL comparison bars (Revenue / Expenses / Profit / Target Profit) — zero synthetic months
+  const realBars = useMemo(() => {
+    const items: { id: string; label: string; value: number }[] = [];
+    if (hasBaseline && resolvedRevenue !== null) {
+      items.push({ id: "rev", label: "Revenue", value: resolvedRevenue });
+    }
+    if (resolvedExpenses !== null && resolvedExpenses >= 0) {
+      items.push({ id: "exp", label: "Expenses", value: resolvedExpenses });
+    }
+    if (estProfit !== null) {
+      items.push({
+        id: "prof",
+        label: estProfit >= 0 ? "Profit" : "Deficit",
+        value: estProfit,
+      });
+    }
+    if (targetProfit !== null && targetMarginPct !== null) {
+      items.push({
+        id: "tgt",
+        label: `Target ${targetMarginPct}%`,
+        value: targetProfit,
+      });
+    }
+    return items;
+  }, [hasBaseline, resolvedRevenue, resolvedExpenses, estProfit, targetProfit, targetMarginPct]);
+
+  const safeBarIdx = Math.min(activeBarIdx, Math.max(0, realBars.length - 1));
+  const activeBar = realBars[safeBarIdx] ?? null;
+  const maxBarMagnitude = Math.max(
+    ...realBars.map((b) => Math.abs(b.value)),
+    1
+  );
+
+  // Gauge coordinates (rounded to 2dp for deterministic SSR/client hydration)
+  const gaugePct = Math.max(0, Math.min(100, healthScore)) / 100;
+  const gaugeAngle = Math.PI - gaugePct * Math.PI;
+  const knobX = round2(90 + 68 * Math.cos(gaugeAngle));
+  const knobY = round2(92 - 68 * Math.sin(gaugeAngle));
+  const litTicks = Math.round(gaugePct * (GAUGE_TICKS - 1));
+
+  // Real exact Expenses vs Profit split (zero invented COGS percentage)
+  const exactSplit = useMemo(() => {
+    if (
+      !hasBaseline ||
+      resolvedRevenue === null ||
+      resolvedExpenses === null ||
+      estProfit === null
+    ) {
+      return null;
+    }
+    if (estProfit >= 0) {
+      const expPct = Math.round((resolvedExpenses / resolvedRevenue) * 100);
+      const profPct = Math.max(0, 100 - expPct);
+      return {
+        isDeficit: false,
+        leftLabel: `Expenses ${expPct}%`,
+        leftPct: expPct,
+        rightLabel: `Profit ${profPct}%`,
+        rightPct: profPct,
+      };
+    }
+    const revPct = Math.round((resolvedRevenue / Math.max(1, resolvedExpenses)) * 100);
+    return {
+      isDeficit: true,
+      leftLabel: `Covered ${revPct}%`,
+      leftPct: revPct,
+      rightLabel: `Deficit ${Math.max(0, 100 - revPct)}%`,
+      rightPct: Math.max(0, 100 - revPct),
+    };
+  }, [hasBaseline, resolvedRevenue, resolvedExpenses, estProfit]);
+
+  const eqHeights = [0.42, 0.58, 0.5, 0.74, 0.65, 0.86, 1].map((w) =>
+    Math.max(18, Math.round(w * (readinessScore / 100) * 100))
+  );
+
+  // Proportional mini bars for Revenue tile based strictly on real numbers
+  const tileMiniBars = useMemo(() => {
+    const nums = [
+      resolvedRevenue ?? 0,
+      resolvedExpenses ?? 0,
+      Math.max(0, estProfit ?? 0),
+    ].filter((n) => n > 0);
+    if (nums.length === 0) return [];
+    const max = Math.max(...nums, 1);
+    return nums.map((n) => Math.max(18, Math.round((n / max) * 100)));
+  }, [resolvedRevenue, resolvedExpenses, estProfit]);
 
   return (
     <aside
-      aria-label="Live workspace blueprint preview"
-      className="relative overflow-hidden rounded-3xl border border-[#18221E]/15 bg-[#111815] p-5 text-white shadow-[0_24px_60px_-24px_rgba(24,34,30,0.45)] sm:p-6"
+      aria-label="Live workspace blueprint mirroring Jovix AI dashboard"
+      className={`relative overflow-hidden rounded-[28px] border transition-colors duration-300 ${
+        isDark
+          ? "border-white/12 bg-[#0B110F] text-[#EEF2F0] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.65)]"
+          : "border-[#18221E]/12 bg-[#F7F5F0] text-[#18221E] shadow-[0_24px_60px_-28px_rgba(24,34,30,0.22)]"
+      }`}
     >
-      {/* Subtle architectural corner glow (Forest Teal + restrained Amber) */}
+      {/* Subtle Dashboard Atmospheric Mesh */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -right-24 h-56 w-56 rounded-full bg-[#134E4A]/35 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -left-24 h-48 w-48 rounded-full bg-[#D97706]/15 blur-3xl"
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          className={`absolute -left-20 -top-20 h-56 w-56 rounded-full blur-3xl ${
+            isDark ? "bg-[#134E4A]/45" : "bg-[#134E4A]/14"
+          }`}
+        />
+        <div
+          className={`absolute -bottom-20 -right-16 h-56 w-56 rounded-full blur-3xl ${
+            isDark ? "bg-[#D97706]/18" : "bg-[#D97706]/12"
+          }`}
+        />
+      </div>
 
-      <div className="relative z-10 space-y-5">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#F59E0B]">
-              <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Live Workspace Blueprint
+      {/* Preview Canvas Body */}
+      <div className="relative z-10 flex flex-col gap-3.5 p-4 pb-5 sm:p-5">
+        {/* Top Row: Plain Label + Quick Live Link when Completed */}
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
+              isDark ? "text-[#5EEAD4]" : "text-[#134E4A]"
+            }`}
+          >
+            Live Workspace Blueprint
+          </span>
+
+          {isCompleted ? (
+            <Link
+              href="/dashboard"
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                isDark
+                  ? "bg-white/10 text-white hover:bg-white/18"
+                  : "bg-[#134E4A] text-white hover:bg-[#0F3F3C]"
+              }`}
+            >
+              Open live
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          ) : (
+            <span
+              className={`text-[11px] font-semibold capitalize ${
+                isDark ? "text-white/60" : "text-[#18221E]/60"
+              }`}
+            >
+              {currency} · {reportingCadence}
             </span>
-            <h2 className="mt-1.5 truncate text-xl font-extrabold tracking-tight text-white">
-              {businessName.trim() || "Your Business Workspace"}
-            </h2>
-            <p className="mt-1 text-[13px] text-white/65">
-              {industryMeta.shortLabel} · {businessModel.toUpperCase()} ·{" "}
-              <span className="capitalize">{reportingCadence}</span> updates
-            </p>
+          )}
+        </div>
+
+        {/* Mobile Dashboard Header Mirror */}
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-[#141E1A] text-[#F7F5F0] shadow-xs"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4">
+                <rect x="3.5" y="3.5" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.92" />
+                <rect x="13.3" y="3.5" width="7.2" height="7.2" rx="2" fill="#F59E0B" />
+                <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.45" />
+                <path
+                  d="M13.3 15.3c0-1.1.9-2 2-2h3.2c1.1 0 2 .9 2 2v3.2c0 1.1-.9 2-2 2h-3.2c-1.1 0-2-.9-2-2v-3.2Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p
+                className={`truncate text-[10.5px] font-bold uppercase tracking-[0.1em] ${
+                  isDark ? "text-[#5EEAD4]" : "text-[#134E4A]"
+                }`}
+              >
+                Jovix AI · {industryMeta.shortLabel}
+              </p>
+              <h2 className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.025em]">
+                {displayBusinessName}
+              </h2>
+            </div>
           </div>
-          <span className="shrink-0 rounded-lg border border-white/12 bg-white/[0.06] px-2.5 py-1 font-mono text-xs font-semibold text-white/90">
-            {currency}
+
+          <span
+            title={ownerName}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-[11px] font-bold text-white shadow-xs"
+          >
+            {ownerInitials}
           </span>
         </div>
 
-        {/* Live Baseline Profitability Snapshot */}
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/80">
-              <TrendingUp className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
-              Financial Baseline
-            </span>
-            {targetMarginPct !== null && (
-              <span className="font-mono text-[11px] font-semibold text-[#F59E0B]">
-                Target: {targetMarginPct}%
-              </span>
-            )}
-          </div>
+        {/* ── TAB 1: OVERVIEW (Mirrors `/dashboard` Mobile Responsive Layout) ── */}
+        {activeTab === "overview" && (
+          <div className="space-y-3">
+            {/* 2x2 Signature Solid KPI Tiles */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* Tile 1: Hero Forest Teal — Monthly Revenue */}
+              <div className="flex min-w-0 flex-col justify-between rounded-[18px] bg-[#134E4A] p-3 text-[#F7F5F0] shadow-xs">
+                <p className="truncate text-[11px] font-semibold text-[#F7F5F0]/80">
+                  Monthly Revenue
+                </p>
+                <div className="mt-1.5 flex items-end justify-between gap-1.5">
+                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                    {hasBaseline && resolvedRevenue !== null
+                      ? formatMoneyShort(resolvedRevenue, currency)
+                      : "—"}
+                  </p>
+                  {tileMiniBars.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-6 items-end gap-[3px]"
+                    >
+                      {tileMiniBars.map((h, i) => (
+                        <span
+                          key={i}
+                          className="w-[5px] rounded-[3px]"
+                          style={{
+                            height: `${h}%`,
+                            background:
+                              i === 0 ? "#F7F5F0" : "rgba(247,245,240,0.42)",
+                          }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 truncate border-t border-dashed border-white/20 pt-1.5 text-[10.5px] font-medium text-[#A7F3D0]">
+                  {hasBaseline ? "Monthly baseline" : "Add revenue or PDF"}
+                </p>
+              </div>
 
-          {hasBaseline ? (
-            <div className="mt-3 space-y-3">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border border-white/8 bg-black/30 p-2.5">
-                  <p className="text-[11px] text-white/55">Monthly Revenue</p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-bold text-white tabular-nums">
-                    {formatMoneyCompact(monthlyRevenue, currency)}
+              {/* Tile 2: Soft Mint — Est. Profit */}
+              <div
+                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                  isDark
+                    ? "bg-[#162925] text-[#EEF2F0] ring-white/10"
+                    : "bg-[#E6F0EE] text-[#18221E] ring-[#18221E]/8"
+                }`}
+              >
+                <p
+                  className={`truncate text-[11px] font-semibold ${
+                    isDark ? "text-[#A8B5AF]" : "text-[#18221E]/70"
+                  }`}
+                >
+                  Est. Profit
+                </p>
+                <div className="mt-1.5 flex items-end justify-between gap-1.5">
+                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                    {estProfit !== null
+                      ? formatMoneyShort(estProfit, currency)
+                      : "—"}
                   </p>
                 </div>
-                <div className="rounded-xl border border-white/8 bg-black/30 p-2.5">
-                  <p className="text-[11px] text-white/55">
-                    {estProfit !== null ? "Est. Monthly Profit" : "Expenses"}
+                <p
+                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                    estProfit !== null && estProfit < 0
+                      ? isDark
+                        ? "border-white/12 text-[#FB923C]"
+                        : "border-[#18221E]/14 text-[#C2410C]"
+                      : isDark
+                        ? "border-white/12 text-[#5EEAD4]"
+                        : "border-[#18221E]/14 text-[#134E4A]"
+                  }`}
+                >
+                  {netMarginPct !== null
+                    ? `${netMarginPct.toFixed(1)}% net margin`
+                    : "Awaiting expenses"}
+                </p>
+              </div>
+
+              {/* Tile 3: Warm Sand — Net Margin */}
+              <div
+                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                  isDark
+                    ? "bg-[#1D2421] text-[#EEF2F0] ring-white/10"
+                    : "bg-[#EFECE6] text-[#18221E] ring-[#18221E]/8"
+                }`}
+              >
+                <p
+                  className={`truncate text-[11px] font-semibold ${
+                    isDark ? "text-[#A8B5AF]" : "text-[#18221E]/70"
+                  }`}
+                >
+                  Net Margin
+                </p>
+                <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                    {netMarginPct !== null ? `${netMarginPct.toFixed(1)}%` : "—"}
                   </p>
-                  <p
-                    className={`mt-0.5 truncate font-mono text-sm font-bold tabular-nums ${
-                      estProfit !== null && estProfit < 0
-                        ? "text-[#FB923C]"
-                        : "text-[#34D399]"
-                    }`}
+                  <span
+                    className="relative h-7 w-7 shrink-0"
+                    aria-hidden="true"
                   >
-                    {estProfit !== null
-                      ? formatMoneyCompact(estProfit, currency)
-                      : "Pending"}
+                    <svg viewBox="0 0 32 32" className="h-full w-full -rotate-90">
+                      <circle
+                        cx="16"
+                        cy="16"
+                        r="12"
+                        fill="none"
+                        stroke={
+                          isDark
+                            ? "rgba(255,255,255,0.12)"
+                            : "rgba(24,34,30,0.1)"
+                        }
+                        strokeWidth="3.5"
+                      />
+                      <circle
+                        cx="16"
+                        cy="16"
+                        r="12"
+                        fill="none"
+                        stroke={isDark ? "#5EEAD4" : "#134E4A"}
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeDasharray={`${Math.round(marginTargetShare * 75.4)} 76`}
+                      />
+                    </svg>
+                  </span>
+                </div>
+                <p
+                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                    marginGapPct !== null && marginGapPct < 0
+                      ? isDark
+                        ? "border-white/12 text-[#FB923C]"
+                        : "border-[#18221E]/14 text-[#C2410C]"
+                      : isDark
+                        ? "border-white/12 text-[#A8B5AF]"
+                        : "border-[#18221E]/14 text-[#18221E]/65"
+                  }`}
+                >
+                  {marginGapPct !== null && targetMarginPct !== null
+                    ? `${marginGapPct >= 0 ? "+" : ""}${marginGapPct.toFixed(1)} pt vs ${targetMarginPct}%`
+                    : targetMarginPct !== null
+                      ? `Target ${targetMarginPct}%`
+                      : "Optional target"}
+                </p>
+              </div>
+
+              {/* Tile 4: Soft Amber — AI Readiness */}
+              <div
+                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                  isDark
+                    ? "bg-[#2A2215] text-[#EEF2F0] ring-white/10"
+                    : "bg-[#FEF3C7] text-[#18221E] ring-[#18221E]/8"
+                }`}
+              >
+                <p
+                  className={`truncate text-[11px] font-semibold ${
+                    isDark ? "text-[#FDE68A]/80" : "text-[#92400E]"
+                  }`}
+                >
+                  AI Readiness
+                </p>
+                <div className="mt-1.5 flex items-end justify-between gap-1.5">
+                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                    {readinessScore}/100
+                  </p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-6 items-end gap-[2.5px]"
+                  >
+                    {eqHeights.map((pctH, i) => (
+                      <span
+                        key={i}
+                        className="w-[3px] rounded-full transition-all duration-300"
+                        style={{
+                          height: `${pctH}%`,
+                          background:
+                            i === eqHeights.length - 1
+                              ? "#D97706"
+                              : isDark
+                                ? "rgba(251,191,36,0.45)"
+                                : "rgba(24,34,30,0.28)",
+                        }}
+                      />
+                    ))}
+                  </span>
+                </div>
+                <p
+                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                    isDark
+                      ? "border-white/12 text-[#FBBF24]"
+                      : "border-[#18221E]/14 text-[#92400E]"
+                  }`}
+                >
+                  {documents.length}{" "}
+                  {documents.length === 1 ? "doc" : "docs"} ·{" "}
+                  {displayKpis.length} KPIs
+                </p>
+              </div>
+            </div>
+
+            {/* Dark Forest Executive Health Gauge Card */}
+            <div
+              className="rounded-[20px] p-4 text-[#F7F5F0] shadow-sm ring-1 ring-white/10"
+              style={{
+                background:
+                  "radial-gradient(120% 120% at 100% 0%, rgba(19,78,74,0.6), transparent 60%), linear-gradient(155deg, #111B18, #0C1411)",
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-[#F7F5F0]/85">
+                  Business health score
+                </p>
+                <span className="rounded-full bg-[#6EE7B7]/16 px-2 py-0.5 text-[10.5px] font-bold text-[#6EE7B7]">
+                  {marginGapPct !== null
+                    ? `${marginGapPct >= 0 ? "+" : ""}${marginGapPct.toFixed(1)} pt`
+                    : `${readinessScore}%`}
+                </span>
+              </div>
+
+              <div className="relative mx-auto mt-1 w-full max-w-[196px]">
+                <svg
+                  viewBox="0 0 180 100"
+                  className="block h-auto w-full overflow-visible"
+                  role="img"
+                  aria-label={`Projected health score ${healthScore} out of 100`}
+                >
+                  <defs>
+                    <linearGradient
+                      id={`${svgId}g`}
+                      x1="0"
+                      x2="1"
+                      y1="0"
+                      y2="0"
+                    >
+                      <stop offset="0" stopColor="#F59E0B" />
+                      <stop offset="0.55" stopColor="#34D399" />
+                      <stop offset="1" stopColor="#A7F3D0" />
+                    </linearGradient>
+                  </defs>
+                  <g>
+                    {GAUGE_TICK_LINES.map((t, i) => (
+                      <line
+                        key={i}
+                        x1={t.x1}
+                        y1={t.y1}
+                        x2={t.x2}
+                        y2={t.y2}
+                        stroke="#5EEAD4"
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                        opacity={i <= litTicks ? 0.85 : 0.18}
+                      />
+                    ))}
+                  </g>
+                  <path
+                    d={GAUGE_ARC}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth={12}
+                    strokeLinecap="round"
+                  />
+                  <motion.path
+                    d={GAUGE_ARC}
+                    fill="none"
+                    stroke={`url(#${svgId}g)`}
+                    strokeWidth={12}
+                    strokeLinecap="round"
+                    initial={false}
+                    animate={{ pathLength: gaugePct }}
+                    transition={{ duration: 0.7, ease: EASE_EXPO }}
+                  />
+                  <circle
+                    cx={knobX}
+                    cy={knobY}
+                    r={7}
+                    fill="#13201C"
+                    stroke="#5EEAD4"
+                    strokeWidth={2.5}
+                  />
+                  <circle cx={knobX} cy={knobY} r={2.8} fill="#5EEAD4" />
+                </svg>
+
+                <div className="absolute inset-x-0 bottom-0 text-center">
+                  <p className="text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums">
+                    {healthScore}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#F7F5F0]/60">
+                    of 100 points
                   </p>
                 </div>
               </div>
 
-              {currentMargin !== null && (
-                <div>
-                  <div className="mb-1.5 flex items-center justify-between text-xs">
-                    <span className="text-white/65">Estimated Net Margin</span>
-                    <span className="font-mono font-bold text-white tabular-nums">
-                      {currentMargin}%
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${marginBarWidth}%`,
-                        backgroundColor:
-                          currentMargin < 0
-                            ? "#C2410C"
-                            : targetMarginPct !== null && currentMargin < targetMarginPct
-                              ? "#D97706"
-                              : "#10B981",
-                      }}
+              <div className="mt-2.5 border-t border-white/10 pt-2.5 text-center">
+                <p className="text-[12.5px] font-bold text-white">
+                  {healthHeadline}
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#F7F5F0]/65">
+                  {primaryGoal.trim()
+                    ? `Goal: ${primaryGoal.trim()}`
+                    : `${businessModel.toUpperCase()} · ${displayKpis.length} KPIs configured for ${industryMeta.shortLabel}`}
+                </p>
+              </div>
+            </div>
+
+            {/* Grounded Real P&L Comparison Bar Card (Revenue / Expenses / Profit / Target — ZERO fake months) */}
+            <div
+              className={`rounded-[20px] p-3.5 ring-1 backdrop-blur-md ${
+                isDark
+                  ? "bg-white/[0.045] ring-white/10"
+                  : "bg-white/80 ring-[#18221E]/8"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[12px] font-bold">
+                    Revenue, Expenses &amp; Profit
+                  </p>
+                  <p
+                    className={`truncate text-[10.5px] ${
+                      isDark ? "text-[#879690]" : "text-[#66756F]"
+                    }`}
+                  >
+                    {activeBar
+                      ? `${activeBar.label}: ${formatMoneyFull(activeBar.value, currency)}`
+                      : "Enter monthly baseline to preview bars"}
+                  </p>
+                </div>
+              </div>
+
+              {realBars.length > 0 ? (
+                <div
+                  className="relative mt-3.5 grid h-[88px] items-end gap-2.5 pb-4"
+                  style={{
+                    gridTemplateColumns: `repeat(${realBars.length}, minmax(0, 1fr))`,
+                  }}
+                  role="group"
+                  aria-label="Real financial figures preview"
+                >
+                  {realBars.map((bar, idx) => {
+                    const isSelected = idx === safeBarIdx;
+                    const pctHeight = Math.max(
+                      12,
+                      Math.round((Math.abs(bar.value) / maxBarMagnitude) * 94)
+                    );
+                    return (
+                      <button
+                        key={bar.id}
+                        type="button"
+                        onClick={() => setActiveBarIdx(idx)}
+                        onMouseEnter={() => setActiveBarIdx(idx)}
+                        aria-label={`${bar.label}: ${formatMoneyFull(bar.value, currency)}`}
+                        className="group relative flex h-full flex-col items-center justify-end focus-visible:outline-none"
+                      >
+                        <span
+                          className="relative w-full max-w-[34px] rounded-full transition-all duration-300"
+                          style={{
+                            height: `${pctHeight}%`,
+                            background: isSelected
+                              ? isDark
+                                ? "linear-gradient(180deg, #99F6E4, #5EEAD4)"
+                                : "linear-gradient(180deg, #2C7A74, #134E4A)"
+                              : isDark
+                                ? "repeating-linear-gradient(-45deg, rgba(94,234,212,0.28) 0 2px, transparent 2px 5px), rgba(94,234,212,0.06)"
+                                : "repeating-linear-gradient(-45deg, rgba(19,78,74,0.20) 0 2px, transparent 2px 5px), rgba(19,78,74,0.05)",
+                          }}
+                        >
+                          {isSelected && (
+                            <span className="absolute left-1/2 top-1.5 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_2px_rgba(255,255,255,0.35)]" />
+                          )}
+                        </span>
+                        <span
+                          className={`absolute -bottom-4 max-w-full truncate text-[9.5px] font-semibold ${
+                            isSelected
+                              ? isDark
+                                ? "text-[#5EEAD4]"
+                                : "text-[#134E4A]"
+                              : isDark
+                                ? "text-white/45"
+                                : "text-[#18221E]/55"
+                          }`}
+                        >
+                          {bar.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div
+                  className={`mt-3 rounded-xl border border-dashed px-3 py-5 text-center text-[11px] ${
+                    isDark
+                      ? "border-white/14 text-white/55"
+                      : "border-[#18221E]/15 text-[#18221E]/55"
+                  }`}
+                >
+                  Bars appear live once you enter revenue or expenses.
+                </div>
+              )}
+
+              {/* Exact Expenses vs Profit Allocation Bar (ZERO guessed percentages) */}
+              {exactSplit && (
+                <div
+                  className={`mt-3 border-t pt-2.5 ${
+                    isDark ? "border-white/10" : "border-[#18221E]/10"
+                  }`}
+                >
+                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-black/10">
+                    <span
+                      style={{ width: `${exactSplit.leftPct}%` }}
+                      className={
+                        exactSplit.isDeficit ? "bg-[#134E4A]" : "bg-[#D97706]"
+                      }
                     />
+                    <span
+                      style={{ width: `${exactSplit.rightPct}%` }}
+                      className={
+                        exactSplit.isDeficit ? "bg-[#C2410C]" : "bg-[#134E4A]"
+                      }
+                    />
+                  </div>
+                  <div
+                    className={`mt-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold ${
+                      isDark ? "text-[#A8B5AF]" : "text-[#4B5953]"
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <i
+                        className={`h-2 w-2 rounded-[2px] ${
+                          exactSplit.isDeficit ? "bg-[#134E4A]" : "bg-[#D97706]"
+                        }`}
+                      />
+                      {exactSplit.leftLabel}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <i
+                        className={`h-2 w-2 rounded-[2px] ${
+                          exactSplit.isDeficit ? "bg-[#C2410C]" : "bg-[#134E4A]"
+                        }`}
+                      />
+                      {exactSplit.rightLabel}
+                    </span>
                   </div>
                 </div>
               )}
             </div>
-          ) : (
-            <p className="mt-2 text-[13px] leading-relaxed text-white/55">
-              Enter your monthly revenue and expenses, or attach a financial PDF/CSV so Jovix can benchmark your margin automatically.
-            </p>
-          )}
-        </div>
-
-        {/* Starter KPI Dictionary (adapts live to chosen industry) */}
-        <div>
-          <div className="mb-2.5 flex items-center justify-between">
-            <p className="text-xs font-semibold text-white/85">
-              Auto-configured KPI Dictionary
-            </p>
-            <span className="text-[11px] text-white/50">
-              {displayKpis.length} core metrics
-            </span>
           </div>
-          <ul className="space-y-2">
-            {displayKpis.map((kpi) => (
-              <li
-                key={kpi.key}
-                className="flex items-start justify-between gap-3 rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
+        )}
+
+        {/* ── TAB 2: KPIs & AI INSIGHTS PREVIEW ── */}
+        {activeTab === "kpis" && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold">
+                Auto-configured KPI Dictionary
+              </p>
+              <span
+                className={`text-[11px] font-semibold ${
+                  isDark ? "text-[#879690]" : "text-[#66756F]"
+                }`}
               >
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-white">
+                {displayKpis.length} tracked
+              </span>
+            </div>
+
+            <ul className="space-y-2">
+              {displayKpis.map((kpi) => (
+                <li
+                  key={kpi.key}
+                  className={`rounded-2xl p-3 ring-1 ${
+                    isDark
+                      ? "bg-white/[0.05] ring-white/10"
+                      : "bg-white/85 ring-[#18221E]/8"
+                  }`}
+                >
+                  <p className="truncate text-[12.5px] font-bold">
                     {kpi.label}
                   </p>
-                  <p className="mt-0.5 text-[12px] leading-snug text-white/55">
+                  <p
+                    className={`mt-1 text-[11.5px] leading-snug ${
+                      isDark ? "text-[#A8B5AF]" : "text-[#4B5953]"
+                    }`}
+                  >
                     {kpi.description}
                   </p>
-                </div>
-                <span className="shrink-0 rounded-md bg-[#134E4A]/70 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-100">
-                  {kpi.unit}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+                </li>
+              ))}
+            </ul>
 
-        {/* Attached Files & Goal Summary */}
-        {(documents.length > 0 || primaryGoal.trim()) && (
-          <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 text-[13px]">
-            {documents.length > 0 && (
-              <div className="flex items-center gap-2 text-emerald-300">
-                <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="font-medium">
-                  {documents.length} private{" "}
-                  {documents.length === 1 ? "document" : "documents"} ready
-                </span>
-              </div>
-            )}
             {primaryGoal.trim() && (
-              <div className="flex items-start gap-2 text-white/80">
+              <div
+                className={`flex items-start gap-2 rounded-2xl p-3 text-xs ring-1 ${
+                  isDark
+                    ? "bg-[#2A2215] text-[#FDE68A] ring-white/10"
+                    : "bg-[#FEF3C7]/75 text-[#92400E] ring-[#D97706]/20"
+                }`}
+              >
                 <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]"
+                  className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="line-clamp-2">Goal: {primaryGoal.trim()}</span>
+                <span className="line-clamp-2 font-medium">
+                  90-day goal: {primaryGoal.trim()}
+                </span>
               </div>
             )}
           </div>
         )}
 
-        {/* Neon Database + RLS Protection Footer */}
-        <div className="rounded-2xl border border-[#134E4A]/60 bg-[#134E4A]/25 p-3.5">
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck
-              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300"
-              aria-hidden="true"
-            />
-            <div className="min-w-0 text-[12px] leading-relaxed text-emerald-50/90">
-              <p className="font-semibold text-white">
-                Isolated Neon Postgres + RLS Active
-              </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-emerald-100/75">
-                <Database className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  {isGoogle ? "Google account" : "Email account"} synced uniquely to Neon
-                </span>
-              </p>
+        {/* ── TAB 3: DATA SOURCES PREVIEW ── */}
+        {activeTab === "sources" && (
+          <div className="space-y-2.5">
+            <div
+              className={`flex items-center gap-2.5 rounded-2xl p-3 ring-1 ${
+                isDark
+                  ? "bg-white/[0.05] ring-white/10"
+                  : "bg-white/85 ring-[#18221E]/8"
+              }`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#134E4A] text-white">
+                <Database className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-bold">
+                  Guided Business Baseline
+                </p>
+                <p
+                  className={`truncate text-[11px] ${
+                    isDark ? "text-[#879690]" : "text-[#66756F]"
+                  }`}
+                >
+                  {hasBaseline && resolvedRevenue !== null
+                    ? `${formatMoneyShort(resolvedRevenue, currency)}/mo · ${industryMeta.shortLabel}`
+                    : `${industryMeta.shortLabel} · awaiting revenue`}
+                </p>
+              </div>
             </div>
+
+            {documents.length > 0 ? (
+              <ul className="space-y-2">
+                {documents.slice(0, 4).map((doc) => {
+                  const isPdf = doc.sourceType === "pdf";
+                  return (
+                    <li
+                      key={doc.id}
+                      className={`flex items-center justify-between gap-2.5 rounded-2xl p-3 ring-1 ${
+                        isDark
+                          ? "bg-white/[0.05] ring-white/10"
+                          : "bg-white/85 ring-[#18221E]/8"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                            isPdf
+                              ? "bg-[#FEF3C7] text-[#92400E]"
+                              : "bg-[#E6F0EE] text-[#134E4A]"
+                          }`}
+                        >
+                          {isPdf ? (
+                            <FileText className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <FileSpreadsheet
+                              className="h-4 w-4"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold">
+                            {doc.fileName || "Business file"}
+                          </p>
+                          <p
+                            className={`text-[10.5px] ${
+                              isDark ? "text-[#879690]" : "text-[#66756F]"
+                            }`}
+                          >
+                            {doc.sourceType.toUpperCase()} ·{" "}
+                            {formatFileSize(doc.fileSizeBytes)}
+                            {doc.periodLabel ? ` · ${doc.periodLabel}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div
+                className={`rounded-2xl border border-dashed p-5 text-center ${
+                  isDark ? "border-white/15" : "border-[#18221E]/18"
+                }`}
+              >
+                <p className="text-xs font-bold">No files attached yet</p>
+                <p
+                  className={`mt-1 text-[11px] leading-relaxed ${
+                    isDark ? "text-[#879690]" : "text-[#66756F]"
+                  }`}
+                >
+                  Upload a PDF, CSV, or Excel report on the left to see it appear here.
+                </p>
+              </div>
+            )}
           </div>
+        )}
+
+        {/* Signature Floating Mobile Pill Dock */}
+        <div className="flex justify-center pt-1">
+          <nav
+            aria-label="Live blueprint preview views"
+            className="inline-flex items-center gap-1 rounded-full bg-[#141E1A] p-1.5 text-[#F7F5F0] shadow-[0_14px_32px_-12px_rgba(20,30,26,0.55)]"
+          >
+            {(
+              [
+                { id: "overview", label: "Overview", Icon: LayoutGrid },
+                { id: "kpis", label: "KPIs", Icon: Sparkles },
+                {
+                  id: "sources",
+                  label: "Sources",
+                  Icon: FolderOpen,
+                  badge: documents.length,
+                },
+              ] as const
+            ).map((item) => {
+              const Icon = item.Icon;
+              const isOn = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  aria-pressed={isOn}
+                  aria-label={`Preview ${item.label}`}
+                  className={`relative inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
+                    isOn
+                      ? "bg-white/16 text-white"
+                      : "text-white/70 hover:bg-white/8 hover:text-white"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {"badge" in item && item.badge > 0 && (
+                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[9.5px] font-bold text-white">
+                      {item.badge}
+                    </span>
+                  )}
+                  {isOn && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[#F59E0B]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+
+            <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/15" />
+
+            <button
+              type="button"
+              onClick={() =>
+                setPreviewTheme((t) => (t === "light" ? "dark" : "light"))
+              }
+              aria-label={
+                isDark ? "Preview light dashboard" : "Preview dark dashboard"
+              }
+              className="grid h-11 w-11 place-items-center rounded-full text-white/80 transition-colors hover:bg-white/12 hover:text-white"
+            >
+              {isDark ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </nav>
         </div>
       </div>
     </aside>

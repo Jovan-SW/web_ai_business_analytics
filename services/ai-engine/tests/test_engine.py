@@ -9,7 +9,12 @@ from app.parsers import (
     parse_csv_bytes,
     parse_xlsx_bytes,
 )
-from app.schemas import WorkspaceContextInput
+from app.schemas import (
+    AiBusinessAnalysis,
+    ExpenseBreakdownItem,
+    FinancialPeriodPoint,
+    WorkspaceContextInput,
+)
 from app.security import SecurityValidationError, validate_storage_download_url
 
 
@@ -74,3 +79,37 @@ def test_deterministic_baseline_margin_math() -> None:
     assert baseline.estimated_monthly_profit == 50_000_000.0
     assert baseline.estimated_net_margin_pct == 25.0
     assert baseline.margin_gap_pct == -5.0
+
+
+def test_ai_business_analysis_grounded_series_and_costs() -> None:
+    analysis = AiBusinessAnalysis(
+        business_summary="Specialty coffee shop with strong gross revenue.",
+        detected_business_type="Specialty Coffee Shop",
+        period_series=[
+            FinancialPeriodPoint(
+                period_label="Oct 2026",
+                revenue=180_000_000,
+                expenses=130_000_000,
+                profit=50_000_000,
+                source_reference="pnl.pdf (Page 1)",
+            )
+        ],
+        expense_breakdown=[
+            ExpenseBreakdownItem(
+                category="Raw Coffee & Milk",
+                amount=65_000_000,
+                source_reference="pnl.pdf (Page 1)",
+            )
+        ],
+        readiness_score=85,
+    )
+    assert len(analysis.period_series) == 1
+    assert analysis.period_series[0].period_label == "Oct 2026"
+    assert analysis.expense_breakdown[0].amount == 65_000_000
+    empty_default = AiBusinessAnalysis(
+        business_summary="Early profile.",
+        detected_business_type="Retail",
+        readiness_score=50,
+    )
+    assert empty_default.period_series == []
+    assert empty_default.expense_breakdown == []
