@@ -21,10 +21,26 @@ export const s3 = new S3Client({
   },
 });
 
-// Files SDK using the Neon adapter
-export const files = new Files({
-  adapter: neonStorageAdapter({ bucket }),
-});
+// Lazy Files SDK accessor so importing storage helpers never throws at build-time
+// when S3 environment variables are not injected yet.
+let cachedFilesClient: Files | null = null;
+
+export function isObjectStorageConfigured(): boolean {
+  return Boolean(
+    process.env.AWS_ENDPOINT_URL_S3 &&
+      process.env.AWS_ACCESS_KEY_ID &&
+      process.env.AWS_SECRET_ACCESS_KEY
+  );
+}
+
+export function getFilesClient(): Files {
+  if (!cachedFilesClient) {
+    cachedFilesClient = new Files({
+      adapter: neonStorageAdapter({ bucket }),
+    });
+  }
+  return cachedFilesClient;
+}
 
 export async function testObjectStorage() {
   const accessKeyId = process.env.AWS_ACCESS_KEY_ID;

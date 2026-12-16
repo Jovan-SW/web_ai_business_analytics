@@ -1,0 +1,2556 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import {
+  AlertCircle,
+  ArrowRight,
+  BarChart3,
+  Bell,
+  Check,
+  CheckCircle2,
+  Database,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
+  LayoutGrid,
+  Loader2,
+  LogOut,
+  Moon,
+  PencilLine,
+  RefreshCw,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Target,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
+import { authClient } from "@/lib/neon/auth-client";
+import {
+  deriveDashboardData,
+  formatMoneyFull,
+  formatMoneyShort,
+  formatPercent,
+} from "@/lib/dashboard/derive-dashboard";
+import {
+  isActiveJobStatus,
+  type IngestionJobDTO,
+} from "@/lib/onboarding/ai-types";
+import type {
+  DataSourceDTO,
+  UserProfileDTO,
+  WorkspaceDTO,
+} from "@/lib/onboarding/schema";
+import { DocumentUploadPanel } from "@/components/onboarding/DocumentUploadPanel";
+import { JOVIX_DASHBOARD_STYLE } from "./jovix-ai-dashboard-styles";
+import {
+  AllocationDonut,
+  DeltaPill,
+  EXPO,
+  Equaliser,
+  InfoDot,
+  JovixLogoMark,
+  KpiTile,
+  Land,
+  MiniBars,
+  MiniRing,
+  MiniSpark,
+  PalettePicker,
+  PerformanceGauge,
+  PillTabs,
+  RealFinancialChart,
+  RiseTitle,
+  SETTLE,
+  Segmented,
+  Sheet,
+  type JovixPalette,
+  type JovixTheme,
+} from "./jovix-ai-dashboard-primitives";
+
+export interface JovixDashboardInitialState {
+  profile: UserProfileDTO;
+  workspace: WorkspaceDTO;
+  dataSources: DataSourceDTO[];
+  latestJob: IngestionJobDTO | null;
+}
+
+export interface JovixAiDashboardProps {
+  initialState: JovixDashboardInitialState;
+  initialPalette?: JovixPalette;
+  initialTheme?: JovixTheme;
+}
+
+type DashboardView =
+  | "overview"
+  | "financials"
+  | "insights"
+  | "sources"
+  | "settings";
+type SourceFilter = "all" | "pdf" | "csv" | "xlsx";
+
+const MAX_POLL_ATTEMPTS = 45;
+const POLL_INTERVAL_MS = 2200;
+
+function formatIsoDateDeterministic(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return "—";
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const mIdx = Number(match[2]) - 1;
+  return `${Number(match[3])} ${months[mIdx] ?? match[2]} ${match[1]}`;
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (!bytes || bytes <= 0) return "0 KB";
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+function sanitizeSlug(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "workspace";
+}
+
+export function JovixAiDashboard({
+  initialState,
+  initialPalette = "jovix",
+  initialTheme = "light",
+}: JovixAiDashboardProps) {
+  const router = useRouter();
+
+  // Workspace live state
+  const [workspace, setWorkspace] = useState<WorkspaceDTO>(
+    initialState.workspace
+  );
+  const [dataSources, setDataSources] = useState<DataSourceDTO[]>(
+    initialState.dataSources
+  );
+  const [latestJob, setLatestJob] = useState<IngestionJobDTO | null>(
+    initialState.latestJob
+  );
+
+  // Navigation & visual preferences
+  const [view, setView] = useState<DashboardView>("overview");
+  const [palette, setPalette] = useState<JovixPalette>(initialPalette);
+  const [theme, setTheme] = useState<JovixTheme>(initialTheme);
+
+  // Interactive search & filter controls
+  const [metricQuery, setMetricQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [sourceQuery, setSourceQuery] = useState("");
+
+  // Drawers, popovers & transient actions
+  const [uploadSheetOpen, setUploadSheetOpen] = useState(false);
+  const [selectedSource, setSelectedSource] = useState<DataSourceDTO | null>(
+    null
+  );
+  const [signalsOpen, setSignalsOpen] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isTriggeringAi, setIsTriggeringAi] = useState(false);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
+  const [removingDocId, setRemovingDocId] = useState<string | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const toastTimer = useRef<number | null>(null);
+  const signalsRef = useRef<HTMLDivElement>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMsg(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  // Close signals popover on outside click / Escape
+  useEffect(() => {
+    if (!signalsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (
+        signalsRef.current &&
+        !signalsRef.current.contains(e.target as Node)
+      ) {
+        setSignalsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSignalsOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [signalsOpen]);
+
+  // Live polling when an AI job is active (`queued` | `reading` | `extracting`)
+  const activePolling = isActiveJobStatus(latestJob?.status) && !pollTimedOut;
+
+  useEffect(() => {
+    if (!activePolling) return;
+    let cancelled = false;
+    let attempts = 0;
+    let timerId: number | null = null;
+
+    const poll = async () => {
+      if (cancelled) return;
+      attempts += 1;
+      try {
+        const res = await fetch("/api/onboarding/analysis", {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (attempts >= MAX_POLL_ATTEMPTS && !cancelled) {
+            setPollTimedOut(true);
+          } else if (!cancelled) {
+            timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
+          }
+          return;
+        }
+        const data = (await res.json()) as {
+          workspace?: WorkspaceDTO | null;
+          dataSources?: DataSourceDTO[];
+          job?: IngestionJobDTO | null;
+        };
+        if (cancelled) return;
+
+        if (data.workspace) setWorkspace(data.workspace);
+        if (Array.isArray(data.dataSources)) setDataSources(data.dataSources);
+        if (data.job) setLatestJob(data.job);
+
+        if (isActiveJobStatus(data.job?.status)) {
+          if (attempts >= MAX_POLL_ATTEMPTS) {
+            setPollTimedOut(true);
+          } else {
+            timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
+          }
+        } else if (data.job?.status === "ready_preview") {
+          showToast("AI analysis refreshed your dashboard metrics");
+        }
+      } catch {
+        if (!cancelled) {
+          if (attempts >= MAX_POLL_ATTEMPTS) {
+            setPollTimedOut(true);
+          } else {
+            timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
+          }
+        }
+      }
+    };
+
+    timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      if (timerId) window.clearTimeout(timerId);
+    };
+  }, [activePolling, showToast]);
+
+  // 100% grounded derived dashboard model (zero synthetic figures)
+  const derived = useMemo(
+    () =>
+      deriveDashboardData({
+        profile: initialState.profile,
+        workspace,
+        dataSources,
+        latestJob,
+      }),
+    [initialState.profile, workspace, dataSources, latestJob]
+  );
+
+  const enrichedAnalysis =
+    latestJob?.resultPayload ?? workspace.aiAnalysis ?? null;
+  const documentSummaries = enrichedAnalysis?.analysis.documentSummaries ?? [];
+
+  // Trigger AI re-analysis via Next.js BFF -> FastAPI Gemini engine
+  const handleRunAiAnalysis = async () => {
+    if (isTriggeringAi || isActiveJobStatus(latestJob?.status)) return;
+    setIsTriggeringAi(true);
+    setPollTimedOut(false);
+    try {
+      const res = await fetch("/api/onboarding/analysis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId: workspace.id }),
+      });
+      const payload = (await res.json().catch(() => null)) as {
+        job?: IngestionJobDTO;
+        error?: string;
+      } | null;
+
+      if (!res.ok || !payload?.job) {
+        showToast(payload?.error || "Could not start AI analysis right now");
+        return;
+      }
+      setLatestJob(payload.job);
+      showToast("AI engine is reading your latest workspace data...");
+    } catch {
+      showToast("Network error starting AI analysis");
+    } finally {
+      setIsTriggeringAi(false);
+    }
+  };
+
+  // Remove document from Data Sources sheet
+  const handleDeleteDocument = async (doc: DataSourceDTO) => {
+    if (removingDocId) return;
+    setRemovingDocId(doc.id);
+    try {
+      const res = await fetch(
+        `/api/onboarding/upload?id=${encodeURIComponent(doc.id)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        showToast(data?.error || "Unable to remove document");
+        return;
+      }
+      setDataSources((prev) => prev.filter((d) => d.id !== doc.id));
+      if (selectedSource?.id === doc.id) setSelectedSource(null);
+      showToast(`Removed ${doc.fileName || "document"}`);
+    } catch {
+      showToast("Network error removing document");
+    } finally {
+      setRemovingDocId(null);
+    }
+  };
+
+  // Grounded CSV Export (strictly real figures — zero invented rows)
+  const handleExportCsv = () => {
+    const rows: (string | number)[][] = [
+      [derived.businessName, "Jovix AI Export"],
+      ["Industry", derived.industryLabel],
+      ["Currency", derived.currency],
+      ["Reporting Cadence", derived.reportingCadence],
+      [],
+      ["Core Metric", "Value", "Source"],
+      [
+        "Monthly Revenue",
+        derived.monthlyRevenue ?? "Not provided",
+        derived.revenueSourceLabel,
+      ],
+      [
+        "Monthly Expenses",
+        derived.monthlyExpenses ?? "Not provided",
+        derived.expensesSourceLabel,
+      ],
+      [
+        "Est. Monthly Profit",
+        derived.monthlyProfit ?? "Not provided",
+        "Revenue - Expenses",
+      ],
+      [
+        "Net Margin (%)",
+        derived.netMarginPct ?? "Not provided",
+        "Computed",
+      ],
+      [
+        "Target Margin (%)",
+        derived.targetMarginPct ?? "Not set",
+        "Onboarding baseline",
+      ],
+      ["Health Score (/100)", derived.healthScore, "Computed"],
+      ["AI Readiness (/100)", derived.readinessScore, "AI analysis"],
+    ];
+
+    if (derived.expenseBreakdown.length > 0) {
+      rows.push([], ["Expense Category", "Amount", "Source"]);
+      for (const item of derived.expenseBreakdown) {
+        rows.push([item.category, item.amount, item.sourceReference]);
+      }
+    }
+
+    if (derived.periodSeries.length > 0) {
+      rows.push([], ["Period", "Revenue", "Expenses", "Profit", "Source"]);
+      for (const pt of derived.periodSeries) {
+        rows.push([
+          pt.periodLabel,
+          pt.revenue ?? "",
+          pt.expenses ?? "",
+          pt.profit ?? "",
+          pt.sourceReference,
+        ]);
+      }
+    }
+
+    if (derived.extractedMetrics.length > 0) {
+      rows.push([], ["AI Extracted Metric", "Value", "Period", "Source"]);
+      for (const m of derived.extractedMetrics) {
+        rows.push([
+          m.label,
+          m.displayValue,
+          m.period ?? "",
+          m.sourceReference,
+        ]);
+      }
+    }
+
+    const csv = rows
+      .map((r) =>
+        r
+          .map((cell) =>
+            /[",\n]/.test(String(cell))
+              ? `"${String(cell).replace(/"/g, '""')}"`
+              : String(cell)
+          )
+          .join(",")
+      )
+      .join("\n");
+
+    const fileName = `jovix-${sanitizeSlug(derived.businessName)}-dashboard.csv`;
+    try {
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      // Fallback confirmation still fires
+    }
+    setExported(true);
+    window.setTimeout(() => setExported(false), 1800);
+    showToast(`Exported ${fileName}`);
+  };
+
+  // Smooth circular View Transition theme flip
+  const toggleTheme = (e?: ReactMouseEvent<HTMLButtonElement>) => {
+    const next: JovixTheme = theme === "light" ? "dark" : "light";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (!doc.startViewTransition || reduce || !e) {
+      setTheme(next);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const maxRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const vt = doc.startViewTransition(() => setTheme(next));
+    vt.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${maxRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 520,
+            easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {
+        // View transition interrupted
+      });
+  };
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await authClient.signOut();
+    } catch {
+      // Proceed to sign-in
+    } finally {
+      router.replace("/sign-in");
+      router.refresh();
+    }
+  };
+
+  // Filtered extracted metrics for Financials ledger
+  const filteredMetrics = useMemo(() => {
+    const q = metricQuery.trim().toLowerCase();
+    return derived.extractedMetrics.filter((m) => {
+      if (!q) return true;
+      return (
+        m.label.toLowerCase().includes(q) ||
+        m.displayValue.toLowerCase().includes(q) ||
+        m.sourceReference.toLowerCase().includes(q) ||
+        (m.period ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [derived.extractedMetrics, metricQuery]);
+
+  // Filtered data sources for Sources view
+  const filteredSources = useMemo(() => {
+    const q = sourceQuery.trim().toLowerCase();
+    return dataSources.filter((d) => {
+      if (sourceFilter !== "all" && d.sourceType !== sourceFilter) return false;
+      if (!q) return true;
+      return (
+        (d.fileName ?? "").toLowerCase().includes(q) ||
+        (d.periodLabel ?? "").toLowerCase().includes(q) ||
+        d.sourceType.toLowerCase().includes(q)
+      );
+    });
+  }, [dataSources, sourceFilter, sourceQuery]);
+
+  // Real notification signals for dock Bell popover
+  const signalNotices = useMemo(() => {
+    const list: {
+      id: string;
+      kind: "insight" | "gap" | "status";
+      title: string;
+      detail: string;
+      target: DashboardView;
+    }[] = [];
+
+    if (isActiveJobStatus(latestJob?.status)) {
+      list.push({
+        id: "active-job",
+        kind: "status",
+        title: `AI analysis running (${latestJob?.progressPct ?? 20}%)`,
+        detail: latestJob?.statusMessage || "Reading your latest documents",
+        target: "insights",
+      });
+    } else if (latestJob?.status === "failed") {
+      list.push({
+        id: "failed-job",
+        kind: "gap",
+        title: "Last AI analysis run did not finish",
+        detail:
+          latestJob.errorMessage || "Open AI Insights to retry the analysis.",
+        target: "insights",
+      });
+    }
+
+    derived.initialInsights.slice(0, 2).forEach((text, i) => {
+      list.push({
+        id: `insight-${i}`,
+        kind: "insight",
+        title: "AI Business Signal",
+        detail: text,
+        target: "insights",
+      });
+    });
+
+    derived.missingDataQuestions.slice(0, 2).forEach((q, i) => {
+      list.push({
+        id: `gap-${i}`,
+        kind: "gap",
+        title: "Missing data to improve accuracy",
+        detail: q,
+        target: "sources",
+      });
+    });
+
+    return list;
+  }, [latestJob, derived.initialInsights, derived.missingDataQuestions]);
+
+  const navItems: {
+    id: DashboardView;
+    label: string;
+    icon: typeof LayoutGrid;
+    count?: number;
+  }[] = [
+    { id: "overview", label: "Overview", icon: LayoutGrid },
+    { id: "financials", label: "Financials", icon: BarChart3 },
+    {
+      id: "insights",
+      label: "AI Insights",
+      icon: Sparkles,
+      count:
+        derived.initialInsights.length > 0
+          ? derived.initialInsights.length
+          : undefined,
+    },
+    {
+      id: "sources",
+      label: "Data Sources",
+      icon: FolderOpen,
+      count: dataSources.length > 0 ? dataSources.length : undefined,
+    },
+    { id: "settings", label: "Settings", icon: Settings },
+  ];
+
+  const viewTitle: Record<DashboardView, string> = {
+    overview: derived.businessName,
+    financials: "Financial Statement",
+    insights: "AI Insights",
+    sources: "Data Sources",
+    settings: "Workspace Settings",
+  };
+
+  // Strictly real values for KPI mini visuals (zero fake numbers)
+  const revenueMiniBars = useMemo(() => {
+    const periodRevs = derived.periodSeries
+      .map((p) => p.revenue)
+      .filter((n): n is number => n !== null && n > 0);
+    if (periodRevs.length >= 2) return periodRevs.slice(-3);
+    return [
+      derived.monthlyRevenue ?? 0,
+      derived.monthlyExpenses ?? 0,
+      Math.max(0, derived.monthlyProfit ?? 0),
+    ].filter((n) => n > 0);
+  }, [
+    derived.periodSeries,
+    derived.monthlyRevenue,
+    derived.monthlyExpenses,
+    derived.monthlyProfit,
+  ]);
+
+  const realProfitPoints = useMemo(
+    () =>
+      derived.periodSeries
+        .map((p) => p.profit)
+        .filter((n): n is number => n !== null),
+    [derived.periodSeries]
+  );
+
+  const marginTargetShare =
+    derived.netMarginPct !== null &&
+    derived.targetMarginPct !== null &&
+    derived.targetMarginPct > 0
+      ? Math.max(0, Math.min(1, derived.netMarginPct / derived.targetMarginPct))
+      : derived.netMarginPct !== null
+        ? Math.max(0, Math.min(1, derived.netMarginPct / 100))
+        : 0;
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <style>{JOVIX_DASHBOARD_STYLE}</style>
+      <div
+        className="jv relative min-h-dvh w-full overflow-x-clip"
+        data-theme={theme}
+        data-palette={palette}
+      >
+        {/* Atmospheric Editorial Mesh */}
+        <div
+          className="jv-mesh pointer-events-none fixed inset-0 overflow-hidden"
+          aria-hidden="true"
+        >
+          <i />
+          <i />
+          <i />
+        </div>
+
+        {/* Floating Navigation Dock (Left vertical pill on lg+, centered bottom pill on mobile) */}
+        <aside
+          aria-label="Primary workspace navigation"
+          className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
+        >
+          <Link
+            href="/"
+            aria-label="Jovix AI home"
+            className="hidden h-11 w-11 place-items-center rounded-full bg-white/10 text-[#F7F5F0] transition-transform hover:scale-105 lg:grid"
+          >
+            <JovixLogoMark className="h-5 w-5" />
+          </Link>
+          <span
+            aria-hidden="true"
+            className="my-0.5 hidden h-px w-6 bg-white/15 lg:block"
+          />
+
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                aria-label={item.label}
+                onClick={() => setView(item.id)}
+                className="jv-dock-btn"
+              >
+                <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                {item.count ? (
+                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] font-bold text-white lg:right-1 lg:top-1">
+                    {item.count}
+                  </span>
+                ) : null}
+                <span className="jv-tipr">{item.label}</span>
+              </button>
+            );
+          })}
+
+          <span
+            aria-hidden="true"
+            className="mx-0.5 hidden h-5 w-px bg-white/15 sm:block lg:mx-0 lg:my-0.5 lg:h-px lg:w-6"
+          />
+
+          {/* Signals Popover Trigger */}
+          <div ref={signalsRef} className="relative hidden sm:block">
+            <button
+              type="button"
+              aria-expanded={signalsOpen}
+              aria-label={`Signals and notifications (${signalNotices.length})`}
+              onClick={() => setSignalsOpen((o) => !o)}
+              className="jv-dock-btn"
+            >
+              <Bell size={18} strokeWidth={2} aria-hidden="true" />
+              {signalNotices.length > 0 && (
+                <span className="jv-ping absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#F59E0B] text-[#F59E0B]" />
+              )}
+              <span className="jv-tipr">Signals</span>
+            </button>
+
+            <AnimatePresence>
+              {signalsOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                  transition={{ duration: 0.24, ease: EXPO }}
+                  className="jv-float absolute bottom-[calc(100%+14px)] right-[-48px] z-40 w-[min(330px,calc(100vw-28px))] rounded-2xl p-4 text-[var(--jv-text)] lg:bottom-0 lg:left-[calc(100%+16px)] lg:right-auto"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="text-[13.5px] font-bold">
+                      Workspace Signals
+                    </p>
+                    <span className="jv-faint text-[11.5px]">
+                      {signalNotices.length} active
+                    </span>
+                  </div>
+                  {signalNotices.length === 0 ? (
+                    <p className="jv-muted py-4 text-center text-xs">
+                      No alerts yet. Run AI analysis or upload a report to populate executive signals.
+                    </p>
+                  ) : (
+                    <ul className="m-0 grid list-none gap-2 p-0">
+                      {signalNotices.map((n) => (
+                        <li key={n.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setView(n.target);
+                              setSignalsOpen(false);
+                            }}
+                            className="jv-row flex w-full items-start gap-2.5 rounded-xl p-2 text-left"
+                          >
+                            <span
+                              className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                                n.kind === "gap"
+                                  ? "bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]"
+                                  : "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]"
+                              }`}
+                            >
+                              {n.kind === "gap" ? (
+                                <AlertCircle size={14} aria-hidden="true" />
+                              ) : (
+                                <Sparkles size={14} aria-hidden="true" />
+                              )}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-xs font-semibold">
+                                {n.title}
+                              </span>
+                              <span className="jv-muted mt-0.5 line-clamp-2 block text-[11.5px] leading-snug">
+                                {n.detail}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            aria-label={
+              theme === "light" ? "Switch to dark mode" : "Switch to light mode"
+            }
+            onClick={toggleTheme}
+            className="jv-dock-btn"
+          >
+            {theme === "light" ? (
+              <Moon size={18} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Sun size={18} strokeWidth={2} aria-hidden="true" />
+            )}
+            <span className="jv-tipr">
+              {theme === "light" ? "Dark mode" : "Light mode"}
+            </span>
+          </button>
+        </aside>
+
+        {/* Main Content Canvas */}
+        <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12 lg:pl-[92px] lg:pr-8">
+          {/* Top Bar */}
+          <header className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Link
+                href="/"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--jv-dock)] text-[var(--jv-on-dock)] lg:hidden"
+                aria-label="Jovix AI home"
+              >
+                <JovixLogoMark className="h-5 w-5" />
+              </Link>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--jv-primary-ink)]">
+                    Jovix AI
+                  </span>
+                  <span className="jv-faint text-xs" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="jv-faint truncate text-xs font-medium">
+                    {derived.detectedBusinessType}
+                  </span>
+                </div>
+                <RiseTitle key={view} text={viewTitle[view]} />
+              </div>
+            </div>
+
+            {/* Dual-edge gliding PillTabs (Desktop & Tablet) */}
+            <div className="hidden lg:block">
+              <PillTabs
+                label="Dashboard views"
+                items={navItems.map((n) => ({
+                  id: n.id,
+                  label: n.label,
+                  count: n.count,
+                }))}
+                value={view}
+                onSelect={setView}
+              />
+            </div>
+
+            {/* Owner Pill & Quick Setup Link */}
+            <div className="flex items-center gap-2">
+              <Link
+                href="/onboarding"
+                className="jv-btn jv-btn-sm hidden sm:inline-flex"
+              >
+                <PencilLine size={14} aria-hidden="true" />
+                Edit Setup
+              </Link>
+              <button
+                type="button"
+                onClick={() => setView("settings")}
+                aria-label="Open workspace settings"
+                className="flex min-h-[42px] items-center gap-2.5 rounded-full bg-[var(--jv-glass-2)] py-1 pl-1.5 pr-3.5 shadow-[inset_0_0_0_1px_var(--jv-line-2)] transition-colors hover:bg-[var(--jv-glass-3)]"
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-xs font-bold text-[var(--jv-on-pill)]">
+                  {derived.ownerInitials}
+                </span>
+                <span className="hidden max-w-[130px] truncate text-[13px] font-semibold sm:inline">
+                  {derived.ownerName}
+                </span>
+              </button>
+            </div>
+          </header>
+
+          {/* Scrollable PillTabs on Mobile & Tablet (< lg) so Overview / Financials / AI Insights are clearly switchable */}
+          <div className="mb-4 lg:hidden">
+            <PillTabs
+              label="Dashboard views"
+              items={navItems.map((n) => ({
+                id: n.id,
+                label: n.label,
+                count: n.count,
+              }))}
+              value={view}
+              onSelect={setView}
+            />
+          </div>
+
+          {/* Live AI Job Banner */}
+          <AnimatePresence>
+            {isActiveJobStatus(latestJob?.status) && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.35, ease: EXPO }}
+                className="jv-pane mb-5 flex flex-wrap items-center justify-between gap-3 p-4"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
+                    <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold">
+                      AI Engine reading your business data (
+                      {latestJob?.progressPct ?? 25}%)
+                    </p>
+                    <p className="jv-muted truncate text-xs">
+                      {latestJob?.statusMessage ||
+                        "Extracting KPIs, citations, and insights..."}
+                    </p>
+                  </div>
+                </div>
+                {pollTimedOut ? (
+                  <button
+                    type="button"
+                    onClick={() => setPollTimedOut(false)}
+                    className="jv-btn jv-btn-sm jv-btn-ink"
+                  >
+                    <RefreshCw size={14} aria-hidden="true" />
+                    Check status
+                  </button>
+                ) : (
+                  <div className="jv-well h-2 w-full overflow-hidden rounded-full sm:w-44">
+                    <motion.div
+                      className="h-full rounded-full bg-[var(--jv-primary)]"
+                      animate={{
+                        width: `${Math.max(12, latestJob?.progressPct ?? 25)}%`,
+                      }}
+                      transition={{ duration: 0.45, ease: EXPO }}
+                    />
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {latestJob?.status === "failed" && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--jv-down)]/30 bg-[var(--jv-down-soft)] px-4 py-3.5 text-[var(--jv-down)]"
+                role="alert"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
+                  <p className="text-[13px] font-semibold">
+                    {latestJob.errorMessage ||
+                      "AI analysis stopped before finishing. Retry to refresh insights."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleRunAiAnalysis()}
+                  disabled={isTriggeringAi}
+                  className="jv-btn jv-btn-sm jv-btn-ink"
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  Retry AI Analysis
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 1: OVERVIEW (Executive Snapshot — 4 KPI Tiles + Health Gauge + Real P&L Chart + Context + Allocation)
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "overview" && (
+            <div className="flex flex-col gap-4">
+              {/* Compact Action Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <p className="jv-muted text-[13.5px]">
+                  Executive summary for{" "}
+                  <strong className="text-[var(--jv-text)]">
+                    {derived.businessName}
+                  </strong>
+                  .
+                </p>
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={() => setUploadSheetOpen(true)}
+                    className="jv-btn flex-1 sm:flex-none"
+                  >
+                    <UploadCloud size={15} aria-hidden="true" />
+                    Upload data
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="jv-btn jv-btn-ink flex-1 sm:flex-none"
+                  >
+                    <motion.span
+                      key={String(exported)}
+                      initial={{ scale: 0.72 }}
+                      animate={{ scale: 1 }}
+                      transition={{ duration: 0.4, ease: SETTLE }}
+                      className="inline-flex"
+                    >
+                      {exported ? (
+                        <Check size={15} aria-hidden="true" />
+                      ) : (
+                        <Download size={15} aria-hidden="true" />
+                      )}
+                    </motion.span>
+                    Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="@container">
+                <div className="grid grid-cols-12 gap-4 max-sm:gap-3">
+                  {/* 4 Solid Signature KPI Tiles */}
+                  <section
+                    aria-label="Key business metrics"
+                    className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 @[780px]:grid-cols-4"
+                  >
+                    <KpiTile
+                      i={0}
+                      tone="hero"
+                      label="Monthly Revenue"
+                      tip="Exact monthly revenue from your onboarding baseline or uploaded financial statement."
+                      value={derived.monthlyRevenue}
+                      format={(n) => formatMoneyShort(n, derived.currency)}
+                      subline={
+                        derived.hasRealRevenue ? (
+                          <span>{derived.revenueSourceLabel}</span>
+                        ) : (
+                          <span>Add revenue in setup</span>
+                        )
+                      }
+                      moreLabel="Open financial statement"
+                      onMore={() => setView("financials")}
+                    >
+                      <MiniBars values={revenueMiniBars} delay={0.32} />
+                    </KpiTile>
+
+                    <KpiTile
+                      i={1}
+                      tone="mint"
+                      label="Est. Monthly Profit"
+                      tip="Exact monthly revenue minus monthly operating expenses."
+                      value={derived.monthlyProfit}
+                      format={(n) => formatMoneyShort(n, derived.currency)}
+                      subline={
+                        derived.netMarginPct !== null ? (
+                          <DeltaPill
+                            value={derived.netMarginPct}
+                            suffix="% margin"
+                          />
+                        ) : (
+                          <span>
+                            {derived.hasRealRevenue
+                              ? "Add expenses to compute"
+                              : "Awaiting financial data"}
+                          </span>
+                        )
+                      }
+                      moreLabel="Inspect P&L breakdown"
+                      onMore={() => setView("financials")}
+                    >
+                      <MiniSpark
+                        values={realProfitPoints}
+                        ratioPct={derived.netMarginPct}
+                        delay={0.36}
+                      />
+                    </KpiTile>
+
+                    <KpiTile
+                      i={2}
+                      tone="sand"
+                      label="Net Margin"
+                      tip="Actual net operating margin compared against the target margin you set during onboarding."
+                      value={derived.netMarginPct}
+                      format={(n) => formatPercent(n, 1)}
+                      subline={
+                        derived.marginGapPct !== null &&
+                        derived.targetMarginPct !== null ? (
+                          <>
+                            <DeltaPill
+                              value={derived.marginGapPct}
+                              suffix=" pt"
+                              labelPrefix="vs target"
+                            />
+                            <span className="max-sm:hidden">
+                              vs {derived.targetMarginPct}% target
+                            </span>
+                          </>
+                        ) : derived.targetMarginPct !== null ? (
+                          <span>Target {derived.targetMarginPct}%</span>
+                        ) : derived.netMarginPct !== null ? (
+                          <span>No target margin set</span>
+                        ) : (
+                          <span>Add revenue &amp; expenses</span>
+                        )
+                      }
+                      moreLabel="Margin diagnostics"
+                      onMore={() => setView("financials")}
+                    >
+                      <MiniRing share={marginTargetShare} delay={0.4} />
+                    </KpiTile>
+
+                    <KpiTile
+                      i={3}
+                      tone="amber"
+                      label="AI Readiness"
+                      tip="Completeness score of your uploaded documents and business context for executive AI decision support."
+                      value={derived.readinessScore}
+                      format={(n) => `${Math.round(n)}/100`}
+                      subline={
+                        <>
+                          <span className="font-semibold">
+                            {derived.documentCount}{" "}
+                            {derived.documentCount === 1 ? "doc" : "docs"}
+                          </span>
+                          <span className="max-sm:hidden">
+                            · {derived.extractedMetrics.length} metrics
+                          </span>
+                        </>
+                      }
+                      moreLabel="Explore AI insights"
+                      onMore={() => setView("insights")}
+                    >
+                      <Equaliser score={derived.readinessScore} delay={0.44} />
+                    </KpiTile>
+                  </section>
+
+                  {/* Executive Health Score Gauge (Dark Forest Card) */}
+                  <Land
+                    i={1}
+                    label="Executive health score"
+                    className="jv-forest col-span-12 flex flex-col p-5 max-sm:p-4 @[700px]:grid @[700px]:grid-cols-2 @[700px]:items-center @[700px]:gap-x-6 @[1100px]:col-span-4 @[1100px]:flex"
+                  >
+                    <header className="mb-3 flex min-h-8 items-center justify-between @[700px]:col-span-2">
+                      <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+                        Business health score
+                        <InfoDot text="Composite index out of 100 based on your actual margin performance and data completeness." />
+                      </h2>
+                    </header>
+
+                    <PerformanceGauge
+                      score={derived.healthScore}
+                      badgeText={
+                        derived.marginGapPct !== null
+                          ? `${derived.marginGapPct >= 0 ? "+" : ""}${derived.marginGapPct.toFixed(1)} pt`
+                          : derived.netMarginPct !== null
+                            ? `${derived.netMarginPct.toFixed(1)}%`
+                            : `${derived.readinessScore}%`
+                      }
+                      positive={
+                        derived.marginGapPct !== null
+                          ? derived.marginGapPct >= 0
+                          : derived.netMarginPct !== null
+                            ? derived.netMarginPct >= 0
+                            : derived.readinessScore >= 60
+                      }
+                    />
+
+                    <div className="flex flex-col @[1100px]:contents">
+                      <div className="mt-4 grid gap-1.5">
+                        <h3 className="text-sm font-bold">
+                          {derived.healthHeadline}
+                        </h3>
+                        <p className="jv-muted line-clamp-3 text-[12.5px] leading-relaxed">
+                          {derived.healthSummary}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setView("insights")}
+                        className="mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] hover:decoration-current"
+                      >
+                        Open AI Insights
+                        <ArrowRight size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </Land>
+
+                  {/* Grounded Real Financial Chart (strictly user's actual figures) */}
+                  <Land
+                    i={2}
+                    label="Revenue, Expenses and Profit"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-8"
+                  >
+                    <RealFinancialChart
+                      financialBars={derived.financialBars}
+                      periodSeries={derived.periodSeries}
+                      extractedCurrencyBars={derived.extractedCurrencyBars}
+                      targetProfit={derived.targetProfit}
+                      currency={derived.currency}
+                      defaultMode={
+                        derived.periodSeries.length >= 2 ? "periods" : "core"
+                      }
+                      onUploadClick={() => setUploadSheetOpen(true)}
+                    />
+                  </Land>
+
+                  {/* Business Context & Top AI Signals (col-span-7) */}
+                  <Land
+                    i={3}
+                    label="Business context and signals"
+                    className="jv-pane col-span-12 flex flex-col justify-between gap-4 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                  >
+                    <div>
+                      <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-[15px] font-semibold">
+                          Your business priorities &amp; signals
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => setView("insights")}
+                          className="jv-muted text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+                        >
+                          All AI insights
+                        </button>
+                      </header>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                          <p className="jv-faint flex items-center gap-1.5 text-xs font-semibold">
+                            <Target size={13} aria-hidden="true" />
+                            Primary goal
+                          </p>
+                          <p className="mt-1.5 text-[13.5px] font-semibold leading-snug">
+                            {derived.primaryGoal ||
+                              "No primary goal recorded yet. Add one in workspace setup."}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                          <p className="jv-faint text-xs font-semibold">
+                            Key challenge
+                          </p>
+                          <p className="mt-1.5 line-clamp-3 text-[13px] leading-relaxed">
+                            {derived.keyChallenges ||
+                              derived.businessStory ||
+                              "Add your operational challenges or story in setup for sharper AI guidance."}
+                          </p>
+                        </div>
+                      </div>
+
+                      {derived.initialInsights.length > 0 && (
+                        <ul className="m-0 mt-3 grid list-none gap-2 p-0">
+                          {derived.initialInsights.slice(0, 2).map((sig, i) => (
+                            <li
+                              key={i}
+                              className="flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3.5 py-2.5 text-[13px] leading-relaxed"
+                            >
+                              <Sparkles
+                                size={14}
+                                className="mt-1 shrink-0 text-[var(--jv-primary-ink)]"
+                                aria-hidden="true"
+                              />
+                              <span>{sig}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--jv-line)] pt-3">
+                      <span className="jv-faint text-xs">
+                        {derived.industryLabel} ·{" "}
+                        {derived.businessModel.toUpperCase()}
+                        {derived.teamSize ? ` · ${derived.teamSize} people` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setView("financials")}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jv-primary-ink)] hover:underline"
+                      >
+                        View full P&amp;L statement
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </Land>
+
+                  {/* Real Allocation Donut (col-span-5) */}
+                  <Land
+                    i={4}
+                    label="Financial allocation"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-5"
+                  >
+                    <AllocationDonut
+                      title={derived.allocationTitle}
+                      total={derived.allocationTotal}
+                      segments={derived.allocationSegments}
+                      currency={derived.currency}
+                    />
+                  </Land>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 2: FINANCIALS (Dedicated P&L Statement, Margin Lab & Verified Numbers)
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "financials" && (
+            <div className="flex flex-col gap-4">
+              {/* Financials Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <p className="jv-muted text-[13.5px]">
+                  Verified P&amp;L numbers and margin diagnostics in{" "}
+                  <strong className="text-[var(--jv-text)]">
+                    {derived.currency}
+                  </strong>
+                  .
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/onboarding" className="jv-btn">
+                    <PencilLine size={14} aria-hidden="true" />
+                    Edit baseline
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setUploadSheetOpen(true)}
+                    className="jv-btn"
+                  >
+                    <UploadCloud size={15} aria-hidden="true" />
+                    Upload P&amp;L
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="jv-btn jv-btn-ink"
+                  >
+                    <Download size={15} aria-hidden="true" />
+                    Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                {/* Left: Structured P&L Waterfall Statement (col-span-7) */}
+                <Land
+                  i={0}
+                  label="Income and margin statement"
+                  className="jv-pane p-5 sm:p-6 lg:col-span-7"
+                >
+                  <header className="mb-4 flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[16px] font-bold">
+                        Income &amp; Expense Statement
+                      </h2>
+                      <p className="jv-faint mt-0.5 text-xs">
+                        Exact figures from your onboarding baseline and parsed documents
+                      </p>
+                    </div>
+                  </header>
+
+                  {derived.hasRealFinancials ? (
+                    <div className="divide-y divide-[var(--jv-line)]">
+                      {/* Revenue Row */}
+                      <div className="flex items-center justify-between gap-3 py-3.5">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold">Monthly Revenue</p>
+                          <p className="jv-faint text-xs">
+                            {derived.revenueSourceLabel}
+                          </p>
+                        </div>
+                        <b className="shrink-0 font-mono text-base font-bold">
+                          {derived.monthlyRevenue !== null
+                            ? formatMoneyFull(
+                                derived.monthlyRevenue,
+                                derived.currency
+                              )
+                            : "—"}
+                        </b>
+                      </div>
+
+                      {/* Expenses Row + Itemized Breakdown if extracted */}
+                      <div className="py-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold">Total Expenses</p>
+                            <p className="jv-faint text-xs">
+                              {derived.expensesSourceLabel}
+                              {derived.expenseRatioPct !== null
+                                ? ` · ${derived.expenseRatioPct.toFixed(1)}% of revenue`
+                                : ""}
+                            </p>
+                          </div>
+                          <b className="shrink-0 font-mono text-base font-bold text-[var(--jv-warn)]">
+                            {derived.monthlyExpenses !== null
+                              ? `−${formatMoneyFull(
+                                  derived.monthlyExpenses,
+                                  derived.currency
+                                )}`
+                              : "—"}
+                          </b>
+                        </div>
+
+                        {derived.expenseBreakdown.length > 0 && (
+                          <ul className="m-0 mt-3 grid list-none gap-1.5 border-l-2 border-[var(--jv-line-2)] pl-3.5">
+                            {derived.expenseBreakdown.map((item) => (
+                              <li
+                                key={`${item.category}-${item.sourceReference}`}
+                                className="flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="jv-muted truncate">
+                                  {item.category}
+                                </span>
+                                <span className="shrink-0 font-mono font-semibold">
+                                  {formatMoneyFull(
+                                    item.amount,
+                                    derived.currency
+                                  )}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* Net Operating Profit Row */}
+                      <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--jv-surface-2)] px-4 py-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold">
+                            {derived.monthlyProfit !== null &&
+                            derived.monthlyProfit < 0
+                              ? "Net Operating Deficit"
+                              : "Net Operating Profit"}
+                          </p>
+                          <p className="jv-faint text-xs">
+                            {derived.netMarginPct !== null
+                              ? `${derived.netMarginPct.toFixed(1)}% net operating margin`
+                              : "Requires both revenue and expenses"}
+                          </p>
+                        </div>
+                        <b
+                          className={`shrink-0 font-mono text-lg font-bold ${
+                            derived.monthlyProfit !== null &&
+                            derived.monthlyProfit < 0
+                              ? "text-[var(--jv-down)]"
+                              : "text-[var(--jv-up)]"
+                          }`}
+                        >
+                          {derived.monthlyProfit !== null
+                            ? formatMoneyFull(
+                                derived.monthlyProfit,
+                                derived.currency
+                              )
+                            : "—"}
+                        </b>
+                      </div>
+
+                      {/* Target Profit Comparison (only if user entered Target Margin) */}
+                      {derived.targetProfit !== null &&
+                        derived.targetMarginPct !== null && (
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold">
+                                Target Profit ({derived.targetMarginPct}% margin)
+                              </p>
+                              {derived.profitGapToTarget !== null && (
+                                <p
+                                  className={`mt-0.5 text-xs font-semibold ${
+                                    derived.profitGapToTarget >= 0
+                                      ? "text-[var(--jv-up)]"
+                                      : "text-[var(--jv-down)]"
+                                  }`}
+                                >
+                                  {derived.profitGapToTarget >= 0
+                                    ? `${formatMoneyFull(derived.profitGapToTarget, derived.currency)} ahead of target`
+                                    : `${formatMoneyFull(Math.abs(derived.profitGapToTarget), derived.currency)} gap to reach target`}
+                                </p>
+                              )}
+                            </div>
+                            <b className="shrink-0 font-mono text-sm font-bold">
+                              {formatMoneyFull(
+                                derived.targetProfit,
+                                derived.currency
+                              )}
+                            </b>
+                          </div>
+                        )}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-10 text-center">
+                      <p className="text-sm font-bold">
+                        No financial baseline entered yet
+                      </p>
+                      <p className="jv-muted mx-auto mt-1 max-w-sm text-xs leading-relaxed">
+                        Add your monthly revenue and expenses in setup or upload a P&amp;L document to populate your real statement.
+                      </p>
+                      <div className="mt-4 flex flex-wrap justify-center gap-2">
+                        <Link href="/onboarding" className="jv-btn jv-btn-ink">
+                          Enter baseline numbers
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setUploadSheetOpen(true)}
+                          className="jv-btn"
+                        >
+                          Upload P&amp;L report
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </Land>
+
+                {/* Right: Dark Margin & Efficiency Diagnostics Card (col-span-5) */}
+                <Land
+                  i={1}
+                  label="Margin and efficiency diagnostics"
+                  className="jv-forest flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-5"
+                >
+                  <div>
+                    <p className="jv-faint text-xs font-bold uppercase tracking-[0.12em]">
+                      Margin Diagnostics
+                    </p>
+                    <h2 className="mt-2 text-lg font-bold">
+                      Cost efficiency &amp; target check
+                    </h2>
+
+                    <div className="mt-5 space-y-4">
+                      {/* Meter 1: Expense Ratio */}
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs">
+                          <span className="jv-muted">Expense ratio</span>
+                          <b className="font-mono">
+                            {derived.expenseRatioPct !== null
+                              ? `${derived.expenseRatioPct.toFixed(1)}%`
+                              : "—"}
+                          </b>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                          <motion.div
+                            className="h-full rounded-full bg-[#F59E0B]"
+                            initial={{ width: 0 }}
+                            animate={{
+                              width: `${Math.max(
+                                0,
+                                Math.min(100, derived.expenseRatioPct ?? 0)
+                              )}%`,
+                            }}
+                            transition={{ duration: 0.75, ease: EXPO }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Meter 2: Profit Retention */}
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between text-xs">
+                          <span className="jv-muted">Net margin retained</span>
+                          <b className="font-mono">
+                            {derived.netMarginPct !== null
+                              ? `${derived.netMarginPct.toFixed(1)}%`
+                              : "—"}
+                          </b>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                          <motion.div
+                            className="h-full rounded-full"
+                            style={{
+                              background:
+                                derived.netMarginPct !== null &&
+                                derived.netMarginPct < 0
+                                  ? "#FB923C"
+                                  : "#5EEAD4",
+                            }}
+                            initial={{ width: 0 }}
+                            animate={{
+                              width: `${Math.max(
+                                0,
+                                Math.min(100, Math.abs(derived.netMarginPct ?? 0))
+                              )}%`,
+                            }}
+                            transition={{ duration: 0.75, ease: EXPO, delay: 0.08 }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Meter 3: Target Margin Attainment (only if target set) */}
+                      {derived.targetMarginPct !== null && (
+                        <div>
+                          <div className="mb-1.5 flex items-center justify-between text-xs">
+                            <span className="jv-muted">
+                              Target attainment ({derived.targetMarginPct}%)
+                            </span>
+                            <b className="font-mono">
+                              {derived.netMarginPct !== null
+                                ? `${Math.round(marginTargetShare * 100)}%`
+                                : "—"}
+                            </b>
+                          </div>
+                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                            <motion.div
+                              className="h-full rounded-full bg-[#A7F3D0]"
+                              initial={{ width: 0 }}
+                              animate={{
+                                width: `${Math.round(marginTargetShare * 100)}%`,
+                              }}
+                              transition={{
+                                duration: 0.75,
+                                ease: EXPO,
+                                delay: 0.16,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Deterministic Takeaway Box */}
+                  <div className="rounded-2xl border border-white/12 bg-white/6 p-4 text-[13px] leading-relaxed">
+                    {derived.profitGapToTarget !== null &&
+                    derived.targetMarginPct !== null ? (
+                      derived.profitGapToTarget >= 0 ? (
+                        <p>
+                          Your business is generating{" "}
+                          <strong className="text-[#6EE7B7]">
+                            {formatMoneyFull(
+                              derived.profitGapToTarget,
+                              derived.currency
+                            )}
+                          </strong>{" "}
+                          above your {derived.targetMarginPct}% margin target each period.
+                        </p>
+                      ) : (
+                        <p>
+                          Closing the gap to your {derived.targetMarginPct}% target requires improving monthly profit by{" "}
+                          <strong className="text-[#FDBA74]">
+                            {formatMoneyFull(
+                              Math.abs(derived.profitGapToTarget),
+                              derived.currency
+                            )}
+                          </strong>{" "}
+                          via higher revenue or lower operating expenses.
+                        </p>
+                      )
+                    ) : derived.monthlyProfit !== null &&
+                      derived.monthlyProfit < 0 ? (
+                      <p>
+                        Expenses currently exceed revenue by{" "}
+                        <strong className="text-[#FDBA74]">
+                          {formatMoneyFull(
+                            Math.abs(derived.monthlyProfit),
+                            derived.currency
+                          )}
+                        </strong>
+                        . Upload itemized cost sheets to pinpoint the largest drivers.
+                      </p>
+                    ) : (
+                      <p className="jv-muted">
+                        Set a target margin or attach monthly P&amp;L reports so Jovix can benchmark cost efficiency automatically.
+                      </p>
+                    )}
+                  </div>
+                </Land>
+
+                {/* Full-Width Grounded Chart (col-span-12) */}
+                <Land
+                  i={2}
+                  label="Detailed financial comparison chart"
+                  className="jv-pane p-5 sm:p-6 lg:col-span-12"
+                >
+                  <RealFinancialChart
+                    financialBars={derived.financialBars}
+                    periodSeries={derived.periodSeries}
+                    extractedCurrencyBars={derived.extractedCurrencyBars}
+                    targetProfit={derived.targetProfit}
+                    currency={derived.currency}
+                    defaultMode={
+                      derived.extractedCurrencyBars.length >= 2
+                        ? "extracted"
+                        : derived.periodSeries.length >= 2
+                          ? "periods"
+                          : "core"
+                    }
+                    onUploadClick={() => setUploadSheetOpen(true)}
+                  />
+                </Land>
+
+                {/* Verified Metrics & Document Citations Table (col-span-12) */}
+                <Land
+                  i={3}
+                  label="Verified metrics and citations"
+                  className="jv-pane p-5 sm:p-6 lg:col-span-12"
+                >
+                  <header className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
+                    <div>
+                      <h2 className="text-[15px] font-bold">
+                        Verified figures &amp; citations
+                      </h2>
+                      <p className="jv-faint mt-0.5 text-xs">
+                        {derived.extractedMetrics.length > 0
+                          ? `${filteredMetrics.length} of ${derived.extractedMetrics.length} figures read directly from your workspace & files`
+                          : "Upload a financial PDF, CSV, or Excel sheet and run AI analysis to populate line-item citations"}
+                      </p>
+                    </div>
+                    {derived.extractedMetrics.length > 0 ? (
+                      <div className="relative w-full sm:w-64">
+                        <Search
+                          size={14}
+                          className="jv-faint pointer-events-none absolute left-3 top-1/2 -translate-y-1/2"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={metricQuery}
+                          onChange={(e) => setMetricQuery(e.target.value)}
+                          placeholder="Search metric, period, or source..."
+                          aria-label="Search extracted metrics"
+                          className="jv-input !min-h-[38px] pl-8 text-xs"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleRunAiAnalysis()}
+                        disabled={
+                          isTriggeringAi || isActiveJobStatus(latestJob?.status)
+                        }
+                        className="jv-btn jv-btn-sm jv-btn-ink"
+                      >
+                        <Sparkles size={13} aria-hidden="true" />
+                        Run AI Analysis
+                      </button>
+                    )}
+                  </header>
+
+                  {derived.extractedMetrics.length > 0 ? (
+                    filteredMetrics.length === 0 ? (
+                      <p className="jv-muted py-8 text-center text-xs">
+                        No extracted figures match &ldquo;{metricQuery}&rdquo;.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-[13px]">
+                          <thead>
+                            <tr className="border-b border-[var(--jv-line)] text-xs text-[var(--jv-faint)]">
+                              <th className="py-2.5 pr-4 font-semibold">
+                                Metric
+                              </th>
+                              <th className="py-2.5 pr-4 font-semibold">
+                                Period
+                              </th>
+                              <th className="py-2.5 pr-4 font-semibold">
+                                Source Citation
+                              </th>
+                              <th className="py-2.5 text-right font-semibold">
+                                Value
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--jv-line)]">
+                            {filteredMetrics.map((m) => (
+                              <tr
+                                key={`${m.key}-${m.sourceReference}`}
+                                className="jv-row"
+                              >
+                                <td className="py-3 pr-4 font-semibold">
+                                  {m.label}
+                                </td>
+                                <td className="jv-muted py-3 pr-4">
+                                  {m.period || "—"}
+                                </td>
+                                <td className="jv-faint py-3 pr-4 text-xs">
+                                  {m.sourceReference}
+                                </td>
+                                <td className="py-3 text-right font-mono font-bold">
+                                  {m.displayValue}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : (
+                    <div className="rounded-2xl border border-dashed border-[var(--jv-line-2)] p-6 text-center text-xs text-[var(--jv-muted)]">
+                      No document line items extracted yet. Run AI analysis after adding your business story or uploading a PDF/spreadsheet.
+                    </div>
+                  )}
+                </Land>
+              </div>
+            </div>
+          )}
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 3: AI INSIGHTS (Strategic Intelligence & Document Analysis)
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "insights" && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              {/* Top Action Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-12">
+                <p className="jv-muted text-sm">
+                  AI understanding generated from your guided context and{" "}
+                  <strong className="text-[var(--jv-text)]">
+                    {dataSources.length}{" "}
+                    {dataSources.length === 1 ? "document" : "documents"}
+                  </strong>
+                  .
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUploadSheetOpen(true)}
+                    className="jv-btn"
+                  >
+                    <UploadCloud size={15} aria-hidden="true" />
+                    Add report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleRunAiAnalysis()}
+                    disabled={
+                      isTriggeringAi || isActiveJobStatus(latestJob?.status)
+                    }
+                    className="jv-btn jv-btn-ink disabled:opacity-60"
+                  >
+                    {isTriggeringAi || isActiveJobStatus(latestJob?.status) ? (
+                      <Loader2
+                        size={15}
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <RefreshCw size={15} aria-hidden="true" />
+                    )}
+                    {isActiveJobStatus(latestJob?.status)
+                      ? "Analyzing..."
+                      : "Re-analyze with AI"}
+                  </button>
+                </div>
+              </div>
+
+              {/* Executive Brief Dark Card */}
+              <Land
+                i={0}
+                label="Executive summary"
+                className="jv-forest p-6 lg:col-span-7"
+              >
+                <p className="jv-faint text-xs font-bold uppercase tracking-[0.12em]">
+                  Executive Brief
+                </p>
+
+                <h2 className="mt-2.5 text-xl font-bold tracking-[-0.02em]">
+                  {derived.businessName} · {derived.detectedBusinessType}
+                </h2>
+                <p className="jv-muted mt-2.5 text-[14px] leading-relaxed">
+                  {derived.healthSummary}
+                </p>
+
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {derived.primaryGoal && (
+                    <div className="rounded-2xl border border-white/12 bg-white/5 p-4">
+                      <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
+                        Primary 90-Day Priority
+                      </p>
+                      <p className="mt-1 text-sm font-semibold">
+                        {derived.primaryGoal}
+                      </p>
+                    </div>
+                  )}
+                  {derived.keyChallenges && (
+                    <div className="rounded-2xl border border-white/12 bg-white/5 p-4">
+                      <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
+                        Reported Challenges
+                      </p>
+                      <p className="mt-1 line-clamp-3 text-sm leading-snug">
+                        {derived.keyChallenges}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/12 pt-4">
+                  <div>
+                    <p className="jv-faint text-[11px]">Health score</p>
+                    <p className="mt-0.5 text-lg font-bold">
+                      {derived.healthScore}/100
+                    </p>
+                  </div>
+                  <div>
+                    <p className="jv-faint text-[11px]">AI readiness</p>
+                    <p className="mt-0.5 text-lg font-bold">
+                      {derived.readinessScore}/100
+                    </p>
+                  </div>
+                  <div>
+                    <p className="jv-faint text-[11px]">Metrics extracted</p>
+                    <p className="mt-0.5 text-lg font-bold">
+                      {derived.extractedMetrics.length}
+                    </p>
+                  </div>
+                </div>
+              </Land>
+
+              {/* Initial Signals */}
+              <Land
+                i={1}
+                label="Business signals"
+                className="jv-pane p-5 lg:col-span-5"
+              >
+                <h2 className="mb-3.5 text-[15px] font-semibold">
+                  Key business signals
+                </h2>
+                {derived.initialInsights.length > 0 ? (
+                  <ol className="m-0 grid list-none gap-2.5 p-0">
+                    {derived.initialInsights.map((insight, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+                      >
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-[11px] font-bold text-[var(--jv-on-pill)]">
+                          {i + 1}
+                        </span>
+                        <p className="text-[13px] leading-relaxed">{insight}</p>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-[var(--jv-line-2)] p-6 text-center">
+                    <p className="text-sm font-semibold">
+                      No AI signals generated yet
+                    </p>
+                    <p className="jv-muted mt-1 text-xs">
+                      Click &ldquo;Re-analyze with AI&rdquo; to inspect your profile and documents.
+                    </p>
+                  </div>
+                )}
+              </Land>
+
+              {/* Missing Data Questions (Data Gaps) */}
+              <Land
+                i={2}
+                label="Data gaps"
+                className="jv-pane p-5 lg:col-span-5"
+              >
+                <div className="mb-3.5 flex items-center justify-between gap-2">
+                  <h2 className="text-[15px] font-semibold">
+                    Data gaps to improve accuracy
+                  </h2>
+                  {derived.missingDataQuestions.length > 0 && (
+                    <span className="jv-faint text-xs font-medium">
+                      {derived.missingDataQuestions.length} open
+                    </span>
+                  )}
+                </div>
+                {derived.missingDataQuestions.length > 0 ? (
+                  <ul className="m-0 grid list-none gap-2 p-0">
+                    {derived.missingDataQuestions.map((q, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3 text-[13px]"
+                      >
+                        <AlertCircle
+                          size={15}
+                          className="mt-0.5 shrink-0 text-[var(--jv-warn)]"
+                          aria-hidden="true"
+                        />
+                        <span>{q}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="flex items-center gap-2.5 rounded-xl bg-[var(--jv-up-soft)] p-4 text-[var(--jv-up)]">
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                    <p className="text-xs font-semibold">
+                      All key baseline dimensions are covered for this period.
+                    </p>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setUploadSheetOpen(true)}
+                  className="jv-btn mt-4 w-full"
+                >
+                  <UploadCloud size={15} aria-hidden="true" />
+                  Upload supporting document
+                </button>
+              </Land>
+
+              {/* Tailored KPI Dictionary */}
+              <Land
+                i={3}
+                label="KPI dictionary"
+                className="jv-pane p-5 lg:col-span-7"
+              >
+                <header className="mb-3.5 flex items-center justify-between">
+                  <h2 className="text-[15px] font-semibold">
+                    Recommended KPI dictionary
+                  </h2>
+                  <span className="jv-faint text-xs">
+                    {derived.kpiDictionary.length} metrics tracked
+                  </span>
+                </header>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {derived.kpiDictionary.map((kpi) => (
+                    <div
+                      key={kpi.key}
+                      className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+                    >
+                      <p className="truncate text-[13.5px] font-bold">
+                        {kpi.label}
+                      </p>
+                      <p className="jv-muted mt-1.5 text-xs leading-relaxed">
+                        {kpi.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </Land>
+
+              {/* Document Reading Summaries */}
+              {documentSummaries.length > 0 && (
+                <Land
+                  i={4}
+                  label="Documents read by AI"
+                  className="jv-pane p-5 lg:col-span-12"
+                >
+                  <h2 className="mb-3.5 text-[15px] font-semibold">
+                    Documents read by AI ({documentSummaries.length})
+                  </h2>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {documentSummaries.map((doc) => (
+                      <article
+                        key={`${doc.fileName}-${doc.detectedPeriod ?? "na"}`}
+                        className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm font-bold">
+                            {doc.fileName}
+                          </p>
+                          {doc.detectedPeriod && (
+                            <span className="jv-faint shrink-0 text-xs font-medium">
+                              {doc.detectedPeriod}
+                            </span>
+                          )}
+                        </div>
+                        <p className="jv-muted mt-2 text-[13px] leading-relaxed">
+                          {doc.summary}
+                        </p>
+                        {doc.keyHighlights.length > 0 && (
+                          <ul className="m-0 mt-3 grid list-disc gap-1 pl-4 text-xs">
+                            {doc.keyHighlights.slice(0, 4).map((h, i) => (
+                              <li key={i} className="jv-muted">
+                                {h}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                </Land>
+              )}
+            </div>
+          )}
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 4: DATA SOURCES
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "sources" && (
+            <div className="flex flex-col gap-4">
+              {/* Stat Strip */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="jv-pane p-4">
+                  <p className="jv-faint text-xs font-semibold">
+                    Attached files
+                  </p>
+                  <p className="mt-1 text-2xl font-bold">{dataSources.length}</p>
+                </div>
+                <div className="jv-pane p-4">
+                  <p className="jv-faint text-xs font-semibold">PDF reports</p>
+                  <p className="mt-1 text-2xl font-bold">
+                    {dataSources.filter((d) => d.sourceType === "pdf").length}
+                  </p>
+                </div>
+                <div className="jv-pane p-4">
+                  <p className="jv-faint text-xs font-semibold">Spreadsheets</p>
+                  <p className="mt-1 text-2xl font-bold">
+                    {
+                      dataSources.filter(
+                        (d) =>
+                          d.sourceType === "csv" || d.sourceType === "xlsx"
+                      ).length
+                    }
+                  </p>
+                </div>
+                <div className="jv-pane p-4">
+                  <p className="jv-faint text-xs font-semibold">
+                    Update cadence
+                  </p>
+                  <p className="mt-1 text-2xl font-bold capitalize">
+                    {derived.reportingCadence}
+                  </p>
+                </div>
+              </div>
+
+              {/* Filter & Upload Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="max-sm:w-full max-sm:[&>div]:w-full">
+                  <Segmented
+                    small
+                    label="Filter document type"
+                    items={[
+                      { id: "all", label: "All" },
+                      { id: "pdf", label: "PDF" },
+                      { id: "csv", label: "CSV" },
+                      { id: "xlsx", label: "Excel" },
+                    ]}
+                    value={sourceFilter}
+                    onChange={(v) => setSourceFilter(v as SourceFilter)}
+                  />
+                </div>
+
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <div className="relative flex-1 sm:w-60">
+                    <Search
+                      size={15}
+                      className="jv-faint pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={sourceQuery}
+                      onChange={(e) => setSourceQuery(e.target.value)}
+                      placeholder="Search filename or period..."
+                      aria-label="Search uploaded documents"
+                      className="jv-input pl-9 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUploadSheetOpen(true)}
+                    className="jv-btn jv-btn-ink shrink-0"
+                  >
+                    <UploadCloud size={15} aria-hidden="true" />
+                    Upload
+                  </button>
+                </div>
+              </div>
+
+              {/* Sources List Card */}
+              <Land
+                i={1}
+                label="Uploaded data sources"
+                className="jv-pane overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-5 py-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
+                      <Database size={18} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold">
+                        Guided Business Profile · {derived.businessName}
+                      </p>
+                      <p className="jv-faint text-xs">
+                        {derived.industryLabel} ·{" "}
+                        {derived.monthlyRevenue !== null
+                          ? `Baseline ${formatMoneyFull(derived.monthlyRevenue, derived.currency)}/mo`
+                          : "No revenue baseline set yet"}
+                      </p>
+                    </div>
+                  </div>
+                  <Link href="/onboarding" className="jv-btn jv-btn-sm">
+                    <PencilLine size={14} aria-hidden="true" />
+                    Edit baseline
+                  </Link>
+                </div>
+
+                {filteredSources.length === 0 ? (
+                  <div className="px-6 py-12 text-center">
+                    <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--jv-well)]">
+                      <FolderOpen size={20} aria-hidden="true" />
+                    </span>
+                    <p className="text-sm font-bold">
+                      {dataSources.length === 0
+                        ? "No business files uploaded yet"
+                        : "No files match your filter"}
+                    </p>
+                    <p className="jv-muted mx-auto mt-1 max-w-md text-xs leading-relaxed">
+                      Upload monthly P&amp;L PDFs, POS sales CSVs, or Excel summaries to keep your KPIs updated every reporting period.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setUploadSheetOpen(true)}
+                      className="jv-btn jv-btn-ink mt-4"
+                    >
+                      <UploadCloud size={15} aria-hidden="true" />
+                      Upload first report
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="m-0 list-none divide-y divide-[var(--jv-line)] p-0">
+                    {filteredSources.map((doc) => {
+                      const isPdf = doc.sourceType === "pdf";
+                      return (
+                        <li key={doc.id}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSource(doc)}
+                            className="jv-row flex w-full flex-wrap items-center justify-between gap-3 px-5 py-4 text-left"
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
+                              <span
+                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                  isPdf
+                                    ? "bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]"
+                                    : "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]"
+                                }`}
+                              >
+                                {isPdf ? (
+                                  <FileText size={18} aria-hidden="true" />
+                                ) : (
+                                  <FileSpreadsheet
+                                    size={18}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-bold">
+                                  {doc.fileName || "Uploaded document"}
+                                </p>
+                                <p className="jv-faint mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+                                  <span className="font-semibold uppercase">
+                                    {doc.sourceType}
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{formatFileSize(doc.fileSizeBytes)}</span>
+                                  {doc.periodLabel && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>Period: {doc.periodLabel}</span>
+                                    </>
+                                  )}
+                                  <span aria-hidden="true">·</span>
+                                  <span>
+                                    {formatIsoDateDeterministic(doc.createdAt)}
+                                  </span>
+                                </p>
+                              </div>
+                            </div>
+
+                            <ArrowRight
+                              size={15}
+                              className="jv-faint shrink-0"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Land>
+            </div>
+          )}
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 5: SETTINGS
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "settings" && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <Land
+                i={0}
+                label="Appearance settings"
+                className="jv-pane p-5 sm:p-6 lg:col-span-7"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-4">
+                  <div>
+                    <h2 className="text-[16px] font-bold">Appearance &amp; Theme</h2>
+                    <p className="jv-muted mt-0.5 text-xs">
+                      Customize light/dark mode and dashboard color tokens.
+                    </p>
+                  </div>
+                  <Segmented
+                    small
+                    label="Color mode"
+                    items={[
+                      { id: "light", label: "Light" },
+                      { id: "dark", label: "Dark" },
+                    ]}
+                    value={theme}
+                    onChange={(t) => setTheme(t as JovixTheme)}
+                  />
+                </div>
+
+                <div className="mt-5">
+                  <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--jv-faint)]">
+                    Color Palette
+                  </p>
+                  <PalettePicker value={palette} onChange={setPalette} />
+                </div>
+              </Land>
+
+              <Land
+                i={1}
+                label="Workspace configuration"
+                className="jv-pane flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-5"
+              >
+                <div>
+                  <h2 className="text-[16px] font-bold">
+                    Workspace &amp; Account
+                  </h2>
+                  <dl className="mt-4 grid gap-3 text-sm">
+                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                      <dt className="jv-faint">Business</dt>
+                      <dd className="m-0 font-bold">{derived.businessName}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                      <dt className="jv-faint">Industry</dt>
+                      <dd className="m-0 font-semibold">
+                        {derived.industryLabel}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                      <dt className="jv-faint">Currency &amp; Cadence</dt>
+                      <dd className="m-0 font-semibold capitalize">
+                        {derived.currency} · {derived.reportingCadence}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                      <dt className="jv-faint">Account Owner</dt>
+                      <dd className="m-0 truncate font-semibold">
+                        {initialState.profile.email}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <Link href="/onboarding" className="jv-btn jv-btn-ink w-full">
+                    <PencilLine size={15} aria-hidden="true" />
+                    Update business profile &amp; baseline
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    disabled={isSigningOut}
+                    className="jv-btn w-full"
+                  >
+                    {isSigningOut ? (
+                      <Loader2
+                        size={15}
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <LogOut size={15} aria-hidden="true" />
+                    )}
+                    Sign out
+                  </button>
+                </div>
+              </Land>
+            </div>
+          )}
+        </div>
+
+        {/* Slide-over Sheet: Upload New Periodic Report */}
+        <Sheet
+          open={uploadSheetOpen}
+          onClose={() => setUploadSheetOpen(false)}
+          title="Upload business document"
+          subtitle="Files are stored privately per account and parsed by Jovix AI."
+        >
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-[#F7F5F0] p-4 text-[#18221E]">
+              <DocumentUploadPanel
+                workspaceId={workspace.id}
+                documents={dataSources}
+                compact
+                onUploaded={(doc) => {
+                  setDataSources((prev) => [
+                    doc,
+                    ...prev.filter((d) => d.id !== doc.id),
+                  ]);
+                  showToast(`Uploaded ${doc.fileName || "document"}`);
+                }}
+                onRemoved={(docId) => {
+                  setDataSources((prev) => prev.filter((d) => d.id !== docId));
+                  showToast("Document removed");
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+              <div className="min-w-0">
+                <p className="text-sm font-bold">Refresh AI dashboard now</p>
+                <p className="jv-muted text-xs">
+                  Run AI analysis to extract exact figures and insights from newly uploaded files.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadSheetOpen(false);
+                  setView("insights");
+                  void handleRunAiAnalysis();
+                }}
+                disabled={
+                  isTriggeringAi || isActiveJobStatus(latestJob?.status)
+                }
+                className="jv-btn jv-btn-ink"
+              >
+                <Sparkles size={15} aria-hidden="true" />
+                Analyze with AI
+              </button>
+            </div>
+          </div>
+        </Sheet>
+
+        {/* Slide-over Sheet: Document Details */}
+        <Sheet
+          open={selectedSource !== null}
+          onClose={() => setSelectedSource(null)}
+          title={selectedSource?.fileName || "Document details"}
+          subtitle={
+            selectedSource
+              ? `${selectedSource.sourceType.toUpperCase()} · ${formatFileSize(selectedSource.fileSizeBytes)}`
+              : undefined
+          }
+        >
+          {selectedSource && (
+            <div className="space-y-5">
+              <dl className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                  <dt className="jv-faint text-xs">Status</dt>
+                  <dd className="m-0 mt-1 font-bold capitalize">
+                    {selectedSource.status}
+                  </dd>
+                </div>
+                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                  <dt className="jv-faint text-xs">Period</dt>
+                  <dd className="m-0 mt-1 font-bold">
+                    {selectedSource.periodLabel || "Auto-detect"}
+                  </dd>
+                </div>
+                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                  <dt className="jv-faint text-xs">Uploaded</dt>
+                  <dd className="m-0 mt-1 font-bold">
+                    {formatIsoDateDeterministic(selectedSource.createdAt)}
+                  </dd>
+                </div>
+                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                  <dt className="jv-faint text-xs">Storage</dt>
+                  <dd className="m-0 mt-1 font-bold">Private bucket</dd>
+                </div>
+              </dl>
+
+              {(() => {
+                const matchSummary = documentSummaries.find(
+                  (s) =>
+                    s.fileName.toLowerCase() ===
+                    (selectedSource.fileName ?? "").toLowerCase()
+                );
+                if (!matchSummary) {
+                  return (
+                    <div className="rounded-2xl border border-dashed border-[var(--jv-line-2)] p-4">
+                      <p className="text-sm font-semibold">
+                        Not summarized yet
+                      </p>
+                      <p className="jv-muted mt-1 text-xs">
+                        Run AI Analysis to extract KPI figures and highlights from this file.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSource(null);
+                          setView("insights");
+                          void handleRunAiAnalysis();
+                        }}
+                        className="jv-btn jv-btn-sm jv-btn-ink mt-3"
+                      >
+                        <Sparkles size={13} aria-hidden="true" />
+                        Analyze document
+                      </button>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--jv-primary-ink)]">
+                      AI Reading Summary
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed">
+                      {matchSummary.summary}
+                    </p>
+                    {matchSummary.keyHighlights.length > 0 && (
+                      <ul className="m-0 mt-3 grid list-disc gap-1.5 pl-4 text-xs">
+                        {matchSummary.keyHighlights.map((h, i) => (
+                          <li key={i} className="jv-muted">
+                            {h}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div className="border-t border-[var(--jv-line)] pt-4">
+                <button
+                  type="button"
+                  disabled={removingDocId === selectedSource.id}
+                  onClick={() => void handleDeleteDocument(selectedSource)}
+                  className="jv-btn w-full !text-[var(--jv-down)]"
+                >
+                  {removingDocId === selectedSource.id ? (
+                    <Loader2
+                      size={15}
+                      className="animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Trash2 size={15} aria-hidden="true" />
+                  )}
+                  Remove document from workspace
+                </button>
+              </div>
+            </div>
+          )}
+        </Sheet>
+
+        {/* Live Toast */}
+        <AnimatePresence>
+          {toastMsg && (
+            <motion.div
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0, y: 18, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={{ duration: 0.3, ease: EXPO }}
+              className="jv-tip fixed bottom-24 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2.5 text-xs font-semibold lg:bottom-6"
+            >
+              {toastMsg}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}

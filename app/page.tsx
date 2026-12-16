@@ -28,8 +28,8 @@ export default function Home() {
             href: "/sign-up",
           }}
           secondaryCallToAction={{
-            text: "Explore Live Demo",
-            href: "#demo",
+            text: "See How It Works",
+            href: "#how-it-works",
           }}
           backgroundImage="https://images.unsplash.com/photo-1655841603567-72ca4d864457?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D"
           metrics={[
