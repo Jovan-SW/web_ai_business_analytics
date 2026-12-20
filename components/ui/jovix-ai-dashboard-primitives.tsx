@@ -20,7 +20,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { ArrowUp, Info, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, Info, Sparkles, X } from "lucide-react";
 import {
   formatIntDeterministic,
   formatMoneyFull,
@@ -94,6 +94,117 @@ export function Count({
   }, [value, duration, delay, reduce, mv]);
 
   return <motion.span className={className}>{text}</motion.span>;
+}
+
+/* ── Slot-Machine Rolling Digit Counter ──────────────────────────────────── */
+// Each digit of the final formatted string is a vertical reel (0-9 repeated)
+// that spins a few full cycles super fast and decelerates onto its digit.
+// Reels land left → right in a tight cascade (~1s total). Non-digit glyphs
+// (currency, separators, suffixes) stay static so formatting is untouched.
+const SLOT_EASE: [number, number, number, number] = [0.12, 0.78, 0.18, 1];
+const SLOT_CELL = "1.1em";
+
+function SlotReel({
+  digit,
+  order,
+  delay,
+  reduce,
+}: {
+  digit: number;
+  order: number;
+  delay: number;
+  reduce: boolean;
+}) {
+  const cycles = Math.min(2 + order, 4);
+  const cells = (cycles + 1) * 10;
+  const target = cycles * 10 + digit;
+  const duration = reduce ? 0 : 0.62 + order * 0.07;
+  const startDelay = reduce ? 0 : delay + order * 0.035;
+
+  return (
+    <span
+      className="relative inline-block overflow-hidden"
+      style={{ height: SLOT_CELL, lineHeight: SLOT_CELL }}
+    >
+      {/* Invisible sizer keeps the exact width/height of the landed digit */}
+      <span className="invisible">{digit}</span>
+      <motion.span
+        className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform"
+        initial={{ y: "0%" }}
+        animate={{
+          y: `${-(target / cells) * 100}%`,
+          filter: reduce
+            ? "blur(0px)"
+            : ["blur(0px)", "blur(1.1px)", "blur(1.1px)", "blur(0px)"],
+        }}
+        transition={{
+          y: { duration, delay: startDelay, ease: SLOT_EASE },
+          filter: {
+            duration,
+            delay: startDelay,
+            times: [0, 0.12, 0.6, 1],
+            ease: "linear",
+          },
+        }}
+      >
+        {Array.from({ length: cells }, (_, k) => (
+          <span key={k} style={{ height: SLOT_CELL, lineHeight: SLOT_CELL }}>
+            {k % 10}
+          </span>
+        ))}
+      </motion.span>
+    </span>
+  );
+}
+
+export function SlotCount({
+  value,
+  format,
+  delay = 0,
+  className = "",
+}: {
+  value: number;
+  format: (n: number) => string;
+  delay?: number;
+  className?: string;
+}) {
+  const reduce = useReducedMotion() ?? false;
+  const text = format(value);
+  const chars = [...text];
+  let digitOrder = 0;
+
+  return (
+    <span className={`inline-flex items-start tabular-nums ${className}`}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true" className="inline-flex items-start">
+        {chars.map((ch, idx) => {
+          // Key from the right so units/decimals keep their reel on updates
+          const key = `p${chars.length - 1 - idx}`;
+          if (ch >= "0" && ch <= "9") {
+            const order = digitOrder++;
+            return (
+              <SlotReel
+                key={key}
+                digit={Number(ch)}
+                order={order}
+                delay={delay}
+                reduce={reduce}
+              />
+            );
+          }
+          return (
+            <span
+              key={key}
+              className="inline-block whitespace-pre"
+              style={{ height: SLOT_CELL, lineHeight: SLOT_CELL }}
+            >
+              {ch}
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
 }
 
 /* ── Delta Pill ──────────────────────────────────────────────────────────── */
@@ -180,7 +291,7 @@ export function Segmented<T extends string>({
       role={tabs ? "tablist" : "group"}
       aria-label={label}
       onKeyDown={onKey}
-      className="jv-well relative inline-grid auto-cols-fr grid-flow-col rounded-full p-[3px]"
+      className="jv-seg-track jv-well relative inline-grid auto-cols-fr grid-flow-col rounded-full p-[3px]"
     >
       <span
         className="pointer-events-none absolute inset-y-[3px] left-[3px]"
@@ -188,7 +299,7 @@ export function Segmented<T extends string>({
         aria-hidden="true"
       >
         <motion.span
-          className="block h-full rounded-full bg-[var(--jv-glass-3)] shadow-[0_2px_8px_rgba(24,34,30,.10)] [.jv[data-theme=dark]_&]:bg-white/15"
+          className="jv-seg-thumb block h-full rounded-full bg-[var(--jv-glass-3)] shadow-[0_2px_8px_rgba(24,34,30,.10)] [.jv[data-theme=dark]_&]:bg-white/15"
           initial={false}
           animate={{ x: `${activeIdx * 100}%` }}
           transition={{ duration: 0.45, ease: EXPO }}
@@ -213,7 +324,7 @@ export function Segmented<T extends string>({
             {it.label}
             {n !== undefined && (
               <span
-                className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-[18px] transition-colors ${
+                className={`jv-nav-badge min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-[18px] transition-colors ${
                   isOn
                     ? "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]"
                     : "jv-well jv-faint"
@@ -321,7 +432,7 @@ export function PillTabs<T extends string>({
           {it.label}
           {typeof it.count === "number" && it.count > 0 && (
             <span
-              className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4 ${
+              className={`jv-nav-badge min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4 ${
                 isOverlay
                   ? "bg-white/20 [.jv[data-theme=dark]_&]:bg-black/20"
                   : "jv-well"
@@ -344,7 +455,7 @@ export function PillTabs<T extends string>({
           data-tab={it.id}
           aria-current={isOn ? "page" : undefined}
           onClick={() => onSelect(it.id)}
-          className={`${cls} relative z-[1] transition-colors ${
+          className={`jv-tabs-pill ${cls} relative z-[1] transition-colors ${
             isOn ? "" : "jv-muted hover:text-[var(--jv-text)]"
           }`}
         >
@@ -356,13 +467,13 @@ export function PillTabs<T extends string>({
   return (
     <nav
       aria-label={label}
-      className="jv-noscroll min-w-0 max-w-full overflow-x-auto rounded-full bg-[var(--jv-glass)] shadow-[inset_0_0_0_1px_var(--jv-rim)] backdrop-blur-md"
+      className="jv-tabs-track jv-noscroll min-w-0 max-w-full overflow-x-auto rounded-full bg-[var(--jv-glass)] shadow-[inset_0_0_0_1px_var(--jv-rim)] backdrop-blur-md"
     >
       <div ref={track} className="relative flex w-max gap-0.5 p-1">
         {renderRow(false)}
         <motion.span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[2] flex gap-0.5 bg-[var(--jv-pill)] p-1 text-[var(--jv-on-pill)]"
+          className="jv-tabs-active pointer-events-none absolute inset-0 z-[2] flex gap-0.5 bg-[var(--jv-pill)] p-1 text-[var(--jv-on-pill)]"
           style={{ clipPath: clip, opacity }}
         >
           {renderRow(true)}
@@ -505,7 +616,7 @@ export function KpiTile({
             {value === null ? (
               "—"
             ) : (
-              <Count value={value} format={format} duration={1.15} delay={0.25} />
+              <SlotCount value={value} format={format} delay={0.22 + i * 0.07} />
             )}
           </p>
           <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[12px]">
@@ -804,7 +915,7 @@ export function PerformanceGauge({
   });
 
   return (
-    <div className="relative mx-auto mt-1 w-full max-w-[280px]">
+    <div className="jv-gauge-wrap relative mx-auto mt-1 w-full max-w-[280px]">
       <svg
         viewBox="0 0 240 136"
         className="block h-auto w-full overflow-visible"
@@ -952,7 +1063,7 @@ export function RealFinancialChart({
 
   if (availableModes.length === 0) {
     return (
-      <div className="flex h-full min-h-[280px] flex-col justify-between">
+      <div className="jv-chart-wrap flex h-full min-h-[280px] flex-col justify-between">
         <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
             Revenue, Expenses &amp; Profit
@@ -1116,7 +1227,7 @@ export function RealFinancialChart({
         : "w-[min(28px,66%)]";
 
   return (
-    <>
+    <div className="jv-chart-wrap">
       <header className="mb-4 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-2">
         <div className="min-w-0">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
@@ -1404,7 +1515,7 @@ export function RealFinancialChart({
           {activeBar.label}: {formatMoneyFull(activeBar.value, currency)}.
         </p>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1436,7 +1547,7 @@ export function AllocationDonut({
 
   if (segments.length === 0 || total <= 0) {
     return (
-      <div className="flex h-full flex-col justify-between">
+      <div className="jv-donut-wrap flex h-full flex-col justify-between">
         <header className="mb-3.5 flex min-h-8 items-center">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
             {title}
@@ -1476,7 +1587,7 @@ export function AllocationDonut({
   ];
 
   return (
-    <>
+    <div className="jv-donut-wrap">
       <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
           {title}
@@ -1597,7 +1708,7 @@ export function AllocationDonut({
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1641,7 +1752,7 @@ export function Sheet({
           aria-label={title}
         >
           <motion.div
-            className="fixed inset-0 bg-[rgba(12,20,17,.42)] backdrop-blur-[4px]"
+            className="jv-sheet-backdrop fixed inset-0 bg-[rgba(12,20,17,.42)] backdrop-blur-[4px]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1650,7 +1761,7 @@ export function Sheet({
             aria-hidden="true"
           />
           <motion.div
-            className="jv-float relative z-10 m-2.5 flex h-[calc(100%-20px)] w-[min(520px,calc(100vw-20px))] flex-col overflow-hidden rounded-[26px]"
+            className="jv-float jv-sheet-panel relative z-10 m-2.5 flex h-[calc(100%-20px)] w-[min(520px,calc(100vw-20px))] flex-col overflow-hidden rounded-[26px]"
             initial={{ x: "106%" }}
             animate={{ x: 0 }}
             exit={{ x: "106%" }}
@@ -1685,9 +1796,278 @@ export function Sheet({
   );
 }
 
-/* ── Palette Swatch Picker (Settings) ────────────────────────────────────── */
+/* ── Palette & Surface Style Pickers (Settings) ──────────────────────────── */
 export type JovixPalette = "jovix" | "mono" | "ocean" | "sage";
 export type JovixTheme = "light" | "dark";
+export type JovixSurface = "classic" | "glass";
+
+const SURFACE_OPTIONS: {
+  id: JovixSurface;
+  name: string;
+  desc: string;
+}[] = [
+  {
+    id: "classic",
+    name: "Classic Editorial",
+    desc: "Solid signature tiles & crisp matte surfaces",
+  },
+  {
+    id: "glass",
+    name: "Frosted Glass",
+    desc: "Layered frosted translucency & specular edge sheen",
+  },
+];
+
+export function SurfacePicker({
+  value,
+  onChange,
+}: {
+  value: JovixSurface;
+  onChange: (s: JovixSurface) => void;
+}) {
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (
+      e.key !== "ArrowRight" &&
+      e.key !== "ArrowLeft" &&
+      e.key !== "ArrowDown" &&
+      e.key !== "ArrowUp"
+    ) {
+      return;
+    }
+    e.preventDefault();
+    const curIdx = Math.max(
+      0,
+      SURFACE_OPTIONS.findIndex((o) => o.id === value)
+    );
+    const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+    const nextIdx =
+      (curIdx + delta + SURFACE_OPTIONS.length) % SURFACE_OPTIONS.length;
+    const next = SURFACE_OPTIONS[nextIdx];
+    if (!next) return;
+    onChange(next.id);
+    const buttons =
+      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    buttons[nextIdx]?.focus();
+  };
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Dashboard visual style"
+      onKeyDown={onKeyDown}
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+    >
+      {SURFACE_OPTIONS.map((opt) => {
+        const active = opt.id === value;
+        const isGlass = opt.id === "glass";
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            tabIndex={active ? 0 : -1}
+            onClick={() => onChange(opt.id)}
+            className={`group flex min-h-[44px] w-full min-w-0 flex-col gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+              active
+                ? "border-[var(--jv-primary)] bg-[var(--jv-primary-soft)] shadow-[0_0_0_1px_var(--jv-primary)]"
+                : "jv-surface-card border-[var(--jv-line)] bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
+            }`}
+          >
+            {/* Tactile Mini-Dashboard Preview */}
+            <div
+              aria-hidden="true"
+              className="relative h-[82px] w-full overflow-hidden rounded-xl border border-[var(--jv-line)] p-2"
+              style={{ background: "var(--jv-bg)" }}
+            >
+              {isGlass ? (
+                <>
+                  <span
+                    className="pointer-events-none absolute -left-3 -top-4 h-16 w-20 rounded-full blur-md"
+                    style={{
+                      background:
+                        "radial-gradient(circle, var(--jv-primary) 0%, transparent 72%)",
+                      opacity: 0.42,
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute -bottom-5 right-1 h-16 w-24 rounded-full blur-md"
+                    style={{
+                      background:
+                        "radial-gradient(circle, var(--jv-c3) 0%, transparent 72%)",
+                      opacity: 0.36,
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute right-6 top-0 h-12 w-16 rounded-full blur-md"
+                    style={{
+                      background:
+                        "radial-gradient(circle, var(--jv-c2) 0%, transparent 72%)",
+                      opacity: 0.34,
+                    }}
+                  />
+                  <div className="relative z-[1] flex h-full gap-1.5">
+                    <span
+                      className="flex h-full w-2.5 shrink-0 flex-col items-center justify-between rounded-full border border-white/30 py-1.5 backdrop-blur-sm"
+                      style={{
+                        background:
+                          "color-mix(in srgb, var(--jv-dock) 64%, transparent)",
+                        boxShadow: "inset 0 1px 0 rgba(255,255,255,.28)",
+                      }}
+                    >
+                      <i className="h-1 w-1 rounded-full bg-white/80" />
+                      <i className="h-1 w-1 rounded-full bg-[#F59E0B]" />
+                      <i className="h-1 w-1 rounded-full bg-white/45" />
+                    </span>
+
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="grid h-6 grid-cols-3 gap-1">
+                        <span
+                          className="flex items-end rounded-md border border-white/30 px-1 pb-1 backdrop-blur-sm"
+                          style={{
+                            background:
+                              "color-mix(in srgb, var(--jv-tile-hero) 74%, transparent)",
+                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.35)",
+                          }}
+                        >
+                          <i className="h-1 w-3/4 rounded-full bg-white/80" />
+                        </span>
+                        <span
+                          className="flex items-end rounded-md border border-white/55 bg-white/62 px-1 pb-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/20 [.jv[data-theme=dark]_&]:bg-white/14"
+                          style={{
+                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.72)",
+                          }}
+                        >
+                          <i
+                            className="h-1 w-2/3 rounded-full opacity-75"
+                            style={{ background: "var(--jv-c1)" }}
+                          />
+                        </span>
+                        <span
+                          className="flex items-end rounded-md border border-white/50 bg-white/55 px-1 pb-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/18 [.jv[data-theme=dark]_&]:bg-white/12"
+                          style={{
+                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.68)",
+                          }}
+                        >
+                          <i
+                            className="h-1 w-1/2 rounded-full opacity-80"
+                            style={{ background: "var(--jv-c3)" }}
+                          />
+                        </span>
+                      </div>
+                      <div
+                        className="flex flex-1 items-end gap-1 rounded-lg border border-white/55 bg-white/64 px-1.5 pb-1.5 pt-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/18 [.jv[data-theme=dark]_&]:bg-white/12"
+                        style={{
+                          boxShadow:
+                            "inset 0 1px 0 rgba(255,255,255,.78), 0 4px 12px -4px rgba(15,23,20,.14)",
+                        }}
+                      >
+                        {[38, 62, 50, 88, 66].map((h, idx) => (
+                          <span
+                            key={idx}
+                            className="flex-1 rounded-full"
+                            style={{
+                              height: `${h}%`,
+                              background:
+                                idx === 3
+                                  ? "linear-gradient(180deg, var(--jv-primary-2), var(--jv-primary))"
+                                  : "color-mix(in srgb, var(--jv-primary) 22%, transparent)",
+                              boxShadow:
+                                idx === 3
+                                  ? "inset 0 1px 0 rgba(255,255,255,.45)"
+                                  : undefined,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex h-full gap-1.5">
+                  <span
+                    className="flex h-full w-2.5 shrink-0 flex-col items-center justify-between rounded-full py-1.5"
+                    style={{ background: "var(--jv-dock)" }}
+                  >
+                    <i className="h-1 w-1 rounded-full bg-white/75" />
+                    <i className="h-1 w-1 rounded-full bg-[#F59E0B]" />
+                    <i className="h-1 w-1 rounded-full bg-white/40" />
+                  </span>
+
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="grid h-6 grid-cols-3 gap-1">
+                      <span
+                        className="flex items-end rounded-md px-1 pb-1"
+                        style={{ background: "var(--jv-tile-hero)" }}
+                      >
+                        <i className="h-1 w-3/4 rounded-full bg-white/80" />
+                      </span>
+                      <span
+                        className="flex items-end rounded-md px-1 pb-1"
+                        style={{ background: "var(--jv-tile-mint)" }}
+                      >
+                        <i
+                          className="h-1 w-2/3 rounded-full opacity-70"
+                          style={{ background: "var(--jv-c1)" }}
+                        />
+                      </span>
+                      <span
+                        className="flex items-end rounded-md px-1 pb-1"
+                        style={{ background: "var(--jv-tile-amber)" }}
+                      >
+                        <i
+                          className="h-1 w-1/2 rounded-full opacity-75"
+                          style={{ background: "var(--jv-c3)" }}
+                        />
+                      </span>
+                    </div>
+                    <div
+                      className="flex flex-1 items-end gap-1 rounded-lg border border-[var(--jv-line)] px-1.5 pb-1.5 pt-1"
+                      style={{ background: "var(--jv-surface)" }}
+                    >
+                      {[38, 62, 50, 88, 66].map((h, idx) => (
+                        <span
+                          key={idx}
+                          className="flex-1 rounded-full"
+                          style={{
+                            height: `${h}%`,
+                            background:
+                              idx === 3 ? "var(--jv-primary)" : "var(--jv-well)",
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex min-w-0 items-start justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-[13.5px] font-bold leading-snug">
+                  {opt.name}
+                </p>
+                <p className="jv-faint mt-0.5 text-[12px] leading-snug">
+                  {opt.desc}
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  active
+                    ? "bg-[var(--jv-pill)] text-[var(--jv-on-pill)]"
+                    : "border border-[var(--jv-line-2)]"
+                }`}
+              >
+                {active && <Check size={12} strokeWidth={3} />}
+              </span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const PALETTE_SWATCHES: {
   id: JovixPalette;
