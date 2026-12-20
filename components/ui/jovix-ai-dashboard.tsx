@@ -75,7 +75,9 @@ import {
   SETTLE,
   Segmented,
   Sheet,
+  SurfacePicker,
   type JovixPalette,
+  type JovixSurface,
   type JovixTheme,
 } from "./jovix-ai-dashboard-primitives";
 
@@ -90,6 +92,7 @@ export interface JovixAiDashboardProps {
   initialState: JovixDashboardInitialState;
   initialPalette?: JovixPalette;
   initialTheme?: JovixTheme;
+  initialSurface?: JovixSurface;
 }
 
 type DashboardView =
@@ -102,6 +105,7 @@ type SourceFilter = "all" | "pdf" | "csv" | "xlsx";
 
 const MAX_POLL_ATTEMPTS = 45;
 const POLL_INTERVAL_MS = 2200;
+const SURFACE_STORAGE_KEY = "jovix-dashboard-surface";
 
 function formatIsoDateDeterministic(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -145,6 +149,7 @@ export function JovixAiDashboard({
   initialState,
   initialPalette = "jovix",
   initialTheme = "light",
+  initialSurface = "classic",
 }: JovixAiDashboardProps) {
   const router = useRouter();
 
@@ -163,6 +168,7 @@ export function JovixAiDashboard({
   const [view, setView] = useState<DashboardView>("overview");
   const [palette, setPalette] = useState<JovixPalette>(initialPalette);
   const [theme, setTheme] = useState<JovixTheme>(initialTheme);
+  const [surface, setSurface] = useState<JovixSurface>(initialSurface);
 
   // Interactive search & filter controls
   const [metricQuery, setMetricQuery] = useState("");
@@ -196,6 +202,44 @@ export function JovixAiDashboard({
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
+
+  // Hydration-safe surface design restore from localStorage
+  useEffect(() => {
+    let active = true;
+    const frameId = window.requestAnimationFrame(() => {
+      if (!active) return;
+      try {
+        const stored = window.localStorage.getItem(SURFACE_STORAGE_KEY);
+        if (stored === "classic" || stored === "glass") {
+          setSurface(stored);
+        }
+      } catch {
+        // Ignore storage restrictions (private mode / sandboxed iframes)
+      }
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(frameId);
+    };
+  }, []);
+
+  const handleSurfaceChange = useCallback(
+    (next: JovixSurface) => {
+      if (next === surface) return;
+      setSurface(next);
+      try {
+        window.localStorage.setItem(SURFACE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage write failures
+      }
+      showToast(
+        next === "glass"
+          ? "Switched to Frosted Glass design"
+          : "Switched to Classic Editorial design"
+      );
+    },
+    [surface, showToast]
+  );
 
   // Close signals popover on outside click / Escape
   useEffect(() => {
@@ -664,6 +708,7 @@ export function JovixAiDashboard({
         className="jv relative min-h-dvh w-full overflow-x-clip"
         data-theme={theme}
         data-palette={palette}
+        data-surface={surface}
       >
         {/* Atmospheric Editorial Mesh */}
         <div
@@ -678,7 +723,7 @@ export function JovixAiDashboard({
         {/* Floating Navigation Dock (Left vertical pill on lg+, centered bottom pill on mobile) */}
         <aside
           aria-label="Primary workspace navigation"
-          className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
+          className="jv-dock-shell fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
         >
           <Link
             href="/"
@@ -706,7 +751,7 @@ export function JovixAiDashboard({
               >
                 <Icon size={18} strokeWidth={2} aria-hidden="true" />
                 {item.count ? (
-                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] font-bold text-white lg:right-1 lg:top-1">
+                  <span className="jv-nav-badge absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] font-bold text-white lg:right-1 lg:top-1">
                     {item.count}
                   </span>
                 ) : null}
@@ -743,7 +788,7 @@ export function JovixAiDashboard({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.96 }}
                   transition={{ duration: 0.24, ease: EXPO }}
-                  className="jv-float absolute bottom-[calc(100%+14px)] right-[-48px] z-40 w-[min(330px,calc(100vw-28px))] rounded-2xl p-4 text-[var(--jv-text)] lg:bottom-0 lg:left-[calc(100%+16px)] lg:right-auto"
+                  className="jv-float jv-surface-card absolute bottom-[calc(100%+14px)] right-[-48px] z-40 w-[min(330px,calc(100vw-28px))] rounded-2xl p-4 text-[var(--jv-text)] lg:bottom-0 lg:left-[calc(100%+16px)] lg:right-auto"
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-[13.5px] font-bold">
@@ -823,7 +868,7 @@ export function JovixAiDashboard({
         {/* Main Content Canvas */}
         <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12 lg:pl-[92px] lg:pr-8">
           {/* Top Bar */}
-          <header className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
+          <header className="jv-topbar mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
             <div className="flex min-w-0 items-center gap-3">
               <Link
                 href="/"
@@ -1231,7 +1276,7 @@ export function JovixAiDashboard({
                       </header>
 
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
                           <p className="jv-faint flex items-center gap-1.5 text-xs font-semibold">
                             <Target size={13} aria-hidden="true" />
                             Primary goal
@@ -1242,7 +1287,7 @@ export function JovixAiDashboard({
                           </p>
                         </div>
 
-                        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
                           <p className="jv-faint text-xs font-semibold">
                             Key challenge
                           </p>
@@ -1259,7 +1304,7 @@ export function JovixAiDashboard({
                           {derived.initialInsights.slice(0, 2).map((sig, i) => (
                             <li
                               key={i}
-                              className="flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3.5 py-2.5 text-[13px] leading-relaxed"
+                              className="jv-surface-card flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3.5 py-2.5 text-[13px] leading-relaxed"
                             >
                               <Sparkles
                                 size={14}
@@ -1429,7 +1474,7 @@ export function JovixAiDashboard({
                       </div>
 
                       {/* Net Operating Profit Row */}
-                      <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--jv-surface-2)] px-4 py-4">
+                      <div className="jv-surface-card flex items-center justify-between gap-3 rounded-2xl bg-[var(--jv-surface-2)] px-4 py-4">
                         <div className="min-w-0">
                           <p className="text-sm font-bold">
                             {derived.monthlyProfit !== null &&
@@ -1620,7 +1665,7 @@ export function JovixAiDashboard({
                   </div>
 
                   {/* Deterministic Takeaway Box */}
-                  <div className="rounded-2xl border border-white/12 bg-white/6 p-4 text-[13px] leading-relaxed">
+                  <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/6 p-4 text-[13px] leading-relaxed">
                     {derived.profitGapToTarget !== null &&
                     derived.targetMarginPct !== null ? (
                       derived.profitGapToTarget >= 0 ? (
@@ -1862,7 +1907,7 @@ export function JovixAiDashboard({
 
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {derived.primaryGoal && (
-                    <div className="rounded-2xl border border-white/12 bg-white/5 p-4">
+                    <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4">
                       <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
                         Primary 90-Day Priority
                       </p>
@@ -1872,7 +1917,7 @@ export function JovixAiDashboard({
                     </div>
                   )}
                   {derived.keyChallenges && (
-                    <div className="rounded-2xl border border-white/12 bg-white/5 p-4">
+                    <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4">
                       <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
                         Reported Challenges
                       </p>
@@ -1919,7 +1964,7 @@ export function JovixAiDashboard({
                     {derived.initialInsights.map((insight, i) => (
                       <li
                         key={i}
-                        className="flex items-start gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+                        className="jv-surface-card flex items-start gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
                       >
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-[11px] font-bold text-[var(--jv-on-pill)]">
                           {i + 1}
@@ -1961,7 +2006,7 @@ export function JovixAiDashboard({
                     {derived.missingDataQuestions.map((q, idx) => (
                       <li
                         key={idx}
-                        className="flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3 text-[13px]"
+                        className="jv-surface-card flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3 text-[13px]"
                       >
                         <AlertCircle
                           size={15}
@@ -2008,7 +2053,7 @@ export function JovixAiDashboard({
                   {derived.kpiDictionary.map((kpi) => (
                     <div
                       key={kpi.key}
-                      className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+                      className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
                     >
                       <p className="truncate text-[13.5px] font-bold">
                         {kpi.label}
@@ -2035,7 +2080,7 @@ export function JovixAiDashboard({
                     {documentSummaries.map((doc) => (
                       <article
                         key={`${doc.fileName}-${doc.detectedPeriod ?? "na"}`}
-                        className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+                        className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <p className="truncate text-sm font-bold">
@@ -2298,6 +2343,21 @@ export function JovixAiDashboard({
                   />
                 </div>
 
+                <div className="mt-5 border-b border-[var(--jv-line)] pb-5">
+                  <div className="mb-3">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--jv-faint)]">
+                      Dashboard Style
+                    </p>
+                    <p className="jv-muted mt-0.5 text-xs">
+                      Switch anytime between Classic Editorial and Frosted Glass surfaces.
+                    </p>
+                  </div>
+                  <SurfacePicker
+                    value={surface}
+                    onChange={handleSurfaceChange}
+                  />
+                </div>
+
                 <div className="mt-5">
                   <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--jv-faint)]">
                     Color Palette
@@ -2396,7 +2456,7 @@ export function JovixAiDashboard({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+            <div className="jv-surface-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
               <div className="min-w-0">
                 <p className="text-sm font-bold">Refresh AI dashboard now</p>
                 <p className="jv-muted text-xs">
@@ -2436,25 +2496,25 @@ export function JovixAiDashboard({
           {selectedSource && (
             <div className="space-y-5">
               <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
                   <dt className="jv-faint text-xs">Status</dt>
                   <dd className="m-0 mt-1 font-bold capitalize">
                     {selectedSource.status}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
                   <dt className="jv-faint text-xs">Period</dt>
                   <dd className="m-0 mt-1 font-bold">
                     {selectedSource.periodLabel || "Auto-detect"}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
                   <dt className="jv-faint text-xs">Uploaded</dt>
                   <dd className="m-0 mt-1 font-bold">
                     {formatIsoDateDeterministic(selectedSource.createdAt)}
                   </dd>
                 </div>
-                <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+                <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
                   <dt className="jv-faint text-xs">Storage</dt>
                   <dd className="m-0 mt-1 font-bold">Private bucket</dd>
                 </div>
@@ -2491,7 +2551,7 @@ export function JovixAiDashboard({
                   );
                 }
                 return (
-                  <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                  <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
                     <p className="text-xs font-bold uppercase tracking-wider text-[var(--jv-primary-ink)]">
                       AI Reading Summary
                     </p>
