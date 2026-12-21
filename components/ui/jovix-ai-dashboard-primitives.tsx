@@ -27,7 +27,6 @@ import {
   Award,
   BarChart3,
   FileText,
-  Info,
   Pause,
   PencilLine,
   Play,
@@ -252,21 +251,6 @@ export function DeltaPill({
         {isNegative ? "down " : "up "}
       </span>
       {formatted}
-    </span>
-  );
-}
-
-/* ── Accessible Tooltip Icon ─────────────────────────────────────────────── */
-export function InfoDot({ text }: { text: string }) {
-  return (
-    <span
-      className="jv-faint jv-info-dot inline-grid place-items-center rounded-full"
-      tabIndex={0}
-      role="note"
-      aria-label={text}
-      title={text}
-    >
-      <Info size={14} aria-hidden="true" />
     </span>
   );
 }
@@ -1052,7 +1036,7 @@ export function RiseTitle({ text }: { text: string }) {
   return (
     <h1
       aria-label={text}
-      className="truncate text-[26px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[32px] lg:text-[clamp(28px,2.4vw,36px)]"
+      className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[34px] lg:text-[clamp(30px,2.6vw,38px)]"
     >
       {words.map((word, wi) => (
         <span key={`${text}-${wi}`} aria-hidden="true">
@@ -1170,20 +1154,22 @@ export function KpiTile({
       whileHover={{ y: -6, scale: 1.018, transition: { duration: 0.28, ease: EXPO } }}
       whileTap={{ scale: 0.99 }}
     >
-      <h2 className="jv-muted flex items-center gap-1.5 text-[12.5px] font-semibold">
+      <h2
+        title={tip}
+        className="jv-muted flex items-center gap-1.5 text-[14px] font-semibold"
+      >
         <span className="truncate">{label}</span>
-        <InfoDot text={tip} />
       </h2>
       <div className="flex items-end justify-between gap-2.5">
         <div className="grid min-w-0 gap-1.5">
-          <p className="jv-kpi-val truncate whitespace-nowrap text-[24px] font-bold leading-[1.1] tracking-[-0.028em] sm:text-[26px]">
+          <p className="jv-kpi-val truncate whitespace-nowrap text-[28px] font-bold leading-[1.08] tracking-[-0.028em] sm:text-[32px]">
             {value === null ? (
               "—"
             ) : (
               <SlotCount value={value} format={format} delay={0.22 + i * 0.07} />
             )}
           </p>
-          <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[12px]">
+          <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[13px]">
             {subline}
           </div>
         </div>
@@ -1197,7 +1183,7 @@ export function KpiTile({
       <button
         type="button"
         onClick={onMore}
-        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:text-xs"
+        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:text-[13px]"
       >
         <span className="truncate">{moreLabel}</span>
         <ArrowRight
@@ -1561,15 +1547,6 @@ export function PerformanceGauge({
           style={{ pathLength: pathLen }}
         />
         <motion.circle
-          r={15}
-          cx={knobX}
-          cy={knobY}
-          fill="none"
-          stroke="var(--jv-primary)"
-          strokeWidth={2}
-          className="jv-gauge-halo opacity-0"
-        />
-        <motion.circle
           r={10}
           cx={knobX}
           cy={knobY}
@@ -1580,15 +1557,15 @@ export function PerformanceGauge({
         <motion.circle r={4} cx={knobX} cy={knobY} fill="var(--jv-primary)" />
       </svg>
       <div className="absolute inset-x-0 bottom-0 grid justify-items-center gap-0.5">
-        <p className="flex items-center gap-1.5">
-          <motion.b className="jv-gauge-score text-[34px] font-bold leading-none tracking-[-0.035em]">
+        <p className="flex items-center gap-2">
+          <motion.b className="jv-gauge-score text-[40px] font-bold leading-none tracking-[-0.035em]">
             {displayScore}
           </motion.b>
           <span className={`jv-delta ${positive ? "" : "is-down"}`}>
             {badgeText}
           </span>
         </p>
-        <small className="jv-faint text-xs">of 100 points</small>
+        <small className="jv-faint text-[13px]">of 100 points</small>
       </div>
     </div>
   );
@@ -1680,17 +1657,16 @@ export function RealFinancialChart({
     return (
       <div className="jv-chart-wrap flex h-full min-h-[280px] flex-col justify-between">
         <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             Revenue, Expenses &amp; Profit
-            <InfoDot text="Built strictly from your onboarding baseline or figures extracted from uploaded PDF, CSV, or Excel reports." />
           </h2>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-8 text-center">
           <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
             <Sparkles size={18} aria-hidden="true" />
           </span>
-          <p className="text-sm font-semibold">No financial figures entered yet</p>
-          <p className="jv-muted mt-1 max-w-sm text-[13px]">
+          <p className="text-[15.5px] font-semibold">No financial figures entered yet</p>
+          <p className="jv-muted mt-1 max-w-sm text-[14px]">
             Enter your monthly revenue and expenses in workspace setup or upload a financial statement to render your real P&amp;L bars here.
           </p>
           <button
@@ -1861,11 +1837,10 @@ export function RealFinancialChart({
     <div className="jv-chart-wrap">
       <header className="mb-4 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-2">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             {titleText}
-            <InfoDot text="Displays strictly verified numbers entered during onboarding or extracted from your uploaded business documents." />
           </h2>
-          <p className="jv-faint text-[12px]">{subtitleText}</p>
+          <p className="jv-faint text-[13.5px]">{subtitleText}</p>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1919,7 +1894,7 @@ export function RealFinancialChart({
                       delay: 0.25 + i * 0.04,
                     }}
                   />
-                  <span className="jv-faint absolute left-0 -top-2 w-[52px] truncate text-right text-[11px] max-sm:w-[40px]">
+                  <span className="jv-faint absolute left-0 -top-2 w-[54px] truncate text-right text-[12px] max-sm:w-[42px]">
                     {tickVal < 1 ? "0" : formatMoneyShort(tickVal, currency)}
                   </span>
                 </div>
@@ -2038,7 +2013,7 @@ export function RealFinancialChart({
                   />
                 </span>
                 <span
-                  className={`absolute -bottom-[24px] max-w-full truncate px-1 text-[11px] transition-all duration-200 ${
+                  className={`absolute -bottom-[26px] max-w-full truncate px-1 text-[12.5px] transition-all duration-200 ${
                     i === safeShown
                       ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
                       : "jv-faint group-hover:text-[var(--jv-text)]"
@@ -2069,7 +2044,7 @@ export function RealFinancialChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[186px] max-w-[230px] rounded-[4px] px-3 py-2.5 text-xs"
+                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[196px] max-w-[244px] rounded-[4px] px-3.5 py-2.5 text-[13.5px]"
                 initial={false}
                 animate={{
                   x: `-${15 + (safeShown / Math.max(1, bars.length - 1)) * 70}%`,
@@ -2181,14 +2156,13 @@ export function AllocationDonut({
     return (
       <div className="jv-donut-wrap flex h-full flex-col justify-between">
         <header className="mb-3.5 flex min-h-8 items-center">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             {title}
-            <InfoDot text="Distribution of direct costs, operating overhead, and net profit." />
           </h2>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-4 py-8 text-center">
-          <p className="text-sm font-semibold">Cost structure awaiting baseline</p>
-          <p className="jv-muted mt-1 max-w-xs text-[12.5px]">
+          <p className="text-[15.5px] font-semibold">Cost structure awaiting baseline</p>
+          <p className="jv-muted mt-1 max-w-xs text-[13.5px]">
             Add monthly revenue and expenses or upload a P&amp;L report to visualize your cost-to-profit split.
           </p>
         </div>
@@ -2221,14 +2195,13 @@ export function AllocationDonut({
   return (
     <div className="jv-donut-wrap">
       <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+        <h2 className="text-[17px] font-bold">
           {title}
-          <InfoDot text="Exact proportional breakdown from your onboarding baseline or itemized costs read from your uploaded reports." />
         </h2>
       </header>
-      <div className="grid grid-cols-[minmax(0,1fr)_164px] items-center gap-4 max-sm:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_168px] items-center gap-4 max-sm:grid-cols-1">
         <div className="min-w-0">
-          <p className="truncate text-[24px] font-bold leading-[1.1] tracking-[-0.025em] sm:text-[26px]">
+          <p className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.025em] sm:text-[32px]">
             <Count
               value={total}
               format={(n) => formatMoneyShort(n, currency)}
@@ -2236,7 +2209,7 @@ export function AllocationDonut({
               delay={0.3}
             />
           </p>
-          <p className="jv-faint mt-1 text-[12.5px]">Total tracked</p>
+          <p className="jv-faint mt-1 text-[13.5px]">Total tracked</p>
 
           <ul className="m-0 mt-3.5 grid list-none gap-1 p-0">
             {segments.map((seg, idx) => {
@@ -2261,11 +2234,11 @@ export function AllocationDonut({
                       style={{ background: colorVars[idx % colorVars.length] }}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="jv-muted block truncate text-[12.5px] font-semibold">
+                      <span className="jv-muted block truncate text-[14px] font-semibold">
                         {seg.label}
                       </span>
                     </span>
-                    <b className="shrink-0 text-[12.5px] font-bold">
+                    <b className="shrink-0 text-[14px] font-bold">
                       {formatMoneyShort(seg.value, currency)}
                     </b>
                   </button>
@@ -2334,14 +2307,14 @@ export function AllocationDonut({
             ))}
           </svg>
           <div className="pointer-events-none absolute inset-0 grid place-content-center px-5 text-center">
-            <b className="text-[24px] font-bold leading-[1.1] tracking-[-0.03em]">
+            <b className="text-[28px] font-bold leading-[1.1] tracking-[-0.03em]">
               <Count
                 value={activeSeg ? (activeSeg.value / total) * 100 : 0}
                 format={(n) => `${Math.round(n)}%`}
                 duration={0.55}
               />
             </b>
-            <small className="jv-faint mt-0.5 line-clamp-2 text-[11px] leading-tight">
+            <small className="jv-faint mt-0.5 line-clamp-2 text-[12.5px] leading-tight">
               {activeSeg?.label}
             </small>
           </div>
@@ -2436,7 +2409,7 @@ export function Sheet({
 }
 
 /* ── Palette Picker (Settings) ───────────────────────────────────────────── */
-export type JovixPalette = "jovix" | "mono" | "ocean" | "sage";
+export type JovixPalette = "jovix" | "frost" | "violet" | "obsidian";
 export type JovixTheme = "light" | "dark";
 
 const PALETTE_SWATCHES: {
@@ -2452,22 +2425,22 @@ const PALETTE_SWATCHES: {
     swatches: ["#134E4A", "#EFECE6", "#D97706"],
   },
   {
-    id: "mono",
-    name: "Swiss Mono",
-    desc: "Crisp neutral charcoal & bone",
-    swatches: ["#141414", "#EFEFED", "#7A7A76"],
+    id: "frost",
+    name: "Frost Ice",
+    desc: "Glacial snow, polar sky & frost cyan",
+    swatches: ["#0369A1", "#BAE6FD", "#38BDF8"],
   },
   {
-    id: "ocean",
-    name: "Deep Ocean",
-    desc: "Harbor slate & sea glass",
-    swatches: ["#174B6E", "#D6EBF5", "#0F766E"],
+    id: "violet",
+    name: "Royal Violet",
+    desc: "Imperial purple, amethyst & crown gold",
+    swatches: ["#5B21B6", "#D6C2FA", "#F5C451"],
   },
   {
-    id: "sage",
-    name: "Botanical Sage",
-    desc: "Soft pine & warm parchment",
-    swatches: ["#265B43", "#DCECE3", "#B45309"],
+    id: "obsidian",
+    name: "Obsidian Pro",
+    desc: "Volcanic obsidian rock & mineral toska",
+    swatches: ["#0E1316", "#0B8A7E", "#2DD4BF"],
   },
 ];
 
@@ -2496,13 +2469,15 @@ export function PalettePicker({
             }
             className={`jv-picker-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left ${
               active
-                ? "bg-[var(--jv-primary-soft)] shadow-xs"
+                ? "is-active bg-[var(--jv-primary-soft)] shadow-xs"
                 : "bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
             }`}
           >
+            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+            <span aria-hidden="true" className="jv-fx-layer jv-picker-rail" />
             <div className="min-w-0">
-              <p className="text-[13.5px] font-bold">{p.name}</p>
-              <p className="jv-faint mt-0.5 text-[12px]">{p.desc}</p>
+              <p className="jv-picker-name text-[15px] font-bold">{p.name}</p>
+              <p className="jv-faint mt-0.5 text-[13px]">{p.desc}</p>
             </div>
             <span className="jv-palette-dots flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
               {p.swatches.map((hex, sIdx) => (
@@ -2645,19 +2620,18 @@ export function RealFinancialLineChart({
     return (
       <div className="jv-line-wrap flex h-full min-h-[280px] flex-col justify-between">
         <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             Multi-Period Trend Line
-            <InfoDot text="Plots your exact historical revenue, expense, and profit trend across periods entered in onboarding or uploaded multi-month reports. Never uses simulated months." />
           </h2>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
           <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
             <TrendingUp size={18} aria-hidden="true" />
           </span>
-          <p className="text-sm font-semibold">
+          <p className="text-[15.5px] font-semibold">
             Add 2+ recent months to unlock your trend line
           </p>
-          <p className="jv-muted mt-1 max-w-sm text-[12.5px] leading-relaxed">
+          <p className="jv-muted mt-1 max-w-sm text-[13.5px] leading-relaxed">
             Jovix never fabricates historical curves. Enter your last 2–6 months in onboarding setup or attach a multi-period report to plot real trajectories here.
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -2903,11 +2877,10 @@ export function RealFinancialLineChart({
     >
       <header className="mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             {titleText}
-            <InfoDot text="Modern interactive line visualization strictly plotted from your onboarding numbers and AI-extracted reports." />
           </h2>
-          <p className="jv-faint text-[12px]">{subtitleText}</p>
+          <p className="jv-faint text-[13.5px]">{subtitleText}</p>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -2960,19 +2933,19 @@ export function RealFinancialLineChart({
                     s.key as "revenue" | "expenses" | "profit"
                   )
                 }
-                className={`jv-line-legend-btn inline-flex items-center gap-1.5 rounded-full border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-2.5 py-1 text-[11.5px] font-semibold ${
+                className={`jv-line-legend-btn inline-flex items-center gap-1.5 rounded-full border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3 py-1 text-[13px] font-semibold ${
                   dimmed ? "opacity-45" : ""
                 }`}
               >
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-2.5 w-2.5 rounded-none"
                   style={{
                     background: s.color,
                     boxShadow: focused ? `0 0 8px ${s.color}` : undefined,
                   }}
                 />
                 <span>{s.label}</span>
-                <span className="jv-faint font-mono text-[11px]">
+                <span className="jv-faint font-mono text-[12.5px]">
                   {formatMoneyShort(s.values[safeShown] ?? 0, currency)}
                 </span>
               </button>
@@ -2986,7 +2959,7 @@ export function RealFinancialLineChart({
         <div className="relative flex h-[222px] max-sm:h-[196px]">
           {/* Y-Axis Labels */}
           <div
-            className="relative flex w-[54px] shrink-0 flex-col justify-between py-2 pr-2 text-right max-sm:w-[44px]"
+            className="relative flex w-[58px] shrink-0 flex-col justify-between py-2 pr-2 text-right max-sm:w-[46px]"
             aria-hidden="true"
           >
             {Array.from({ length: 5 }, (_, i) => {
@@ -2994,7 +2967,7 @@ export function RealFinancialLineChart({
               return (
                 <span
                   key={i}
-                  className="jv-faint block truncate text-[10.5px] leading-none"
+                  className="jv-faint block truncate text-[12px] leading-none"
                 >
                   {Math.abs(tickVal) < 1
                     ? "0"
@@ -3200,7 +3173,7 @@ export function RealFinancialLineChart({
                 transition={{ duration: 0.26, ease: EXPO }}
               />
 
-              {/* Data Point Nodes + Expanding Sonar Ripples on Active Node */}
+              {/* Data Point Nodes */}
               {seriesList.map((s) => {
                 const isDimmed =
                   hoveredSeries !== null && hoveredSeries !== s.key;
@@ -3209,37 +3182,25 @@ export function RealFinancialLineChart({
                     {s.pts.map((pt, idx) => {
                       const isActive = idx === safeShown;
                       return (
-                        <g key={idx}>
-                          {isActive && (
-                            <circle
-                              cx={round2(pt.x)}
-                              cy={round2(pt.y)}
-                              r={7}
-                              fill="none"
-                              stroke={s.color}
-                              strokeWidth={1.8}
-                              className="jv-line-sonar"
-                            />
-                          )}
-                          <motion.circle
-                            cx={round2(pt.x)}
-                            cy={round2(pt.y)}
-                            r={isActive ? 5.6 : 3.5}
-                            fill={isActive ? "var(--jv-surface)" : s.color}
-                            stroke={s.color}
-                            strokeWidth={isActive ? 2.8 : 1.5}
-                            initial={false}
-                            animate={{ scale: isActive ? 1.15 : 1 }}
-                            transition={{ duration: 0.24, ease: EXPO }}
-                            style={{
-                              transformBox: "fill-box",
-                              transformOrigin: "center",
-                              filter: isActive
-                                ? `drop-shadow(0 0 8px ${s.color})`
-                                : undefined,
-                            }}
-                          />
-                        </g>
+                        <motion.circle
+                          key={idx}
+                          cx={round2(pt.x)}
+                          cy={round2(pt.y)}
+                          r={isActive ? 5.6 : 3.5}
+                          fill={isActive ? "var(--jv-surface)" : s.color}
+                          stroke={s.color}
+                          strokeWidth={isActive ? 2.8 : 1.5}
+                          initial={false}
+                          animate={{ scale: isActive ? 1.15 : 1 }}
+                          transition={{ duration: 0.24, ease: EXPO }}
+                          style={{
+                            transformBox: "fill-box",
+                            transformOrigin: "center",
+                            filter: isActive
+                              ? `drop-shadow(0 0 8px ${s.color})`
+                              : undefined,
+                          }}
+                        />
                       );
                     })}
                   </g>
@@ -3256,7 +3217,7 @@ export function RealFinancialLineChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-line-tip min-w-[172px] max-w-[224px] px-3 py-2 text-xs"
+                className="jv-tip jv-line-tip min-w-[186px] max-w-[238px] px-3.5 py-2.5 text-[13.5px]"
                 initial={false}
                 animate={{ x: `${tipTranslateX}%` }}
                 transition={{ duration: 0.28, ease: EXPO }}
@@ -3265,7 +3226,7 @@ export function RealFinancialLineChart({
                   <p className="truncate font-bold">{activeItem.label}</p>
                   {stepDeltaPct !== null && (
                     <span
-                      className={`shrink-0 font-mono text-[10.5px] font-bold ${
+                      className={`shrink-0 font-mono text-[12px] font-bold ${
                         stepDeltaPct >= 0 ? "is-up" : "is-down"
                       }`}
                     >
@@ -3365,7 +3326,7 @@ export function RealFinancialLineChart({
                 return (
                   <span
                     key={pt.id}
-                    className={`absolute top-0 max-w-[72px] ${alignCls} truncate text-[11px] transition-all duration-200 ${
+                    className={`absolute top-0 max-w-[78px] ${alignCls} truncate text-[12px] transition-all duration-200 ${
                       isActive
                         ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
                         : "jv-faint"
@@ -3630,18 +3591,11 @@ export function NeuralDataFlowCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="jv-faint text-[11px] font-bold uppercase tracking-[0.14em]">
+          <p className="jv-faint text-[12px] font-bold uppercase tracking-[0.14em]">
             {hasChannels ? "Revenue Channel Convergence" : "Workspace Signal Hub"}
           </p>
-          <h2 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="mt-0.5 text-[17px] font-bold">
             {hasChannels ? "Sales Channels Neural Pulse" : "Workspace Neural Pulse"}
-            <InfoDot
-              text={
-                hasChannels
-                  ? "Shows your real sales channels from onboarding streaming revenue impulses into your central workspace core."
-                  : "Visualizes your live data sources, metrics, liquidity, and profile sync converging into Jovix Core. Add sales channels in setup to trace revenue streams."
-              }
-            />
           </h2>
         </div>
 
@@ -3800,10 +3754,10 @@ export function NeuralDataFlowCard({
                     <Icon size={15} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="jv-faint block truncate text-[10.5px] font-semibold uppercase tracking-wider">
+                    <span className="jv-faint block truncate text-[11.5px] font-semibold uppercase tracking-wider">
                       {node.label}
                     </span>
-                    <span className="block truncate text-[13px] font-bold leading-tight text-[var(--jv-text)]">
+                    <span className="block truncate text-[15px] font-bold leading-tight text-[var(--jv-text)]">
                       {node.value}
                     </span>
                   </span>
@@ -3817,15 +3771,6 @@ export function NeuralDataFlowCard({
           {/* Single Central Converging Core */}
           <div className="relative z-[2] flex items-center justify-center">
             <div className="relative flex items-center justify-center">
-              <span
-                aria-hidden="true"
-                className="jv-neural-ring pointer-events-none absolute -inset-3 rounded-full border border-[var(--jv-oc-1)]/45"
-              />
-              <span
-                aria-hidden="true"
-                className="jv-neural-ring jv-neural-ring-2 pointer-events-none absolute -inset-3 rounded-full border border-[var(--jv-oc-2)]/35"
-              />
-
               <button
                 type="button"
                 data-neural-core="true"
@@ -3835,10 +3780,9 @@ export function NeuralDataFlowCard({
                 onFocus={() => setCoreSurge(true)}
                 onBlur={() => setCoreSurge(false)}
                 onClick={() => onNavigate(hasChannels ? "financials" : "insights")}
-                className="jv-neural-core relative flex min-h-[144px] w-[184px] flex-col items-center justify-center rounded-2xl border border-white/22 px-3.5 py-3 text-center sm:min-h-[168px] sm:w-[188px]"
+                className="jv-neural-core relative flex min-h-[152px] w-[192px] flex-col items-center justify-center rounded-2xl border border-white/22 px-3.5 py-3.5 text-center sm:min-h-[176px] sm:w-[198px]"
               >
-                <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--jv-oc-1)]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--jv-oc-1)]" />
+                <span className="mb-1.5 inline-flex items-center rounded-md bg-white/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-[var(--jv-oc-1)]">
                   {focusedNode
                     ? focusedNode.label
                     : hasChannels
@@ -3856,10 +3800,10 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="truncate font-mono text-[16px] font-bold leading-snug text-white">
+                      <p className="truncate font-mono text-[18px] font-bold leading-snug text-white">
                         {focusedNode.fullValue}
                       </p>
-                      <p className="jv-muted mt-1 line-clamp-2 text-[11px] leading-snug">
+                      <p className="jv-muted mt-1 line-clamp-2 text-[12.5px] leading-snug">
                         {focusedNode.meta}
                       </p>
                     </motion.div>
@@ -3872,13 +3816,13 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="truncate font-mono text-[22px] font-bold leading-none tracking-[-0.03em] text-white">
+                      <p className="truncate font-mono text-[26px] font-bold leading-none tracking-[-0.03em] text-white">
                         {coreRevenueDisplay}
                       </p>
-                      <p className="mt-1.5 truncate text-[11.5px] font-semibold text-white/90">
+                      <p className="mt-2 truncate text-[13px] font-semibold text-white/90">
                         {salesChannelStreams.length} active channels
                       </p>
-                      <p className="jv-faint mt-0.5 truncate text-[11px]">
+                      <p className="jv-faint mt-0.5 truncate text-[12px]">
                         {topProductName ? `Top: ${topProductName}` : businessName}
                       </p>
                     </motion.div>
@@ -3891,16 +3835,16 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="font-mono text-[26px] font-bold leading-none tracking-[-0.03em] text-white">
+                      <p className="font-mono text-[30px] font-bold leading-none tracking-[-0.03em] text-white">
                         {healthScore}
-                        <span className="text-xs font-semibold opacity-65">
+                        <span className="text-sm font-semibold opacity-65">
                           /100
                         </span>
                       </p>
-                      <p className="mt-1 truncate text-[11.5px] font-semibold text-white/90">
+                      <p className="mt-1.5 truncate text-[13px] font-semibold text-white/90">
                         {businessName}
                       </p>
-                      <p className="jv-faint mt-0.5 truncate text-[11px]">
+                      <p className="jv-faint mt-0.5 truncate text-[12px]">
                         {monthlyProfit !== null
                           ? `Profit ${formatMoneyShort(monthlyProfit, currency)}`
                           : `Readiness ${readinessScore}/100`}
@@ -3909,7 +3853,7 @@ export function NeuralDataFlowCard({
                   )}
                 </AnimatePresence>
 
-                <span className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--jv-oc-2)]">
+                <span className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--jv-oc-2)]">
                   {netMarginPct !== null
                     ? `${netMarginPct.toFixed(1)}% net margin`
                     : `${documentCount} ${documentCount === 1 ? "source" : "sources"} synced`}
@@ -3921,7 +3865,7 @@ export function NeuralDataFlowCard({
       </div>
 
       {/* Grounded Footer Note */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
         <span className="jv-faint">
           {hasChannels
             ? "Hover any channel to trace exact revenue share"
@@ -3951,17 +3895,16 @@ export function CustomerEconomicsCard({
     return (
       <div className="flex h-full flex-col justify-between gap-4">
         <header className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
-            <Users size={15} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
+          <h2 className="flex items-center gap-1.5 text-[17px] font-bold">
+            <Users size={16} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
             Customer &amp; Unit Economics
-            <InfoDot text="Computed strictly from your active customers, monthly orders, repeat rate, and marketing spend entered in onboarding." />
           </h2>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
-          <p className="text-sm font-semibold">
+          <p className="text-[15.5px] font-semibold">
             Customer &amp; order metrics not entered yet
           </p>
-          <p className="jv-muted mt-1 max-w-xs text-[12.5px] leading-relaxed">
+          <p className="jv-muted mt-1 max-w-xs text-[13.5px] leading-relaxed">
             Add active customers, monthly orders, and repeat rate in setup to unlock real AOV, ARPU, retention, and CAC diagnostics.
           </p>
           <Link href="/onboarding" className="jv-btn jv-btn-sm jv-btn-ink mt-4">
@@ -4058,17 +4001,16 @@ export function CustomerEconomicsCard({
     <div className="flex h-full flex-col justify-between gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             Customer &amp; Unit Economics
-            <InfoDot text="Exact customer, order, retention, and unit acquisition figures derived strictly from your onboarding profile." />
           </h2>
-          <p className="jv-faint text-[12px]">
+          <p className="jv-faint text-[13.5px]">
             Retention split, order value &amp; customer acquisition efficiency
           </p>
         </div>
         <Link
           href="/onboarding"
-          className="jv-muted jv-link-action text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+          className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
         >
           Update inputs
         </Link>
@@ -4076,26 +4018,27 @@ export function CustomerEconomicsCard({
 
       {/* Repeat vs First-Time Loyalty Bar (strictly when repeatCustomerPct was entered) */}
       {repeatPct !== null && (
-        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
-          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+        <div className="jv-surface-card jv-econ-loyalty-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+          <div className="mb-2 flex items-center justify-between gap-2 text-[13.5px]">
             <span className="font-semibold">Repeat Customer Retention</span>
-            <b className="font-mono text-sm text-[var(--jv-primary-ink)]">
+            <b className="jv-econ-pct font-mono text-[17px] text-[var(--jv-primary-ink)]">
               {repeatPct.toFixed(1)}% repeat
             </b>
           </div>
-          <div className="flex h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+          <div className="jv-econ-track flex h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
             <motion.div
-              className="jv-meter-bar h-full bg-[var(--jv-primary)]"
+              className="jv-meter-bar jv-econ-bar-fill relative h-full overflow-hidden bg-[var(--jv-primary)]"
               initial={{ width: 0 }}
               animate={{ width: `${repeatPct}%` }}
               transition={{ duration: 0.75, ease: EXPO }}
             />
             <div
-              className="h-full bg-[var(--jv-c3)]/45"
+              className="jv-econ-bar-rest h-full bg-[var(--jv-c3)]/45"
               style={{ width: `${Math.max(0, 100 - repeatPct)}%` }}
             />
           </div>
-          <div className="jv-faint mt-1.5 flex items-center justify-between text-[11px]">
+          <div className="jv-faint mt-1.5 flex items-center justify-between text-[12.5px]">
             <span>Returning buyers ({repeatPct.toFixed(0)}%)</span>
             <span>First-time buyers ({Math.max(0, 100 - repeatPct).toFixed(0)}%)</span>
           </div>
@@ -4107,15 +4050,17 @@ export function CustomerEconomicsCard({
         {tiles.map((t) => (
           <div
             key={t.id}
-            className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3"
+            className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
           >
-            <p className="jv-faint truncate text-[11px] font-semibold">
+            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+            <span aria-hidden="true" className="jv-fx-layer jv-unit-rail" />
+            <p className="jv-faint truncate text-[12.5px] font-semibold">
               {t.label}
             </p>
-            <p className="jv-unit-val mt-1 truncate font-mono text-[17px] font-bold leading-tight">
+            <p className="jv-unit-val mt-1.5 truncate font-mono text-[21px] font-bold leading-tight sm:text-[23px]">
               {t.value}
             </p>
-            <p className="jv-faint mt-1 truncate text-[10.5px]">{t.hint}</p>
+            <p className="jv-faint jv-unit-hint mt-1 truncate text-[12px]">{t.hint}</p>
           </div>
         ))}
       </div>
@@ -4137,17 +4082,16 @@ export function CashRunwayTargetCard({
     return (
       <div className="flex h-full flex-col justify-between gap-4">
         <header className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
-            <Wallet size={15} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
+          <h2 className="flex items-center gap-1.5 text-[17px] font-bold">
+            <Wallet size={16} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
             Cash Reserve &amp; Revenue Goal
-            <InfoDot text="Tracks your real bank balance, operating reserve months, monthly revenue goal progress, and flagship product performance." />
           </h2>
         </header>
         <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
-          <p className="text-sm font-semibold">
+          <p className="text-[15.5px] font-semibold">
             Cash balance &amp; revenue target not recorded yet
           </p>
-          <p className="jv-muted mt-1 max-w-xs text-[12.5px] leading-relaxed">
+          <p className="jv-muted mt-1 max-w-xs text-[13.5px] leading-relaxed">
             Add your current cash balance, monthly revenue goal, and flagship product in setup to track operating reserve and goal progress here.
           </p>
           <Link href="/onboarding" className="jv-btn jv-btn-sm jv-btn-ink mt-4">
@@ -4172,17 +4116,16 @@ export function CashRunwayTargetCard({
     <div className="flex h-full flex-col justify-between gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+          <h2 className="text-[17px] font-bold">
             Cash Reserve &amp; Revenue Target
-            <InfoDot text="Exact liquidity cushion (cash ÷ monthly expenses), revenue target attainment, and top-performing offer from your onboarding profile." />
           </h2>
-          <p className="jv-faint text-[12px]">
+          <p className="jv-faint text-[13.5px]">
             Liquidity runway, monthly revenue milestone &amp; star product
           </p>
         </div>
         <Link
           href="/onboarding"
-          className="jv-muted jv-link-action text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+          className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
         >
           Edit targets
         </Link>
@@ -4190,14 +4133,16 @@ export function CashRunwayTargetCard({
 
       <div className="space-y-3">
         {/* 1. Segmented 12-Month Cash Reserve / Runway Block Meter */}
-        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+        <div className="jv-surface-card jv-cash-reserve-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+          <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <p className="jv-faint flex items-center gap-1.5 text-[11.5px] font-semibold">
-                <Wallet size={13} className="jv-card-badge" aria-hidden="true" />
+              <p className="jv-faint flex items-center gap-1.5 text-[13px] font-semibold">
+                <Wallet size={14} className="jv-card-badge jv-wallet-ic" aria-hidden="true" />
                 {summary.isDeficitBurn ? "Cash Runway (Deficit Burn)" : "Cash Reserve Cushion"}
               </p>
-              <p className="mt-1 font-mono text-xl font-bold">
+              <p className="jv-cash-amount mt-1.5 font-mono text-[25px] font-bold leading-tight sm:text-[28px]">
                 {summary.cashOnHand !== null
                   ? formatMoneyFull(summary.cashOnHand, currency)
                   : "—"}
@@ -4205,7 +4150,7 @@ export function CashRunwayTargetCard({
             </div>
             {summary.runwayMonths !== null && (
               <span
-                className={`jv-delta ${
+                className={`jv-delta jv-cash-pill ${
                   summary.runwayMonths < 3 ? "is-down" : ""
                 }`}
               >
@@ -4246,7 +4191,7 @@ export function CashRunwayTargetCard({
               );
             })}
           </div>
-          <div className="jv-faint mt-1.5 flex items-center justify-between text-[10.5px]">
+          <div className="jv-faint mt-1.5 flex items-center justify-between text-[12px]">
             <span>0 mo</span>
             <span>
               {summary.runwayMonths !== null
@@ -4259,27 +4204,29 @@ export function CashRunwayTargetCard({
 
         {/* 2. Monthly Revenue Target Attainment */}
         {summary.monthlyRevenueTarget !== null && (
-          <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-            <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="jv-surface-card jv-cash-goal-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+            <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+            <div className="flex items-center justify-between gap-2 text-[13.5px]">
               <span className="jv-faint flex items-center gap-1.5 font-semibold">
-                <Target size={13} className="jv-card-badge" aria-hidden="true" />
+                <Target size={14} className="jv-card-badge jv-target-ic" aria-hidden="true" />
                 Monthly Revenue Goal
               </span>
-              <b className="font-mono text-sm text-[var(--jv-primary-ink)]">
+              <b className="jv-goal-pct font-mono text-[18px] text-[var(--jv-primary-ink)]">
                 {summary.revenueTargetPct !== null
                   ? `${summary.revenueTargetPct.toFixed(1)}%`
                   : "—"}
               </b>
             </div>
-            <div className="mt-2 h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+            <div className="jv-goal-track mt-2.5 h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
               <motion.div
-                className="jv-meter-bar h-full rounded-none bg-[var(--jv-primary)]"
+                className="jv-meter-bar jv-goal-fill relative h-full overflow-hidden rounded-none bg-[var(--jv-primary)]"
                 initial={{ width: 0 }}
                 animate={{ width: `${targetPctClamped}%` }}
                 transition={{ duration: 0.78, ease: EXPO }}
               />
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <span className="jv-muted">
                 Actual{" "}
                 <strong className="font-mono text-[var(--jv-text)]">
@@ -4294,7 +4241,7 @@ export function CashRunwayTargetCard({
               </span>
               {summary.revenueGapToTarget !== null && (
                 <span
-                  className={`font-mono text-[11px] font-bold ${
+                  className={`font-mono text-[12.5px] font-bold ${
                     summary.revenueGapToTarget >= 0
                       ? "text-[var(--jv-up)]"
                       : "text-[var(--jv-warn)]"
@@ -4311,28 +4258,29 @@ export function CashRunwayTargetCard({
 
         {/* 3. Flagship / Top Product Callout */}
         {(summary.topProductName || summary.topProductRevenue !== null) && (
-          <div className="jv-surface-card flex items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="jv-card-badge flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
-                <Award size={16} aria-hidden="true" />
+          <div className="jv-surface-card jv-cash-flagship-card flex items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-4 py-3.5">
+            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="jv-card-badge jv-trophy-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
+                <Award size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="jv-faint text-[11px] font-semibold">
+                <p className="jv-faint text-[12.5px] font-semibold">
                   Top Product / Flagship Offer
                 </p>
-                <p className="truncate text-[13.5px] font-bold">
+                <p className="jv-flagship-name truncate text-[15.5px] font-bold">
                   {summary.topProductName || "Flagship product"}
                 </p>
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="font-mono text-sm font-bold text-[var(--jv-primary-ink)]">
+              <p className="jv-flagship-rev font-mono text-[17px] font-bold text-[var(--jv-primary-ink)]">
                 {summary.topProductRevenue !== null
                   ? formatMoneyShort(summary.topProductRevenue, currency)
                   : "—"}
               </p>
               {summary.topProductSharePct !== null && (
-                <p className="jv-faint text-[11px]">
+                <p className="jv-faint text-[12.5px]">
                   {summary.topProductSharePct.toFixed(1)}% of rev.
                 </p>
               )}
