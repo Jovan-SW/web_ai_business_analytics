@@ -234,6 +234,67 @@ export interface UserProfileDTO {
   onboardingCompleted: boolean;
 }
 
+export interface OnboardingPeriodEntry {
+  periodLabel: string;
+  revenue: number | null;
+  expenses: number | null;
+}
+
+export interface OnboardingCostBreakdown {
+  cogs: number | null;
+  payroll: number | null;
+  marketing: number | null;
+  operations: number | null;
+}
+
+export interface OnboardingSalesChannel {
+  name: string;
+  monthlyRevenue: number;
+}
+
+export interface OnboardingCustomerMetrics {
+  activeCustomers: number | null;
+  newCustomersMonthly: number | null;
+  monthlyOrders: number | null;
+  avgOrderValue: number | null;
+  repeatCustomerPct: number | null;
+}
+
+export interface DetailedOnboardingProfile {
+  cashOnHand: number | null;
+  monthlyRevenueTarget: number | null;
+  topProductName: string | null;
+  topProductRevenue: number | null;
+  costBreakdown: OnboardingCostBreakdown;
+  recentPeriods: OnboardingPeriodEntry[];
+  salesChannels: OnboardingSalesChannel[];
+  customerMetrics: OnboardingCustomerMetrics;
+}
+
+export function createEmptyDetailedProfile(): DetailedOnboardingProfile {
+  return {
+    cashOnHand: null,
+    monthlyRevenueTarget: null,
+    topProductName: null,
+    topProductRevenue: null,
+    costBreakdown: {
+      cogs: null,
+      payroll: null,
+      marketing: null,
+      operations: null,
+    },
+    recentPeriods: [],
+    salesChannels: [],
+    customerMetrics: {
+      activeCustomers: null,
+      newCustomersMonthly: null,
+      monthlyOrders: null,
+      avgOrderValue: null,
+      repeatCustomerPct: null,
+    },
+  };
+}
+
 export interface WorkspaceDTO {
   id: string;
   businessName: string;
@@ -250,6 +311,7 @@ export interface WorkspaceDTO {
   keyChallenges: string | null;
   onboardingMode: OnboardingMode;
   kpiDictionary: StarterKpi[];
+  detailedProfile?: DetailedOnboardingProfile | null;
   aiAnalysis?: EnrichedAiAnalysisDTO | null;
   status: string;
   updatedAt: string;
@@ -282,6 +344,7 @@ export interface OnboardingPayload {
   primaryGoal: string | null;
   businessStory: string | null;
   keyChallenges: string | null;
+  detailedProfile: DetailedOnboardingProfile;
 }
 
 export interface ValidationResult<T> {
@@ -314,13 +377,24 @@ function parseOptionalMoney(raw: unknown): { value: number | null; error?: strin
   return { value: Math.round(num * 100) / 100 };
 }
 
+function parseOptionalCount(raw: unknown): { value: number | null; error?: string } {
+  if (raw === null || raw === undefined || raw === "") {
+    return { value: null };
+  }
+  const num = typeof raw === "number" ? raw : Number(String(raw).replace(/[\s,]/g, ""));
+  if (!Number.isFinite(num) || num < 0 || num > 1e9) {
+    return { value: null, error: "Enter a valid non-negative whole number." };
+  }
+  return { value: Math.round(num) };
+}
+
 function parseOptionalPercent(raw: unknown): { value: number | null; error?: string } {
   if (raw === null || raw === undefined || raw === "") {
     return { value: null };
   }
   const num = typeof raw === "number" ? raw : Number(String(raw).trim());
   if (!Number.isFinite(num) || num < 0 || num > 100) {
-    return { value: null, error: "Target margin must be between 0% and 100%." };
+    return { value: null, error: "Enter a percentage between 0% and 100%." };
   }
   return { value: Math.round(num * 100) / 100 };
 }
@@ -330,6 +404,108 @@ function trimOptionalText(raw: unknown, maxLen: number): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   return trimmed.slice(0, maxLen);
+}
+
+/**
+ * Safely normalizes any stored `detailedProfile` JSONB from Postgres into a
+ * strictly allowlisted `DetailedOnboardingProfile` (returns empty structure if absent).
+ */
+export function normalizeDetailedProfile(raw: unknown): DetailedOnboardingProfile {
+  const empty = createEmptyDetailedProfile();
+  if (!raw || typeof raw !== "object") return empty;
+  const obj = raw as Record<string, unknown>;
+
+  const nested =
+    obj.detailedProfile && typeof obj.detailedProfile === "object"
+      ? (obj.detailedProfile as Record<string, unknown>)
+      : obj;
+
+  const cashOnHand = parseOptionalMoney(nested.cashOnHand).value;
+  const monthlyRevenueTarget = parseOptionalMoney(nested.monthlyRevenueTarget).value;
+  const topProductName = trimOptionalText(nested.topProductName, 100);
+  const topProductRevenue = parseOptionalMoney(nested.topProductRevenue).value;
+
+  const rawCosts =
+    nested.costBreakdown && typeof nested.costBreakdown === "object"
+      ? (nested.costBreakdown as Record<string, unknown>)
+      : {};
+  const costBreakdown: OnboardingCostBreakdown = {
+    cogs: parseOptionalMoney(rawCosts.cogs).value,
+    payroll: parseOptionalMoney(rawCosts.payroll).value,
+    marketing: parseOptionalMoney(rawCosts.marketing).value,
+    operations: parseOptionalMoney(rawCosts.operations).value,
+  };
+
+  const rawPeriods = Array.isArray(nested.recentPeriods) ? nested.recentPeriods : [];
+  const recentPeriods: OnboardingPeriodEntry[] = rawPeriods
+    .slice(0, 6)
+    .map((item): OnboardingPeriodEntry | null => {
+      if (!item || typeof item !== "object") return null;
+      const p = item as Record<string, unknown>;
+      const periodLabel = trimOptionalText(p.periodLabel, 32);
+      const revenue = parseOptionalMoney(p.revenue).value;
+      const expenses = parseOptionalMoney(p.expenses).value;
+      if (!periodLabel || (revenue === null && expenses === null)) return null;
+      return { periodLabel, revenue, expenses };
+    })
+    .filter((item): item is OnboardingPeriodEntry => item !== null);
+
+  const rawChannels = Array.isArray(nested.salesChannels) ? nested.salesChannels : [];
+  const salesChannels: OnboardingSalesChannel[] = rawChannels
+    .slice(0, 6)
+    .map((item): OnboardingSalesChannel | null => {
+      if (!item || typeof item !== "object") return null;
+      const c = item as Record<string, unknown>;
+      const name = trimOptionalText(c.name, 60);
+      const monthlyRevenue = parseOptionalMoney(c.monthlyRevenue).value;
+      if (!name || monthlyRevenue === null || monthlyRevenue <= 0) return null;
+      return { name, monthlyRevenue };
+    })
+    .filter((item): item is OnboardingSalesChannel => item !== null);
+
+  const rawCustomers =
+    nested.customerMetrics && typeof nested.customerMetrics === "object"
+      ? (nested.customerMetrics as Record<string, unknown>)
+      : {};
+  const customerMetrics: OnboardingCustomerMetrics = {
+    activeCustomers: parseOptionalCount(rawCustomers.activeCustomers).value,
+    newCustomersMonthly: parseOptionalCount(rawCustomers.newCustomersMonthly).value,
+    monthlyOrders: parseOptionalCount(rawCustomers.monthlyOrders).value,
+    avgOrderValue: parseOptionalMoney(rawCustomers.avgOrderValue).value,
+    repeatCustomerPct: parseOptionalPercent(rawCustomers.repeatCustomerPct).value,
+  };
+
+  return {
+    cashOnHand,
+    monthlyRevenueTarget,
+    topProductName,
+    topProductRevenue,
+    costBreakdown,
+    recentPeriods,
+    salesChannels,
+    customerMetrics,
+  };
+}
+
+export function hasDetailedProfileData(profile: DetailedOnboardingProfile | null | undefined): boolean {
+  if (!profile) return false;
+  return Boolean(
+    profile.cashOnHand !== null ||
+      profile.monthlyRevenueTarget !== null ||
+      profile.topProductName ||
+      profile.topProductRevenue !== null ||
+      profile.costBreakdown.cogs !== null ||
+      profile.costBreakdown.payroll !== null ||
+      profile.costBreakdown.marketing !== null ||
+      profile.costBreakdown.operations !== null ||
+      profile.recentPeriods.length > 0 ||
+      profile.salesChannels.length > 0 ||
+      profile.customerMetrics.activeCustomers !== null ||
+      profile.customerMetrics.newCustomersMonthly !== null ||
+      profile.customerMetrics.monthlyOrders !== null ||
+      profile.customerMetrics.avgOrderValue !== null ||
+      profile.customerMetrics.repeatCustomerPct !== null
+  );
 }
 
 export function validateOnboardingPayload(
@@ -396,6 +572,136 @@ export function validateOnboardingPayload(
   const businessStory = trimOptionalText(input.businessStory, 4000);
   const keyChallenges = trimOptionalText(input.keyChallenges, 1500);
 
+  // Strict schema-first validation for expanded detailedProfile fields
+  const rawDetailed =
+    input.detailedProfile && typeof input.detailedProfile === "object"
+      ? (input.detailedProfile as Record<string, unknown>)
+      : {};
+
+  const cashOnHand = parseOptionalMoney(rawDetailed.cashOnHand);
+  if (cashOnHand.error) fieldErrors["detailedProfile.cashOnHand"] = cashOnHand.error;
+
+  const monthlyRevenueTarget = parseOptionalMoney(rawDetailed.monthlyRevenueTarget);
+  if (monthlyRevenueTarget.error) {
+    fieldErrors["detailedProfile.monthlyRevenueTarget"] = monthlyRevenueTarget.error;
+  }
+
+  const topProductName = trimOptionalText(rawDetailed.topProductName, 100);
+  const topProductRevenue = parseOptionalMoney(rawDetailed.topProductRevenue);
+  if (topProductRevenue.error) {
+    fieldErrors["detailedProfile.topProductRevenue"] = topProductRevenue.error;
+  }
+
+  const rawCosts =
+    rawDetailed.costBreakdown && typeof rawDetailed.costBreakdown === "object"
+      ? (rawDetailed.costBreakdown as Record<string, unknown>)
+      : {};
+  const cogs = parseOptionalMoney(rawCosts.cogs);
+  if (cogs.error) fieldErrors["detailedProfile.costBreakdown.cogs"] = cogs.error;
+  const payroll = parseOptionalMoney(rawCosts.payroll);
+  if (payroll.error) fieldErrors["detailedProfile.costBreakdown.payroll"] = payroll.error;
+  const marketing = parseOptionalMoney(rawCosts.marketing);
+  if (marketing.error) fieldErrors["detailedProfile.costBreakdown.marketing"] = marketing.error;
+  const operations = parseOptionalMoney(rawCosts.operations);
+  if (operations.error) fieldErrors["detailedProfile.costBreakdown.operations"] = operations.error;
+
+  const rawPeriods = Array.isArray(rawDetailed.recentPeriods)
+    ? rawDetailed.recentPeriods.slice(0, 6)
+    : [];
+  const recentPeriods: OnboardingPeriodEntry[] = [];
+  rawPeriods.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const p = entry as Record<string, unknown>;
+    const periodLabel = trimOptionalText(p.periodLabel, 32);
+    const pRev = parseOptionalMoney(p.revenue);
+    const pExp = parseOptionalMoney(p.expenses);
+    if (pRev.error) fieldErrors[`detailedProfile.recentPeriods.${idx}.revenue`] = pRev.error;
+    if (pExp.error) fieldErrors[`detailedProfile.recentPeriods.${idx}.expenses`] = pExp.error;
+    if (pRev.value === null && pExp.value === null) return;
+    if (!periodLabel) {
+      fieldErrors[`detailedProfile.recentPeriods.${idx}.periodLabel`] =
+        "Add a month or period label (e.g. Oct, Nov, Dec).";
+      return;
+    }
+    recentPeriods.push({
+      periodLabel,
+      revenue: pRev.value,
+      expenses: pExp.value,
+    });
+  });
+
+  const rawChannels = Array.isArray(rawDetailed.salesChannels)
+    ? rawDetailed.salesChannels.slice(0, 6)
+    : [];
+  const salesChannels: OnboardingSalesChannel[] = [];
+  rawChannels.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const c = entry as Record<string, unknown>;
+    const name = trimOptionalText(c.name, 60);
+    const cRev = parseOptionalMoney(c.monthlyRevenue);
+    if (cRev.error) {
+      fieldErrors[`detailedProfile.salesChannels.${idx}.monthlyRevenue`] = cRev.error;
+    }
+    if (!name && cRev.value === null) return;
+    if (cRev.value !== null && cRev.value > 0 && !name) {
+      fieldErrors[`detailedProfile.salesChannels.${idx}.name`] =
+        "Enter the channel name (e.g. Storefront, Shopee, B2B).";
+      return;
+    }
+    if (name && cRev.value !== null && cRev.value > 0) {
+      salesChannels.push({ name, monthlyRevenue: cRev.value });
+    }
+  });
+
+  const rawCustomers =
+    rawDetailed.customerMetrics && typeof rawDetailed.customerMetrics === "object"
+      ? (rawDetailed.customerMetrics as Record<string, unknown>)
+      : {};
+  const activeCustomers = parseOptionalCount(rawCustomers.activeCustomers);
+  if (activeCustomers.error) {
+    fieldErrors["detailedProfile.customerMetrics.activeCustomers"] = activeCustomers.error;
+  }
+  const newCustomersMonthly = parseOptionalCount(rawCustomers.newCustomersMonthly);
+  if (newCustomersMonthly.error) {
+    fieldErrors["detailedProfile.customerMetrics.newCustomersMonthly"] =
+      newCustomersMonthly.error;
+  }
+  const monthlyOrders = parseOptionalCount(rawCustomers.monthlyOrders);
+  if (monthlyOrders.error) {
+    fieldErrors["detailedProfile.customerMetrics.monthlyOrders"] = monthlyOrders.error;
+  }
+  const avgOrderValue = parseOptionalMoney(rawCustomers.avgOrderValue);
+  if (avgOrderValue.error) {
+    fieldErrors["detailedProfile.customerMetrics.avgOrderValue"] = avgOrderValue.error;
+  }
+  const repeatCustomerPct = parseOptionalPercent(rawCustomers.repeatCustomerPct);
+  if (repeatCustomerPct.error) {
+    fieldErrors["detailedProfile.customerMetrics.repeatCustomerPct"] =
+      repeatCustomerPct.error;
+  }
+
+  const detailedProfile: DetailedOnboardingProfile = {
+    cashOnHand: cashOnHand.value,
+    monthlyRevenueTarget: monthlyRevenueTarget.value,
+    topProductName,
+    topProductRevenue: topProductRevenue.value,
+    costBreakdown: {
+      cogs: cogs.value,
+      payroll: payroll.value,
+      marketing: marketing.value,
+      operations: operations.value,
+    },
+    recentPeriods,
+    salesChannels,
+    customerMetrics: {
+      activeCustomers: activeCustomers.value,
+      newCustomersMonthly: newCustomersMonthly.value,
+      monthlyOrders: monthlyOrders.value,
+      avgOrderValue: avgOrderValue.value,
+      repeatCustomerPct: repeatCustomerPct.value,
+    },
+  };
+
   let draftWorkspaceId: string | null = null;
   if (typeof input.draftWorkspaceId === "string" && input.draftWorkspaceId.trim()) {
     if (!UUID_REGEX.test(input.draftWorkspaceId.trim())) {
@@ -409,7 +715,13 @@ export function validateOnboardingPayload(
     fieldErrors.documents = "Upload at least one PDF, CSV, or Excel file, or switch to the guided form.";
   }
 
-  if (onboardingMode === "guided" && !businessStory && rev.value === null && !primaryGoal) {
+  if (
+    onboardingMode === "guided" &&
+    !businessStory &&
+    rev.value === null &&
+    !primaryGoal &&
+    !hasDetailedProfileData(detailedProfile)
+  ) {
     fieldErrors.businessStory =
       "Share a short overview of your business, or add your monthly numbers so Jovix can tailor your dashboard.";
   }
@@ -439,6 +751,7 @@ export function validateOnboardingPayload(
       primaryGoal,
       businessStory,
       keyChallenges,
+      detailedProfile,
     },
   };
 }

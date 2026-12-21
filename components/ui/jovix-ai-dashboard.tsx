@@ -6,7 +6,9 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -57,6 +59,9 @@ import { DocumentUploadPanel } from "@/components/onboarding/DocumentUploadPanel
 import { JOVIX_DASHBOARD_STYLE } from "./jovix-ai-dashboard-styles";
 import {
   AllocationDonut,
+  CashRunwayTargetCard,
+  Count,
+  CustomerEconomicsCard,
   DeltaPill,
   EXPO,
   Equaliser,
@@ -64,20 +69,22 @@ import {
   JovixLogoMark,
   KpiTile,
   Land,
+  LiquidDock,
   MiniBars,
   MiniRing,
   MiniSpark,
+  NeuralDataFlowCard,
   PalettePicker,
   PerformanceGauge,
   PillTabs,
   RealFinancialChart,
+  RealFinancialLineChart,
   RiseTitle,
   SETTLE,
   Segmented,
   Sheet,
-  SurfacePicker,
+  SlotCount,
   type JovixPalette,
-  type JovixSurface,
   type JovixTheme,
 } from "./jovix-ai-dashboard-primitives";
 
@@ -92,7 +99,6 @@ export interface JovixAiDashboardProps {
   initialState: JovixDashboardInitialState;
   initialPalette?: JovixPalette;
   initialTheme?: JovixTheme;
-  initialSurface?: JovixSurface;
 }
 
 type DashboardView =
@@ -105,7 +111,6 @@ type SourceFilter = "all" | "pdf" | "csv" | "xlsx";
 
 const MAX_POLL_ATTEMPTS = 45;
 const POLL_INTERVAL_MS = 2200;
-const SURFACE_STORAGE_KEY = "jovix-dashboard-surface";
 
 function formatIsoDateDeterministic(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -149,7 +154,6 @@ export function JovixAiDashboard({
   initialState,
   initialPalette = "jovix",
   initialTheme = "light",
-  initialSurface = "classic",
 }: JovixAiDashboardProps) {
   const router = useRouter();
 
@@ -166,9 +170,36 @@ export function JovixAiDashboard({
 
   // Navigation & visual preferences
   const [view, setView] = useState<DashboardView>("overview");
+  const [dockHoveredKey, setDockHoveredKey] = useState<string | null>(null);
   const [palette, setPalette] = useState<JovixPalette>(initialPalette);
   const [theme, setTheme] = useState<JovixTheme>(initialTheme);
-  const [surface, setSurface] = useState<JovixSurface>(initialSurface);
+
+  // Zero-re-render pointer spotlight delegation for cards, panes, tiles & dark panels
+  const handleDashboardPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.pointerType !== "mouse" && e.pointerType !== "pen") return;
+      const selector =
+        ".jv-pane, .jv-forest, .jv-tile, .jv-surface-card:not(.jv-float)";
+      let node = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+        selector
+      );
+      let depth = 0;
+      while (node && depth < 3) {
+        const rect = node.getBoundingClientRect();
+        node.style.setProperty(
+          "--jx",
+          `${(e.clientX - rect.left).toFixed(1)}px`
+        );
+        node.style.setProperty(
+          "--jy",
+          `${(e.clientY - rect.top).toFixed(1)}px`
+        );
+        node = node.parentElement?.closest<HTMLElement>(selector) ?? null;
+        depth += 1;
+      }
+    },
+    []
+  );
 
   // Interactive search & filter controls
   const [metricQuery, setMetricQuery] = useState("");
@@ -202,44 +233,6 @@ export function JovixAiDashboard({
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
-
-  // Hydration-safe surface design restore from localStorage
-  useEffect(() => {
-    let active = true;
-    const frameId = window.requestAnimationFrame(() => {
-      if (!active) return;
-      try {
-        const stored = window.localStorage.getItem(SURFACE_STORAGE_KEY);
-        if (stored === "classic" || stored === "glass") {
-          setSurface(stored);
-        }
-      } catch {
-        // Ignore storage restrictions (private mode / sandboxed iframes)
-      }
-    });
-    return () => {
-      active = false;
-      window.cancelAnimationFrame(frameId);
-    };
-  }, []);
-
-  const handleSurfaceChange = useCallback(
-    (next: JovixSurface) => {
-      if (next === surface) return;
-      setSurface(next);
-      try {
-        window.localStorage.setItem(SURFACE_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage write failures
-      }
-      showToast(
-        next === "glass"
-          ? "Switched to Frosted Glass design"
-          : "Switched to Classic Editorial design"
-      );
-    },
-    [surface, showToast]
-  );
 
   // Close signals popover on outside click / Escape
   useEffect(() => {
@@ -431,8 +424,50 @@ export function JovixAiDashboard({
         "Onboarding baseline",
       ],
       ["Health Score (/100)", derived.healthScore, "Computed"],
-      ["AI Readiness (/100)", derived.readinessScore, "AI analysis"],
+      ["AI Readiness (/100)", derived.readinessScore, "Profile completeness"],
     ];
+
+    if (derived.cashAndTarget.hasAnyData) {
+      rows.push([], ["Cash & Targets", "Value", "Source"]);
+      if (derived.cashAndTarget.cashOnHand !== null) {
+        rows.push(["Cash & Bank Balance", derived.cashAndTarget.cashOnHand, "Onboarding"]);
+      }
+      if (derived.cashAndTarget.runwayMonths !== null) {
+        rows.push([
+          derived.cashAndTarget.isDeficitBurn ? "Cash Runway (Months)" : "Cash Reserve (Months)",
+          derived.cashAndTarget.runwayMonths,
+          "Computed",
+        ]);
+      }
+      if (derived.cashAndTarget.monthlyRevenueTarget !== null) {
+        rows.push(["Monthly Revenue Target", derived.cashAndTarget.monthlyRevenueTarget, "Onboarding"]);
+      }
+      if (derived.cashAndTarget.topProductName) {
+        rows.push([
+          `Top Product (${derived.cashAndTarget.topProductName})`,
+          derived.cashAndTarget.topProductRevenue ?? "",
+          "Onboarding",
+        ]);
+      }
+    }
+
+    if (derived.salesChannelStreams.length > 0) {
+      rows.push([], ["Sales Channel", "Monthly Revenue", "Share (%)"]);
+      for (const ch of derived.salesChannelStreams) {
+        rows.push([ch.name, ch.value, `${ch.sharePct}%`]);
+      }
+    }
+
+    if (derived.customerEconomics.hasAnyData) {
+      rows.push([], ["Customer & Unit Metric", "Value", "Source"]);
+      const ce = derived.customerEconomics;
+      if (ce.activeCustomers !== null) rows.push(["Active Customers / mo", ce.activeCustomers, "Onboarding"]);
+      if (ce.newCustomersMonthly !== null) rows.push(["New Customers / mo", ce.newCustomersMonthly, "Onboarding"]);
+      if (ce.monthlyOrders !== null) rows.push(["Monthly Orders", ce.monthlyOrders, "Onboarding"]);
+      if (ce.avgOrderValue !== null) rows.push(["Average Order Value", ce.avgOrderValue, ce.aovSource ?? "Onboarding"]);
+      if (ce.repeatCustomerPct !== null) rows.push(["Repeat Customer Rate (%)", ce.repeatCustomerPct, "Onboarding"]);
+      if (ce.estimatedCac !== null) rows.push(["Estimated CAC", ce.estimatedCac, "Marketing ÷ New Customers"]);
+    }
 
     if (derived.expenseBreakdown.length > 0) {
       rows.push([], ["Expense Category", "Amount", "Source"]);
@@ -708,7 +743,7 @@ export function JovixAiDashboard({
         className="jv relative min-h-dvh w-full overflow-x-clip"
         data-theme={theme}
         data-palette={palette}
-        data-surface={surface}
+        onPointerMove={handleDashboardPointerMove}
       >
         {/* Atmospheric Editorial Mesh */}
         <div
@@ -720,21 +755,26 @@ export function JovixAiDashboard({
           <i />
         </div>
 
-        {/* Floating Navigation Dock (Left vertical pill on lg+, centered bottom pill on mobile) */}
-        <aside
-          aria-label="Primary workspace navigation"
+        {/* Liquid Floating Navigation Dock (Left vertical pill on lg+, centered bottom pill on mobile) */}
+        <LiquidDock
+          activeKey={view}
+          hoveredKey={dockHoveredKey}
+          onHoverLeave={() => setDockHoveredKey(null)}
+          ariaLabel="Primary workspace navigation"
           className="jv-dock-shell fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
         >
           <Link
             href="/"
+            onPointerEnter={() => setDockHoveredKey(null)}
+            onFocus={() => setDockHoveredKey(null)}
             aria-label="Jovix AI home"
-            className="hidden h-11 w-11 place-items-center rounded-full bg-white/10 text-[#F7F5F0] transition-transform hover:scale-105 lg:grid"
+            className="jv-dock-home hidden h-11 w-11 place-items-center rounded-full text-[#F7F5F0] lg:grid"
           >
             <JovixLogoMark className="h-5 w-5" />
           </Link>
           <span
             aria-hidden="true"
-            className="my-0.5 hidden h-px w-6 bg-white/15 lg:block"
+            className="relative z-[2] my-0.5 hidden h-px w-6 bg-white/15 lg:block"
           />
 
           {navItems.map((item) => {
@@ -744,8 +784,11 @@ export function JovixAiDashboard({
               <button
                 key={item.id}
                 type="button"
+                data-dock-item={item.id}
                 aria-current={active ? "page" : undefined}
                 aria-label={item.label}
+                onPointerEnter={() => setDockHoveredKey(item.id)}
+                onFocus={() => setDockHoveredKey(item.id)}
                 onClick={() => setView(item.id)}
                 className="jv-dock-btn"
               >
@@ -762,15 +805,19 @@ export function JovixAiDashboard({
 
           <span
             aria-hidden="true"
-            className="mx-0.5 hidden h-5 w-px bg-white/15 sm:block lg:mx-0 lg:my-0.5 lg:h-px lg:w-6"
+            className="relative z-[2] mx-0.5 hidden h-5 w-px bg-white/15 sm:block lg:mx-0 lg:my-0.5 lg:h-px lg:w-6"
           />
 
           {/* Signals Popover Trigger */}
-          <div ref={signalsRef} className="relative hidden sm:block">
+          <div ref={signalsRef} className="relative z-[2] hidden sm:block">
             <button
               type="button"
+              data-dock-item="signals"
+              data-dock-kind="signals"
               aria-expanded={signalsOpen}
               aria-label={`Signals and notifications (${signalNotices.length})`}
+              onPointerEnter={() => setDockHoveredKey("signals")}
+              onFocus={() => setDockHoveredKey("signals")}
               onClick={() => setSignalsOpen((o) => !o)}
               className="jv-dock-btn"
             >
@@ -788,7 +835,8 @@ export function JovixAiDashboard({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 8, scale: 0.96 }}
                   transition={{ duration: 0.24, ease: EXPO }}
-                  className="jv-float jv-surface-card absolute bottom-[calc(100%+14px)] right-[-48px] z-40 w-[min(330px,calc(100vw-28px))] rounded-2xl p-4 text-[var(--jv-text)] lg:bottom-0 lg:left-[calc(100%+16px)] lg:right-auto"
+                  onPointerEnter={() => setDockHoveredKey(null)}
+                  className="jv-float absolute bottom-[calc(100%+14px)] right-[-48px] z-40 w-[min(330px,calc(100vw-28px))] rounded-2xl p-4 text-[var(--jv-text)] lg:bottom-0 lg:left-[calc(100%+16px)] lg:right-auto"
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <p className="text-[13.5px] font-bold">
@@ -815,7 +863,7 @@ export function JovixAiDashboard({
                             className="jv-row flex w-full items-start gap-2.5 rounded-xl p-2 text-left"
                           >
                             <span
-                              className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                              className={`jv-row-icon mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                                 n.kind === "gap"
                                   ? "bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]"
                                   : "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]"
@@ -848,9 +896,13 @@ export function JovixAiDashboard({
           {/* Theme Toggle */}
           <button
             type="button"
+            data-dock-item="theme"
+            data-dock-kind="theme"
             aria-label={
               theme === "light" ? "Switch to dark mode" : "Switch to light mode"
             }
+            onPointerEnter={() => setDockHoveredKey("theme")}
+            onFocus={() => setDockHoveredKey("theme")}
             onClick={toggleTheme}
             className="jv-dock-btn"
           >
@@ -863,7 +915,7 @@ export function JovixAiDashboard({
               {theme === "light" ? "Dark mode" : "Light mode"}
             </span>
           </button>
-        </aside>
+        </LiquidDock>
 
         {/* Main Content Canvas */}
         <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12 lg:pl-[92px] lg:pr-8">
@@ -913,16 +965,20 @@ export function JovixAiDashboard({
                 href="/onboarding"
                 className="jv-btn jv-btn-sm hidden sm:inline-flex"
               >
-                <PencilLine size={14} aria-hidden="true" />
+                <PencilLine
+                  size={14}
+                  className="jv-ic-pencil"
+                  aria-hidden="true"
+                />
                 Edit Setup
               </Link>
               <button
                 type="button"
                 onClick={() => setView("settings")}
                 aria-label="Open workspace settings"
-                className="flex min-h-[42px] items-center gap-2.5 rounded-full bg-[var(--jv-glass-2)] py-1 pl-1.5 pr-3.5 shadow-[inset_0_0_0_1px_var(--jv-line-2)] transition-colors hover:bg-[var(--jv-glass-3)]"
+                className="jv-owner-btn flex min-h-[42px] items-center gap-2.5 rounded-full bg-[var(--jv-glass-2)] py-1 pl-1.5 pr-3.5 shadow-[inset_0_0_0_1px_var(--jv-line-2)] hover:bg-[var(--jv-glass-3)]"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-xs font-bold text-[var(--jv-on-pill)]">
+                <span className="jv-owner-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-xs font-bold text-[var(--jv-on-pill)]">
                   {derived.ownerInitials}
                 </span>
                 <span className="hidden max-w-[130px] truncate text-[13px] font-semibold sm:inline">
@@ -1042,7 +1098,11 @@ export function JovixAiDashboard({
                     onClick={() => setUploadSheetOpen(true)}
                     className="jv-btn flex-1 sm:flex-none"
                   >
-                    <UploadCloud size={15} aria-hidden="true" />
+                    <UploadCloud
+                      size={15}
+                      className="jv-ic-up"
+                      aria-hidden="true"
+                    />
                     Upload data
                   </button>
                   <button
@@ -1060,7 +1120,11 @@ export function JovixAiDashboard({
                       {exported ? (
                         <Check size={15} aria-hidden="true" />
                       ) : (
-                        <Download size={15} aria-hidden="true" />
+                        <Download
+                          size={15}
+                          className="jv-ic-down"
+                          aria-hidden="true"
+                        />
                       )}
                     </motion.span>
                     Export CSV
@@ -1181,7 +1245,11 @@ export function JovixAiDashboard({
                       moreLabel="Explore AI insights"
                       onMore={() => setView("insights")}
                     >
-                      <Equaliser score={derived.readinessScore} delay={0.44} />
+                      <Equaliser
+                        score={derived.readinessScore}
+                        checkpoints={derived.readinessCheckpoints}
+                        delay={0.44}
+                      />
                     </KpiTile>
                   </section>
 
@@ -1228,7 +1296,7 @@ export function JovixAiDashboard({
                       <button
                         type="button"
                         onClick={() => setView("insights")}
-                        className="mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] hover:decoration-current"
+                        className="jv-link-action mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] hover:decoration-current"
                       >
                         Open AI Insights
                         <ArrowRight size={14} aria-hidden="true" />
@@ -1236,30 +1304,88 @@ export function JovixAiDashboard({
                     </div>
                   </Land>
 
-                  {/* Grounded Real Financial Chart (strictly user's actual figures) */}
+                  {/* Grounded Real Financial Boxy Bar Chart (Operating Cost Pillars & P&L Breakdown) */}
                   <Land
                     i={2}
-                    label="Revenue, Expenses and Profit"
+                    label="Operating cost and profit pillars"
                     className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-8"
                   >
                     <RealFinancialChart
+                      costPillarBars={derived.costPillarBars}
                       financialBars={derived.financialBars}
                       periodSeries={derived.periodSeries}
                       extractedCurrencyBars={derived.extractedCurrencyBars}
                       targetProfit={derived.targetProfit}
                       currency={derived.currency}
                       defaultMode={
-                        derived.periodSeries.length >= 2 ? "periods" : "core"
+                        derived.costPillarBars.length >= 2 ? "costs" : "core"
                       }
                       onUploadClick={() => setUploadSheetOpen(true)}
                     />
                   </Land>
 
-                  {/* Business Context & Top AI Signals (col-span-7) */}
+                  {/* Modern Interactive Multi-Period Trend Line Chart (col-span-7) */}
                   <Land
                     i={3}
+                    label="Multi-period trend line chart"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                  >
+                    <RealFinancialLineChart
+                      periodSeries={derived.periodSeries}
+                      periodSeriesSource={derived.periodSeriesSource}
+                      extractedCurrencyBars={derived.extractedCurrencyBars}
+                      currency={derived.currency}
+                      onUploadClick={() => setUploadSheetOpen(true)}
+                    />
+                  </Land>
+
+                  {/* Real Allocation Donut (col-span-5) */}
+                  <Land
+                    i={4}
+                    label="Financial allocation"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-5"
+                  >
+                    <AllocationDonut
+                      title={derived.allocationTitle}
+                      total={derived.allocationTotal}
+                      segments={derived.allocationSegments}
+                      currency={derived.currency}
+                    />
+                  </Land>
+
+                  {/* Neural Impulse Beam Sales Channel Convergence Hub (col-span-7, 100% real user data) */}
+                  <Land
+                    i={5}
+                    label="Sales channels neural convergence"
+                    className="jv-forest col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                  >
+                    <NeuralDataFlowCard
+                      businessName={derived.businessName}
+                      detectedBusinessType={derived.detectedBusinessType}
+                      currency={derived.currency}
+                      healthScore={derived.healthScore}
+                      readinessScore={derived.readinessScore}
+                      monthlyRevenue={derived.monthlyRevenue}
+                      monthlyProfit={derived.monthlyProfit}
+                      netMarginPct={derived.netMarginPct}
+                      salesChannelStreams={derived.salesChannelStreams}
+                      salesChannelTotal={derived.salesChannelTotal}
+                      topProductName={derived.cashAndTarget.topProductName}
+                      documentCount={derived.documentCount}
+                      latestFileName={dataSources[0]?.fileName ?? null}
+                      extractedMetricCount={derived.extractedMetrics.length}
+                      insightCount={derived.initialInsights.length}
+                      kpiCount={derived.kpiDictionary.length}
+                      cashOnHand={derived.cashAndTarget.cashOnHand}
+                      onNavigate={(target) => setView(target)}
+                    />
+                  </Land>
+
+                  {/* Business Context & Top AI Signals (col-span-5) */}
+                  <Land
+                    i={6}
                     label="Business context and signals"
-                    className="jv-pane col-span-12 flex flex-col justify-between gap-4 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                    className="jv-pane col-span-12 flex flex-col justify-between gap-4 p-5 max-sm:p-4 @[1100px]:col-span-5"
                   >
                     <div>
                       <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -1269,16 +1395,20 @@ export function JovixAiDashboard({
                         <button
                           type="button"
                           onClick={() => setView("insights")}
-                          className="jv-muted text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+                          className="jv-muted jv-link-action text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
                         >
                           All AI insights
                         </button>
                       </header>
 
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @[1100px]:grid-cols-1 @[1280px]:grid-cols-2">
                         <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
                           <p className="jv-faint flex items-center gap-1.5 text-xs font-semibold">
-                            <Target size={13} aria-hidden="true" />
+                            <Target
+                              size={13}
+                              className="jv-card-badge"
+                              aria-hidden="true"
+                            />
                             Primary goal
                           </p>
                           <p className="mt-1.5 text-[13.5px] font-semibold leading-snug">
@@ -1308,7 +1438,7 @@ export function JovixAiDashboard({
                             >
                               <Sparkles
                                 size={14}
-                                className="mt-1 shrink-0 text-[var(--jv-primary-ink)]"
+                                className="jv-card-badge mt-1 shrink-0 text-[var(--jv-primary-ink)]"
                                 aria-hidden="true"
                               />
                               <span>{sig}</span>
@@ -1327,7 +1457,7 @@ export function JovixAiDashboard({
                       <button
                         type="button"
                         onClick={() => setView("financials")}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jv-primary-ink)] hover:underline"
+                        className="jv-link-action inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--jv-primary-ink)] hover:underline"
                       >
                         View full P&amp;L statement
                         <ArrowRight size={13} aria-hidden="true" />
@@ -1335,16 +1465,27 @@ export function JovixAiDashboard({
                     </div>
                   </Land>
 
-                  {/* Real Allocation Donut (col-span-5) */}
+                  {/* Cash Reserve, Revenue Target & Flagship Offer Card (col-span-6) */}
                   <Land
-                    i={4}
-                    label="Financial allocation"
-                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-5"
+                    i={7}
+                    label="Cash reserve and revenue goal"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6"
                   >
-                    <AllocationDonut
-                      title={derived.allocationTitle}
-                      total={derived.allocationTotal}
-                      segments={derived.allocationSegments}
+                    <CashRunwayTargetCard
+                      summary={derived.cashAndTarget}
+                      monthlyRevenue={derived.monthlyRevenue}
+                      currency={derived.currency}
+                    />
+                  </Land>
+
+                  {/* Customer, Orders & Unit Economics Card (col-span-6) */}
+                  <Land
+                    i={8}
+                    label="Customer and unit economics"
+                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6"
+                  >
+                    <CustomerEconomicsCard
+                      economics={derived.customerEconomics}
                       currency={derived.currency}
                     />
                   </Land>
@@ -1357,47 +1498,116 @@ export function JovixAiDashboard({
               VIEW 2: FINANCIALS (Dedicated P&L Statement, Margin Lab & Verified Numbers)
               ═════════════════════════════════════════════════════════════════ */}
           {view === "financials" && (
-            <div className="flex flex-col gap-4">
-              {/* Financials Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <p className="jv-muted text-[13.5px]">
-                  Verified P&amp;L numbers and margin diagnostics in{" "}
-                  <strong className="text-[var(--jv-text)]">
-                    {derived.currency}
-                  </strong>
-                  .
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Link href="/onboarding" className="jv-btn">
-                    <PencilLine size={14} aria-hidden="true" />
-                    Edit baseline
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setUploadSheetOpen(true)}
-                    className="jv-btn"
-                  >
-                    <UploadCloud size={15} aria-hidden="true" />
-                    Upload P&amp;L
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="jv-btn jv-btn-ink"
-                  >
-                    <Download size={15} aria-hidden="true" />
-                    Export CSV
-                  </button>
-                </div>
+            <motion.div
+              key="view-financials"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.25, ease: EXPO }}
+              className="flex flex-col gap-4 overflow-x-clip"
+            >
+              {/* Financials Action Bar + Precision Ledger Ruler Draw */}
+              <div className="space-y-3">
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.48, ease: EXPO }}
+                  className="flex flex-wrap items-center justify-between gap-2.5"
+                >
+                  <p className="jv-muted text-[13.5px]">
+                    Verified P&amp;L numbers and margin diagnostics in{" "}
+                    <strong className="text-[var(--jv-text)]">
+                      {derived.currency}
+                    </strong>
+                    .
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.05, ease: EXPO }}
+                    >
+                      <Link href="/onboarding" className="jv-btn">
+                        <PencilLine
+                          size={14}
+                          className="jv-ic-pencil"
+                          aria-hidden="true"
+                        />
+                        Edit baseline
+                      </Link>
+                    </motion.div>
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.1, ease: EXPO }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setUploadSheetOpen(true)}
+                        className="jv-btn"
+                      >
+                        <UploadCloud
+                          size={15}
+                          className="jv-ic-up"
+                          aria-hidden="true"
+                        />
+                        Upload P&amp;L
+                      </button>
+                    </motion.div>
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.15, ease: EXPO }}
+                    >
+                      <button
+                        type="button"
+                        onClick={handleExportCsv}
+                        className="jv-btn jv-btn-ink"
+                      >
+                        <Download
+                          size={15}
+                          className="jv-ic-down"
+                          aria-hidden="true"
+                        />
+                        Export CSV
+                      </button>
+                    </motion.div>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  aria-hidden="true"
+                  className="jv-stage-rail origin-left"
+                  initial={{ scaleX: 0, opacity: 0.4 }}
+                  animate={{ scaleX: 1, opacity: 1 }}
+                  transition={{ duration: 0.65, ease: EXPO }}
+                >
+                  <span className="jv-stage-rail-beam" />
+                </motion.div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                {/* Left: Structured P&L Waterfall Statement (col-span-7) */}
-                <Land
-                  i={0}
-                  label="Income and margin statement"
+                {/* Left: Structured P&L Waterfall Statement (col-span-7) — Aperture Reveal + SlotCount Cascade */}
+                <motion.section
+                  aria-label="Income and margin statement"
+                  data-jv-hover="true"
+                  initial={{
+                    opacity: 0,
+                    y: 22,
+                    clipPath: "inset(0 0 14% 0 round 22px)",
+                  }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    clipPath: "inset(0 0 0% 0 round 22px)",
+                  }}
+                  transition={{ duration: 0.66, delay: 0.04, ease: EXPO }}
                   className="jv-pane p-5 sm:p-6 lg:col-span-7"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="jv-enter-sweep"
+                    style={{ "--jv-enter-delay": "0.14s" } as CSSProperties}
+                  />
                   <header className="mb-4 flex items-center justify-between gap-2">
                     <div>
                       <h2 className="text-[16px] font-bold">
@@ -1412,7 +1622,12 @@ export function JovixAiDashboard({
                   {derived.hasRealFinancials ? (
                     <div className="divide-y divide-[var(--jv-line)]">
                       {/* Revenue Row */}
-                      <div className="flex items-center justify-between gap-3 py-3.5">
+                      <motion.div
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.5, delay: 0.14, ease: EXPO }}
+                        className="jv-interactive-line flex items-center justify-between gap-3 py-3.5"
+                      >
                         <div className="min-w-0">
                           <p className="text-sm font-bold">Monthly Revenue</p>
                           <p className="jv-faint text-xs">
@@ -1420,18 +1635,26 @@ export function JovixAiDashboard({
                           </p>
                         </div>
                         <b className="shrink-0 font-mono text-base font-bold">
-                          {derived.monthlyRevenue !== null
-                            ? formatMoneyFull(
-                                derived.monthlyRevenue,
-                                derived.currency
-                              )
-                            : "—"}
+                          {derived.monthlyRevenue !== null ? (
+                            <SlotCount
+                              value={derived.monthlyRevenue}
+                              format={(n) => formatMoneyFull(n, derived.currency)}
+                              delay={0.18}
+                            />
+                          ) : (
+                            "—"
+                          )}
                         </b>
-                      </div>
+                      </motion.div>
 
                       {/* Expenses Row + Itemized Breakdown if extracted */}
-                      <div className="py-3.5">
-                        <div className="flex items-center justify-between gap-3">
+                      <motion.div
+                        initial={{ opacity: 0, x: -16 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.5, delay: 0.22, ease: EXPO }}
+                        className="py-3.5"
+                      >
+                        <div className="jv-interactive-line flex items-center justify-between gap-3 py-1">
                           <div className="min-w-0">
                             <p className="text-sm font-bold">Total Expenses</p>
                             <p className="jv-faint text-xs">
@@ -1442,21 +1665,33 @@ export function JovixAiDashboard({
                             </p>
                           </div>
                           <b className="shrink-0 font-mono text-base font-bold text-[var(--jv-warn)]">
-                            {derived.monthlyExpenses !== null
-                              ? `−${formatMoneyFull(
-                                  derived.monthlyExpenses,
-                                  derived.currency
-                                )}`
-                              : "—"}
+                            {derived.monthlyExpenses !== null ? (
+                              <SlotCount
+                                value={derived.monthlyExpenses}
+                                format={(n) =>
+                                  `−${formatMoneyFull(n, derived.currency)}`
+                                }
+                                delay={0.26}
+                              />
+                            ) : (
+                              "—"
+                            )}
                           </b>
                         </div>
 
                         {derived.expenseBreakdown.length > 0 && (
                           <ul className="m-0 mt-3 grid list-none gap-1.5 border-l-2 border-[var(--jv-line-2)] pl-3.5">
-                            {derived.expenseBreakdown.map((item) => (
-                              <li
+                            {derived.expenseBreakdown.map((item, idx) => (
+                              <motion.li
                                 key={`${item.category}-${item.sourceReference}`}
-                                className="flex items-center justify-between gap-2 text-xs"
+                                initial={{ opacity: 0, x: -10 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                transition={{
+                                  duration: 0.42,
+                                  delay: 0.28 + Math.min(idx, 8) * 0.045,
+                                  ease: EXPO,
+                                }}
+                                className="jv-interactive-line flex items-center justify-between gap-2 py-1 text-xs"
                               >
                                 <span className="jv-muted truncate">
                                   {item.category}
@@ -1467,14 +1702,24 @@ export function JovixAiDashboard({
                                     derived.currency
                                   )}
                                 </span>
-                              </li>
+                              </motion.li>
                             ))}
                           </ul>
                         )}
-                      </div>
+                      </motion.div>
 
                       {/* Net Operating Profit Row */}
-                      <div className="jv-surface-card flex items-center justify-between gap-3 rounded-2xl bg-[var(--jv-surface-2)] px-4 py-4">
+                      <motion.div
+                        initial={{ opacity: 0, y: 12, scale: 0.975 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{ duration: 0.56, delay: 0.34, ease: EXPO }}
+                        className="jv-surface-card flex items-center justify-between gap-3 rounded-2xl bg-[var(--jv-surface-2)] px-4 py-4"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="jv-enter-sweep"
+                          style={{ "--jv-enter-delay": "0.42s" } as CSSProperties}
+                        />
                         <div className="min-w-0">
                           <p className="text-sm font-bold">
                             {derived.monthlyProfit !== null &&
@@ -1496,19 +1741,31 @@ export function JovixAiDashboard({
                               : "text-[var(--jv-up)]"
                           }`}
                         >
-                          {derived.monthlyProfit !== null
-                            ? formatMoneyFull(
-                                derived.monthlyProfit,
-                                derived.currency
-                              )
-                            : "—"}
+                          {derived.monthlyProfit !== null ? (
+                            <SlotCount
+                              value={derived.monthlyProfit}
+                              format={(n) => formatMoneyFull(n, derived.currency)}
+                              delay={0.36}
+                            />
+                          ) : (
+                            "—"
+                          )}
                         </b>
-                      </div>
+                      </motion.div>
 
                       {/* Target Profit Comparison (only if user entered Target Margin) */}
                       {derived.targetProfit !== null &&
                         derived.targetMarginPct !== null && (
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                          <motion.div
+                            initial={{ opacity: 0, x: -12 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{
+                              duration: 0.48,
+                              delay: 0.42,
+                              ease: EXPO,
+                            }}
+                            className="jv-interactive-line flex flex-wrap items-center justify-between gap-3 py-3.5"
+                          >
                             <div className="min-w-0">
                               <p className="text-sm font-semibold">
                                 Target Profit ({derived.targetMarginPct}% margin)
@@ -1528,12 +1785,15 @@ export function JovixAiDashboard({
                               )}
                             </div>
                             <b className="shrink-0 font-mono text-sm font-bold">
-                              {formatMoneyFull(
-                                derived.targetProfit,
-                                derived.currency
-                              )}
+                              <SlotCount
+                                value={derived.targetProfit}
+                                format={(n) =>
+                                  formatMoneyFull(n, derived.currency)
+                                }
+                                delay={0.44}
+                              />
                             </b>
-                          </div>
+                          </motion.div>
                         )}
                     </div>
                   ) : (
@@ -1558,36 +1818,66 @@ export function JovixAiDashboard({
                       </div>
                     </div>
                   )}
-                </Land>
+                </motion.section>
 
-                {/* Right: Dark Margin & Efficiency Diagnostics Card (col-span-5) */}
-                <Land
-                  i={1}
-                  label="Margin and efficiency diagnostics"
+                {/* Right: Dark Margin & Efficiency Diagnostics Card (col-span-5) — Lateral Slide + Meter Flash */}
+                <motion.section
+                  aria-label="Margin and efficiency diagnostics"
+                  data-jv-hover="true"
+                  initial={{ opacity: 0, x: 26, scale: 0.985 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  transition={{ duration: 0.68, delay: 0.1, ease: EXPO }}
                   className="jv-forest flex flex-col justify-between gap-5 p-5 sm:p-6 lg:col-span-5"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="jv-enter-sweep"
+                    style={{ "--jv-enter-delay": "0.22s" } as CSSProperties}
+                  />
                   <div>
-                    <p className="jv-faint text-xs font-bold uppercase tracking-[0.12em]">
+                    <motion.p
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.16, ease: EXPO }}
+                      className="jv-faint text-xs font-bold uppercase tracking-[0.12em]"
+                    >
                       Margin Diagnostics
-                    </p>
-                    <h2 className="mt-2 text-lg font-bold">
+                    </motion.p>
+                    <motion.h2
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.48, delay: 0.2, ease: EXPO }}
+                      className="mt-2 text-lg font-bold"
+                    >
                       Cost efficiency &amp; target check
-                    </h2>
+                    </motion.h2>
 
-                    <div className="mt-5 space-y-4">
-                      {/* Meter 1: Expense Ratio */}
-                      <div>
+                    <div className="mt-5 space-y-2">
+                      {/* Meter 1: Expense Ratio (Boxy Kotak Bar) */}
+                      <motion.div
+                        initial={{ opacity: 0, x: 14 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.46, delay: 0.24, ease: EXPO }}
+                        className="jv-meter-row"
+                      >
                         <div className="mb-1.5 flex items-center justify-between text-xs">
                           <span className="jv-muted">Expense ratio</span>
                           <b className="font-mono">
-                            {derived.expenseRatioPct !== null
-                              ? `${derived.expenseRatioPct.toFixed(1)}%`
-                              : "—"}
+                            {derived.expenseRatioPct !== null ? (
+                              <Count
+                                value={derived.expenseRatioPct}
+                                format={(n) => `${n.toFixed(1)}%`}
+                                duration={0.85}
+                                delay={0.26}
+                              />
+                            ) : (
+                              "—"
+                            )}
                           </b>
                         </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                        <div className="h-2.5 w-full overflow-hidden rounded-none bg-white/12">
                           <motion.div
-                            className="h-full rounded-full bg-[#F59E0B]"
+                            className="jv-meter-bar h-full rounded-none bg-[#F59E0B]"
                             initial={{ width: 0 }}
                             animate={{
                               width: `${Math.max(
@@ -1595,24 +1885,46 @@ export function JovixAiDashboard({
                                 Math.min(100, derived.expenseRatioPct ?? 0)
                               )}%`,
                             }}
-                            transition={{ duration: 0.75, ease: EXPO }}
-                          />
+                            transition={{
+                              duration: 0.82,
+                              delay: 0.28,
+                              ease: EXPO,
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="jv-meter-enter-flash"
+                              style={{ "--jv-flash-delay": "0.52s" } as CSSProperties}
+                            />
+                          </motion.div>
                         </div>
-                      </div>
+                      </motion.div>
 
-                      {/* Meter 2: Profit Retention */}
-                      <div>
+                      {/* Meter 2: Profit Retention (Boxy Kotak Bar) */}
+                      <motion.div
+                        initial={{ opacity: 0, x: 14 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.46, delay: 0.32, ease: EXPO }}
+                        className="jv-meter-row"
+                      >
                         <div className="mb-1.5 flex items-center justify-between text-xs">
                           <span className="jv-muted">Net margin retained</span>
                           <b className="font-mono">
-                            {derived.netMarginPct !== null
-                              ? `${derived.netMarginPct.toFixed(1)}%`
-                              : "—"}
+                            {derived.netMarginPct !== null ? (
+                              <Count
+                                value={derived.netMarginPct}
+                                format={(n) => `${n.toFixed(1)}%`}
+                                duration={0.85}
+                                delay={0.34}
+                              />
+                            ) : (
+                              "—"
+                            )}
                           </b>
                         </div>
-                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                        <div className="h-2.5 w-full overflow-hidden rounded-none bg-white/12">
                           <motion.div
-                            className="h-full rounded-full"
+                            className="jv-meter-bar h-full rounded-none"
                             style={{
                               background:
                                 derived.netMarginPct !== null &&
@@ -1627,45 +1939,90 @@ export function JovixAiDashboard({
                                 Math.min(100, Math.abs(derived.netMarginPct ?? 0))
                               )}%`,
                             }}
-                            transition={{ duration: 0.75, ease: EXPO, delay: 0.08 }}
-                          />
+                            transition={{
+                              duration: 0.82,
+                              delay: 0.36,
+                              ease: EXPO,
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="jv-meter-enter-flash"
+                              style={{ "--jv-flash-delay": "0.62s" } as CSSProperties}
+                            />
+                          </motion.div>
                         </div>
-                      </div>
+                      </motion.div>
 
                       {/* Meter 3: Target Margin Attainment (only if target set) */}
                       {derived.targetMarginPct !== null && (
-                        <div>
+                        <motion.div
+                          initial={{ opacity: 0, x: 14 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{
+                            duration: 0.46,
+                            delay: 0.4,
+                            ease: EXPO,
+                          }}
+                          className="jv-meter-row"
+                        >
                           <div className="mb-1.5 flex items-center justify-between text-xs">
                             <span className="jv-muted">
                               Target attainment ({derived.targetMarginPct}%)
                             </span>
                             <b className="font-mono">
-                              {derived.netMarginPct !== null
-                                ? `${Math.round(marginTargetShare * 100)}%`
-                                : "—"}
+                              {derived.netMarginPct !== null ? (
+                                <Count
+                                  value={marginTargetShare * 100}
+                                  format={(n) => `${Math.round(n)}%`}
+                                  duration={0.85}
+                                  delay={0.42}
+                                />
+                              ) : (
+                                "—"
+                              )}
                             </b>
                           </div>
-                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/12">
+                          <div className="h-2.5 w-full overflow-hidden rounded-none bg-white/12">
                             <motion.div
-                              className="h-full rounded-full bg-[#A7F3D0]"
+                              className="jv-meter-bar h-full rounded-none bg-[#A7F3D0]"
                               initial={{ width: 0 }}
                               animate={{
                                 width: `${Math.round(marginTargetShare * 100)}%`,
                               }}
                               transition={{
-                                duration: 0.75,
+                                duration: 0.82,
                                 ease: EXPO,
-                                delay: 0.16,
+                                delay: 0.44,
                               }}
-                            />
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="jv-meter-enter-flash"
+                                style={
+                                  { "--jv-flash-delay": "0.72s" } as CSSProperties
+                                }
+                              />
+                            </motion.div>
                           </div>
-                        </div>
+                        </motion.div>
                       )}
                     </div>
                   </div>
 
-                  {/* Deterministic Takeaway Box */}
-                  <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/6 p-4 text-[13px] leading-relaxed">
+                  {/* Deterministic Takeaway Box — Editorial Horizontal Wipe */}
+                  <motion.div
+                    initial={{
+                      opacity: 0,
+                      clipPath: "inset(0 100% 0 0 round 16px)",
+                    }}
+                    animate={{
+                      opacity: 1,
+                      clipPath: "inset(0 0% 0 0 round 16px)",
+                    }}
+                    transition={{ duration: 0.62, delay: 0.46, ease: EXPO }}
+                    className="jv-surface-card rounded-2xl border border-white/12 bg-white/6 p-4 text-[13px] leading-relaxed"
+                  >
                     {derived.profitGapToTarget !== null &&
                     derived.targetMarginPct !== null ? (
                       derived.profitGapToTarget >= 0 ? (
@@ -1708,36 +2065,76 @@ export function JovixAiDashboard({
                         Set a target margin or attach monthly P&amp;L reports so Jovix can benchmark cost efficiency automatically.
                       </p>
                     )}
-                  </div>
-                </Land>
+                  </motion.div>
+                </motion.section>
 
-                {/* Full-Width Grounded Chart (col-span-12) */}
-                <Land
-                  i={2}
-                  label="Detailed financial comparison chart"
-                  className="jv-pane p-5 sm:p-6 lg:col-span-12"
+                {/* Side-by-Side Grounded Boxy Bar Chart (Cost Pillars) + Modern Line Chart (Period Trend) */}
+                <motion.section
+                  aria-label="Detailed financial comparison bar chart"
+                  data-jv-hover="true"
+                  initial={{
+                    opacity: 0,
+                    y: 24,
+                    clipPath: "inset(0 0 12% 0 round 22px)",
+                  }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    clipPath: "inset(0 0 0% 0 round 22px)",
+                  }}
+                  transition={{ duration: 0.66, delay: 0.22, ease: EXPO }}
+                  className="jv-pane p-5 sm:p-6 lg:col-span-6"
                 >
                   <RealFinancialChart
+                    costPillarBars={derived.costPillarBars}
                     financialBars={derived.financialBars}
                     periodSeries={derived.periodSeries}
                     extractedCurrencyBars={derived.extractedCurrencyBars}
                     targetProfit={derived.targetProfit}
                     currency={derived.currency}
                     defaultMode={
-                      derived.extractedCurrencyBars.length >= 2
-                        ? "extracted"
-                        : derived.periodSeries.length >= 2
-                          ? "periods"
+                      derived.costPillarBars.length >= 2
+                        ? "costs"
+                        : derived.extractedCurrencyBars.length >= 2
+                          ? "extracted"
                           : "core"
                     }
                     onUploadClick={() => setUploadSheetOpen(true)}
                   />
-                </Land>
+                </motion.section>
+
+                <motion.section
+                  aria-label="Detailed financial trajectory line chart"
+                  data-jv-hover="true"
+                  initial={{
+                    opacity: 0,
+                    y: 24,
+                    clipPath: "inset(0 0 12% 0 round 22px)",
+                  }}
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    clipPath: "inset(0 0 0% 0 round 22px)",
+                  }}
+                  transition={{ duration: 0.66, delay: 0.3, ease: EXPO }}
+                  className="jv-pane p-5 sm:p-6 lg:col-span-6"
+                >
+                  <RealFinancialLineChart
+                    periodSeries={derived.periodSeries}
+                    periodSeriesSource={derived.periodSeriesSource}
+                    extractedCurrencyBars={derived.extractedCurrencyBars}
+                    currency={derived.currency}
+                    onUploadClick={() => setUploadSheetOpen(true)}
+                  />
+                </motion.section>
 
                 {/* Verified Metrics & Document Citations Table (col-span-12) */}
-                <Land
-                  i={3}
-                  label="Verified metrics and citations"
+                <motion.section
+                  aria-label="Verified metrics and citations"
+                  data-jv-hover="true"
+                  initial={{ opacity: 0, y: 24 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.64, delay: 0.36, ease: EXPO }}
                   className="jv-pane p-5 sm:p-6 lg:col-span-12"
                 >
                   <header className="mb-4 flex flex-wrap items-center justify-between gap-2.5">
@@ -1776,7 +2173,11 @@ export function JovixAiDashboard({
                         }
                         className="jv-btn jv-btn-sm jv-btn-ink"
                       >
-                        <Sparkles size={13} aria-hidden="true" />
+                        <Sparkles
+                          size={13}
+                          className="jv-ic-sparkle"
+                          aria-hidden="true"
+                        />
                         Run AI Analysis
                       </button>
                     )}
@@ -1807,9 +2208,16 @@ export function JovixAiDashboard({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[var(--jv-line)]">
-                            {filteredMetrics.map((m) => (
-                              <tr
+                            {filteredMetrics.map((m, idx) => (
+                              <motion.tr
                                 key={`${m.key}-${m.sourceReference}`}
+                                initial={{ opacity: 0, x: -12 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                transition={{
+                                  duration: 0.4,
+                                  delay: 0.42 + Math.min(idx, 10) * 0.035,
+                                  ease: EXPO,
+                                }}
                                 className="jv-row"
                               >
                                 <td className="py-3 pr-4 font-semibold">
@@ -1824,7 +2232,7 @@ export function JovixAiDashboard({
                                 <td className="py-3 text-right font-mono font-bold">
                                   {m.displayValue}
                                 </td>
-                              </tr>
+                              </motion.tr>
                             ))}
                           </tbody>
                         </table>
@@ -1835,142 +2243,298 @@ export function JovixAiDashboard({
                       No document line items extracted yet. Run AI analysis after adding your business story or uploading a PDF/spreadsheet.
                     </div>
                   )}
-                </Land>
+                </motion.section>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* ═════════════════════════════════════════════════════════════════
               VIEW 3: AI INSIGHTS (Strategic Intelligence & Document Analysis)
               ═════════════════════════════════════════════════════════════════ */}
           {view === "insights" && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              {/* Top Action Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-12">
-                <p className="jv-muted text-sm">
-                  AI understanding generated from your guided context and{" "}
-                  <strong className="text-[var(--jv-text)]">
-                    {dataSources.length}{" "}
-                    {dataSources.length === 1 ? "document" : "documents"}
-                  </strong>
-                  .
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUploadSheetOpen(true)}
-                    className="jv-btn"
-                  >
-                    <UploadCloud size={15} aria-hidden="true" />
-                    Add report
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleRunAiAnalysis()}
-                    disabled={
-                      isTriggeringAi || isActiveJobStatus(latestJob?.status)
-                    }
-                    className="jv-btn jv-btn-ink disabled:opacity-60"
-                  >
-                    {isTriggeringAi || isActiveJobStatus(latestJob?.status) ? (
-                      <Loader2
-                        size={15}
-                        className="animate-spin"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <RefreshCw size={15} aria-hidden="true" />
-                    )}
-                    {isActiveJobStatus(latestJob?.status)
-                      ? "Analyzing..."
-                      : "Re-analyze with AI"}
-                  </button>
-                </div>
+            <motion.div
+              key="view-insights"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.25, ease: EXPO }}
+              className="grid grid-cols-1 gap-4 overflow-x-clip lg:grid-cols-12"
+            >
+              {/* Top Action Bar + Neural Ignition Beam Rail */}
+              <div className="space-y-3 lg:col-span-12">
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.48, ease: EXPO }}
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
+                  <p className="jv-muted text-sm">
+                    AI understanding generated from your guided context and{" "}
+                    <strong className="text-[var(--jv-text)]">
+                      {dataSources.length}{" "}
+                      {dataSources.length === 1 ? "document" : "documents"}
+                    </strong>
+                    .
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.06, ease: EXPO }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setUploadSheetOpen(true)}
+                        className="jv-btn"
+                      >
+                        <UploadCloud
+                          size={15}
+                          className="jv-ic-up"
+                          aria-hidden="true"
+                        />
+                        Add report
+                      </button>
+                    </motion.div>
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.42, delay: 0.12, ease: EXPO }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void handleRunAiAnalysis()}
+                        disabled={
+                          isTriggeringAi || isActiveJobStatus(latestJob?.status)
+                        }
+                        className="jv-btn jv-btn-ink disabled:opacity-60"
+                      >
+                        {isTriggeringAi || isActiveJobStatus(latestJob?.status) ? (
+                          <Loader2
+                            size={15}
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <RefreshCw
+                            size={15}
+                            className="jv-ic-spin"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isActiveJobStatus(latestJob?.status)
+                          ? "Analyzing..."
+                          : "Re-analyze with AI"}
+                      </button>
+                    </motion.div>
+                  </div>
+                </motion.div>
+
+                <motion.div
+                  aria-hidden="true"
+                  className="jv-stage-rail origin-left"
+                  initial={{ scaleX: 0, opacity: 0.4 }}
+                  animate={{ scaleX: 1, opacity: 1 }}
+                  transition={{ duration: 0.68, ease: EXPO }}
+                >
+                  <span className="jv-stage-rail-beam" />
+                </motion.div>
               </div>
 
-              {/* Executive Brief Dark Card */}
-              <Land
-                i={0}
-                label="Executive summary"
+              {/* Executive Brief Dark Card — Aperture Scale Settle + Diagonal Sweep + Counter Roll */}
+              <motion.section
+                aria-label="Executive summary"
+                data-jv-hover="true"
+                initial={{
+                  opacity: 0,
+                  y: 22,
+                  scale: 0.982,
+                  clipPath: "inset(0 0 12% 0 round 22px)",
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  scale: 1,
+                  clipPath: "inset(0 0 0% 0 round 22px)",
+                }}
+                transition={{ duration: 0.68, delay: 0.06, ease: EXPO }}
                 className="jv-forest p-6 lg:col-span-7"
               >
-                <p className="jv-faint text-xs font-bold uppercase tracking-[0.12em]">
+                <span
+                  aria-hidden="true"
+                  className="jv-enter-sweep"
+                  style={{ "--jv-enter-delay": "0.18s" } as CSSProperties}
+                />
+                <motion.p
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.42, delay: 0.12, ease: EXPO }}
+                  className="jv-faint inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em]"
+                >
+                  <span className="relative inline-flex h-2 w-2 items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="jv-brief-dot-ring"
+                    />
+                    <span className="h-2 w-2 rounded-full bg-[var(--jv-oc-1)]" />
+                  </span>
                   Executive Brief
-                </p>
+                </motion.p>
 
-                <h2 className="mt-2.5 text-xl font-bold tracking-[-0.02em]">
+                <motion.h2
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.52, delay: 0.16, ease: EXPO }}
+                  className="mt-2.5 text-xl font-bold tracking-[-0.02em]"
+                >
                   {derived.businessName} · {derived.detectedBusinessType}
-                </h2>
-                <p className="jv-muted mt-2.5 text-[14px] leading-relaxed">
+                </motion.h2>
+                <motion.p
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.52, delay: 0.22, ease: EXPO }}
+                  className="jv-muted mt-2.5 text-[14px] leading-relaxed"
+                >
                   {derived.healthSummary}
-                </p>
+                </motion.p>
 
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {derived.primaryGoal && (
-                    <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4">
+                    <motion.div
+                      initial={{ opacity: 0, y: 14, scale: 0.975 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.5, delay: 0.26, ease: EXPO }}
+                      className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4"
+                    >
                       <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
                         Primary 90-Day Priority
                       </p>
                       <p className="mt-1 text-sm font-semibold">
                         {derived.primaryGoal}
                       </p>
-                    </div>
+                    </motion.div>
                   )}
                   {derived.keyChallenges && (
-                    <div className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4">
+                    <motion.div
+                      initial={{ opacity: 0, y: 14, scale: 0.975 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.5, delay: 0.33, ease: EXPO }}
+                      className="jv-surface-card rounded-2xl border border-white/12 bg-white/5 p-4"
+                    >
                       <p className="jv-faint text-[11px] font-semibold uppercase tracking-wider">
                         Reported Challenges
                       </p>
                       <p className="mt-1 line-clamp-3 text-sm leading-snug">
                         {derived.keyChallenges}
                       </p>
-                    </div>
+                    </motion.div>
                   )}
                 </div>
 
                 <div className="mt-5 grid grid-cols-3 gap-2.5 border-t border-white/12 pt-4">
-                  <div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.44, delay: 0.34, ease: EXPO }}
+                    className="jv-stat-box"
+                  >
                     <p className="jv-faint text-[11px]">Health score</p>
-                    <p className="mt-0.5 text-lg font-bold">
-                      {derived.healthScore}/100
+                    <p className="jv-stat-num mt-0.5 text-lg font-bold">
+                      <Count
+                        value={derived.healthScore}
+                        format={(n) => `${Math.round(n)}/100`}
+                        duration={0.9}
+                        delay={0.34}
+                      />
                     </p>
-                  </div>
-                  <div>
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.44, delay: 0.41, ease: EXPO }}
+                    className="jv-stat-box"
+                  >
                     <p className="jv-faint text-[11px]">AI readiness</p>
-                    <p className="mt-0.5 text-lg font-bold">
-                      {derived.readinessScore}/100
+                    <p className="jv-stat-num mt-0.5 text-lg font-bold">
+                      <Count
+                        value={derived.readinessScore}
+                        format={(n) => `${Math.round(n)}/100`}
+                        duration={0.9}
+                        delay={0.41}
+                      />
                     </p>
-                  </div>
-                  <div>
+                  </motion.div>
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.44, delay: 0.48, ease: EXPO }}
+                    className="jv-stat-box"
+                  >
                     <p className="jv-faint text-[11px]">Metrics extracted</p>
-                    <p className="mt-0.5 text-lg font-bold">
-                      {derived.extractedMetrics.length}
+                    <p className="jv-stat-num mt-0.5 text-lg font-bold">
+                      <Count
+                        value={derived.extractedMetrics.length}
+                        format={(n) => String(Math.round(n))}
+                        duration={0.8}
+                        delay={0.48}
+                      />
                     </p>
-                  </div>
+                  </motion.div>
                 </div>
-              </Land>
+              </motion.section>
 
-              {/* Initial Signals */}
-              <Land
-                i={1}
-                label="Business signals"
+              {/* Initial Signals — Lateral Slide + Sequential Synaptic Signal Ignition */}
+              <motion.section
+                aria-label="Business signals"
+                data-jv-hover="true"
+                initial={{ opacity: 0, x: 24, scale: 0.985 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                transition={{ duration: 0.66, delay: 0.12, ease: EXPO }}
                 className="jv-pane p-5 lg:col-span-5"
               >
+                <span
+                  aria-hidden="true"
+                  className="jv-enter-sweep"
+                  style={{ "--jv-enter-delay": "0.24s" } as CSSProperties}
+                />
                 <h2 className="mb-3.5 text-[15px] font-semibold">
                   Key business signals
                 </h2>
                 {derived.initialInsights.length > 0 ? (
                   <ol className="m-0 grid list-none gap-2.5 p-0">
                     {derived.initialInsights.map((insight, i) => (
-                      <li
+                      <motion.li
                         key={i}
+                        initial={{ opacity: 0, x: 18, scale: 0.98 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        transition={{
+                          duration: 0.48,
+                          delay: 0.22 + i * 0.085,
+                          ease: EXPO,
+                        }}
                         className="jv-surface-card flex items-start gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
                       >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-[11px] font-bold text-[var(--jv-on-pill)]">
+                        <motion.span
+                          initial={{ scale: 0.5, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{
+                            duration: 0.42,
+                            delay: 0.26 + i * 0.085,
+                            ease: EXPO,
+                          }}
+                          className="jv-card-badge relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-[11px] font-bold text-[var(--jv-on-pill)]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="jv-ignite-ring"
+                            style={
+                              {
+                                "--jv-ignite-delay": `${(0.32 + i * 0.085).toFixed(2)}s`,
+                              } as CSSProperties
+                            }
+                          />
                           {i + 1}
-                        </span>
+                        </motion.span>
                         <p className="text-[13px] leading-relaxed">{insight}</p>
-                      </li>
+                      </motion.li>
                     ))}
                   </ol>
                 ) : (
@@ -1983,12 +2547,23 @@ export function JovixAiDashboard({
                     </p>
                   </div>
                 )}
-              </Land>
+              </motion.section>
 
-              {/* Missing Data Questions (Data Gaps) */}
-              <Land
-                i={2}
-                label="Data gaps"
+              {/* Missing Data Questions (Data Gaps) — Diagnostic Radar Slide */}
+              <motion.section
+                aria-label="Data gaps"
+                data-jv-hover="true"
+                initial={{
+                  opacity: 0,
+                  y: 22,
+                  clipPath: "inset(0 0 12% 0 round 22px)",
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  clipPath: "inset(0 0 0% 0 round 22px)",
+                }}
+                transition={{ duration: 0.64, delay: 0.2, ease: EXPO }}
                 className="jv-pane p-5 lg:col-span-5"
               >
                 <div className="mb-3.5 flex items-center justify-between gap-2">
@@ -2004,41 +2579,71 @@ export function JovixAiDashboard({
                 {derived.missingDataQuestions.length > 0 ? (
                   <ul className="m-0 grid list-none gap-2 p-0">
                     {derived.missingDataQuestions.map((q, idx) => (
-                      <li
+                      <motion.li
                         key={idx}
+                        initial={{ opacity: 0, x: -14 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{
+                          duration: 0.44,
+                          delay: 0.28 + idx * 0.065,
+                          ease: EXPO,
+                        }}
                         className="jv-surface-card flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3 text-[13px]"
                       >
                         <AlertCircle
                           size={15}
-                          className="mt-0.5 shrink-0 text-[var(--jv-warn)]"
+                          className="jv-card-badge mt-0.5 shrink-0 text-[var(--jv-warn)]"
                           aria-hidden="true"
                         />
                         <span>{q}</span>
-                      </li>
+                      </motion.li>
                     ))}
                   </ul>
                 ) : (
-                  <div className="flex items-center gap-2.5 rounded-xl bg-[var(--jv-up-soft)] p-4 text-[var(--jv-up)]">
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.45, delay: 0.28, ease: EXPO }}
+                    className="flex items-center gap-2.5 rounded-xl bg-[var(--jv-up-soft)] p-4 text-[var(--jv-up)]"
+                  >
                     <CheckCircle2 size={16} aria-hidden="true" />
                     <p className="text-xs font-semibold">
                       All key baseline dimensions are covered for this period.
                     </p>
-                  </div>
+                  </motion.div>
                 )}
-                <button
+                <motion.button
                   type="button"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.44, delay: 0.42, ease: EXPO }}
                   onClick={() => setUploadSheetOpen(true)}
                   className="jv-btn mt-4 w-full"
                 >
-                  <UploadCloud size={15} aria-hidden="true" />
+                  <UploadCloud
+                    size={15}
+                    className="jv-ic-up"
+                    aria-hidden="true"
+                  />
                   Upload supporting document
-                </button>
-              </Land>
+                </motion.button>
+              </motion.section>
 
-              {/* Tailored KPI Dictionary */}
-              <Land
-                i={3}
-                label="KPI dictionary"
+              {/* Tailored KPI Dictionary — Staggered Editorial Grid Matrix */}
+              <motion.section
+                aria-label="KPI dictionary"
+                data-jv-hover="true"
+                initial={{
+                  opacity: 0,
+                  y: 22,
+                  clipPath: "inset(0 0 12% 0 round 22px)",
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                  clipPath: "inset(0 0 0% 0 round 22px)",
+                }}
+                transition={{ duration: 0.64, delay: 0.26, ease: EXPO }}
                 className="jv-pane p-5 lg:col-span-7"
               >
                 <header className="mb-3.5 flex items-center justify-between">
@@ -2050,9 +2655,16 @@ export function JovixAiDashboard({
                   </span>
                 </header>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {derived.kpiDictionary.map((kpi) => (
-                    <div
+                  {derived.kpiDictionary.map((kpi, idx) => (
+                    <motion.div
                       key={kpi.key}
+                      initial={{ opacity: 0, y: 14, scale: 0.965 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{
+                        duration: 0.46,
+                        delay: 0.32 + Math.min(idx, 8) * 0.055,
+                        ease: EXPO,
+                      }}
                       className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
                     >
                       <p className="truncate text-[13.5px] font-bold">
@@ -2061,25 +2673,35 @@ export function JovixAiDashboard({
                       <p className="jv-muted mt-1.5 text-xs leading-relaxed">
                         {kpi.description}
                       </p>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
-              </Land>
+              </motion.section>
 
-              {/* Document Reading Summaries */}
+              {/* Document Reading Summaries — Staggered Article Cascade */}
               {documentSummaries.length > 0 && (
-                <Land
-                  i={4}
-                  label="Documents read by AI"
+                <motion.section
+                  aria-label="Documents read by AI"
+                  data-jv-hover="true"
+                  initial={{ opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.64, delay: 0.34, ease: EXPO }}
                   className="jv-pane p-5 lg:col-span-12"
                 >
                   <h2 className="mb-3.5 text-[15px] font-semibold">
                     Documents read by AI ({documentSummaries.length})
                   </h2>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {documentSummaries.map((doc) => (
-                      <article
+                    {documentSummaries.map((doc, idx) => (
+                      <motion.article
                         key={`${doc.fileName}-${doc.detectedPeriod ?? "na"}`}
+                        initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{
+                          duration: 0.48,
+                          delay: 0.4 + Math.min(idx, 8) * 0.075,
+                          ease: EXPO,
+                        }}
                         className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -2104,12 +2726,12 @@ export function JovixAiDashboard({
                             ))}
                           </ul>
                         )}
-                      </article>
+                      </motion.article>
                     ))}
                   </div>
-                </Land>
+                </motion.section>
               )}
-            </div>
+            </motion.div>
           )}
 
           {/* ═════════════════════════════════════════════════════════════════
@@ -2119,21 +2741,23 @@ export function JovixAiDashboard({
             <div className="flex flex-col gap-4">
               {/* Stat Strip */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="jv-pane p-4">
+                <div className="jv-pane p-4" data-jv-hover="true">
                   <p className="jv-faint text-xs font-semibold">
                     Attached files
                   </p>
-                  <p className="mt-1 text-2xl font-bold">{dataSources.length}</p>
+                  <p className="jv-stat-num mt-1 text-2xl font-bold">
+                    {dataSources.length}
+                  </p>
                 </div>
-                <div className="jv-pane p-4">
+                <div className="jv-pane p-4" data-jv-hover="true">
                   <p className="jv-faint text-xs font-semibold">PDF reports</p>
-                  <p className="mt-1 text-2xl font-bold">
+                  <p className="jv-stat-num mt-1 text-2xl font-bold">
                     {dataSources.filter((d) => d.sourceType === "pdf").length}
                   </p>
                 </div>
-                <div className="jv-pane p-4">
+                <div className="jv-pane p-4" data-jv-hover="true">
                   <p className="jv-faint text-xs font-semibold">Spreadsheets</p>
-                  <p className="mt-1 text-2xl font-bold">
+                  <p className="jv-stat-num mt-1 text-2xl font-bold">
                     {
                       dataSources.filter(
                         (d) =>
@@ -2142,11 +2766,11 @@ export function JovixAiDashboard({
                     }
                   </p>
                 </div>
-                <div className="jv-pane p-4">
+                <div className="jv-pane p-4" data-jv-hover="true">
                   <p className="jv-faint text-xs font-semibold">
                     Update cadence
                   </p>
-                  <p className="mt-1 text-2xl font-bold capitalize">
+                  <p className="jv-stat-num mt-1 text-2xl font-bold capitalize">
                     {derived.reportingCadence}
                   </p>
                 </div>
@@ -2190,7 +2814,11 @@ export function JovixAiDashboard({
                     onClick={() => setUploadSheetOpen(true)}
                     className="jv-btn jv-btn-ink shrink-0"
                   >
-                    <UploadCloud size={15} aria-hidden="true" />
+                    <UploadCloud
+                      size={15}
+                      className="jv-ic-up"
+                      aria-hidden="true"
+                    />
                     Upload
                   </button>
                 </div>
@@ -2202,9 +2830,9 @@ export function JovixAiDashboard({
                 label="Uploaded data sources"
                 className="jv-pane overflow-hidden"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-5 py-4">
+                <div className="jv-row flex flex-wrap items-center justify-between gap-3 border-b border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-5 py-4">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
+                    <span className="jv-row-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
                       <Database size={18} aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
@@ -2220,7 +2848,11 @@ export function JovixAiDashboard({
                     </div>
                   </div>
                   <Link href="/onboarding" className="jv-btn jv-btn-sm">
-                    <PencilLine size={14} aria-hidden="true" />
+                    <PencilLine
+                      size={14}
+                      className="jv-ic-pencil"
+                      aria-hidden="true"
+                    />
                     Edit baseline
                   </Link>
                 </div>
@@ -2260,7 +2892,7 @@ export function JovixAiDashboard({
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-3">
                               <span
-                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                                className={`jv-row-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                                   isPdf
                                     ? "bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]"
                                     : "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]"
@@ -2301,7 +2933,7 @@ export function JovixAiDashboard({
 
                             <ArrowRight
                               size={15}
-                              className="jv-faint shrink-0"
+                              className="jv-faint jv-row-arrow shrink-0"
                               aria-hidden="true"
                             />
                           </button>
@@ -2343,21 +2975,6 @@ export function JovixAiDashboard({
                   />
                 </div>
 
-                <div className="mt-5 border-b border-[var(--jv-line)] pb-5">
-                  <div className="mb-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[var(--jv-faint)]">
-                      Dashboard Style
-                    </p>
-                    <p className="jv-muted mt-0.5 text-xs">
-                      Switch anytime between Classic Editorial and Frosted Glass surfaces.
-                    </p>
-                  </div>
-                  <SurfacePicker
-                    value={surface}
-                    onChange={handleSurfaceChange}
-                  />
-                </div>
-
                 <div className="mt-5">
                   <p className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--jv-faint)]">
                     Color Palette
@@ -2375,24 +2992,24 @@ export function JovixAiDashboard({
                   <h2 className="text-[16px] font-bold">
                     Workspace &amp; Account
                   </h2>
-                  <dl className="mt-4 grid gap-3 text-sm">
-                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                  <dl className="mt-4 grid gap-2 text-sm">
+                    <div className="jv-interactive-line flex items-center justify-between gap-3 border-b border-[var(--jv-line)] py-2">
                       <dt className="jv-faint">Business</dt>
                       <dd className="m-0 font-bold">{derived.businessName}</dd>
                     </div>
-                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                    <div className="jv-interactive-line flex items-center justify-between gap-3 border-b border-[var(--jv-line)] py-2">
                       <dt className="jv-faint">Industry</dt>
                       <dd className="m-0 font-semibold">
                         {derived.industryLabel}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                    <div className="jv-interactive-line flex items-center justify-between gap-3 border-b border-[var(--jv-line)] py-2">
                       <dt className="jv-faint">Currency &amp; Cadence</dt>
                       <dd className="m-0 font-semibold capitalize">
                         {derived.currency} · {derived.reportingCadence}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-3 border-b border-[var(--jv-line)] pb-2.5">
+                    <div className="jv-interactive-line flex items-center justify-between gap-3 border-b border-[var(--jv-line)] py-2">
                       <dt className="jv-faint">Account Owner</dt>
                       <dd className="m-0 truncate font-semibold">
                         {initialState.profile.email}
@@ -2403,7 +3020,11 @@ export function JovixAiDashboard({
 
                 <div className="flex flex-col gap-2.5">
                   <Link href="/onboarding" className="jv-btn jv-btn-ink w-full">
-                    <PencilLine size={15} aria-hidden="true" />
+                    <PencilLine
+                      size={15}
+                      className="jv-ic-pencil"
+                      aria-hidden="true"
+                    />
                     Update business profile &amp; baseline
                   </Link>
                   <button
@@ -2419,7 +3040,11 @@ export function JovixAiDashboard({
                         aria-hidden="true"
                       />
                     ) : (
-                      <LogOut size={15} aria-hidden="true" />
+                      <LogOut
+                        size={15}
+                        className="jv-ic-right"
+                        aria-hidden="true"
+                      />
                     )}
                     Sign out
                   </button>
@@ -2475,7 +3100,11 @@ export function JovixAiDashboard({
                 }
                 className="jv-btn jv-btn-ink"
               >
-                <Sparkles size={15} aria-hidden="true" />
+                <Sparkles
+                  size={15}
+                  className="jv-ic-sparkle"
+                  aria-hidden="true"
+                />
                 Analyze with AI
               </button>
             </div>
@@ -2544,7 +3173,11 @@ export function JovixAiDashboard({
                         }}
                         className="jv-btn jv-btn-sm jv-btn-ink mt-3"
                       >
-                        <Sparkles size={13} aria-hidden="true" />
+                        <Sparkles
+                          size={13}
+                          className="jv-ic-sparkle"
+                          aria-hidden="true"
+                        />
                         Analyze document
                       </button>
                     </div>

@@ -19,7 +19,12 @@ import type {
   IngestionJobStatus,
   RecommendedKpiDTO,
 } from "@/lib/onboarding/ai-types";
-import type { StarterKpi } from "@/lib/onboarding/schema";
+import {
+  hasDetailedProfileData,
+  normalizeDetailedProfile,
+  type DetailedOnboardingProfile,
+  type StarterKpi,
+} from "@/lib/onboarding/schema";
 
 const ASSETS_BUCKET = "assets";
 const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes short-lived URL
@@ -501,6 +506,71 @@ export async function markJobFailed(
   return row ? toIngestionJobDTO(row) : null;
 }
 
+function formatDetailedProfileForAi(
+  profile: DetailedOnboardingProfile,
+  currency: string
+): string {
+  if (!hasDetailedProfileData(profile)) return "";
+  const lines: string[] = [];
+
+  if (profile.cashOnHand !== null) {
+    lines.push(`Cash on hand: ${currency} ${profile.cashOnHand}`);
+  }
+  if (profile.monthlyRevenueTarget !== null) {
+    lines.push(`Monthly revenue target: ${currency} ${profile.monthlyRevenueTarget}`);
+  }
+  if (profile.topProductName) {
+    lines.push(
+      `Top product/offer: ${profile.topProductName}${
+        profile.topProductRevenue !== null
+          ? ` (${currency} ${profile.topProductRevenue}/mo)`
+          : ""
+      }`
+    );
+  }
+  const costEntries = [
+    ["COGS", profile.costBreakdown.cogs],
+    ["Payroll", profile.costBreakdown.payroll],
+    ["Marketing", profile.costBreakdown.marketing],
+    ["Operations", profile.costBreakdown.operations],
+  ].filter(([, val]) => val !== null);
+  if (costEntries.length > 0) {
+    lines.push(
+      `Cost breakdown: ${costEntries.map(([k, v]) => `${k}=${currency} ${v}`).join(", ")}`
+    );
+  }
+  if (profile.salesChannels.length > 0) {
+    lines.push(
+      `Sales channels: ${profile.salesChannels
+        .map((c) => `${c.name}=${currency} ${c.monthlyRevenue}`)
+        .join(", ")}`
+    );
+  }
+  if (profile.recentPeriods.length > 0) {
+    lines.push(
+      `Recent periods: ${profile.recentPeriods
+        .map(
+          (p) =>
+            `${p.periodLabel} (rev=${p.revenue ?? "n/a"}, exp=${p.expenses ?? "n/a"})`
+        )
+        .join("; ")}`
+    );
+  }
+  const cm = profile.customerMetrics;
+  const custParts = [
+    cm.activeCustomers !== null ? `active=${cm.activeCustomers}` : null,
+    cm.newCustomersMonthly !== null ? `new/mo=${cm.newCustomersMonthly}` : null,
+    cm.monthlyOrders !== null ? `orders/mo=${cm.monthlyOrders}` : null,
+    cm.avgOrderValue !== null ? `AOV=${currency} ${cm.avgOrderValue}` : null,
+    cm.repeatCustomerPct !== null ? `repeat=${cm.repeatCustomerPct}%` : null,
+  ].filter(Boolean);
+  if (custParts.length > 0) {
+    lines.push(`Customer & order metrics: ${custParts.join(", ")}`);
+  }
+
+  return lines.length > 0 ? `\n\n[Structured Onboarding Inputs]\n${lines.join("\n")}` : "";
+}
+
 /**
  * Creates an RLS-protected `ingestion_jobs` record and dispatches it asynchronously
  * to Python FastAPI (`POST /internal/v1/ingest`) with short-lived presigned URLs.
@@ -514,8 +584,8 @@ export async function startWorkspaceAiAnalysis(
     throw new Error("Invalid workspace ID");
   }
 
-  // 1. Load workspace, uploaded documents, and check for an active in-flight job under RLS
-  const [wsRows, docRows, activeJobRows] = await runAsUser(user.id, (txn) => [
+  // 1. Load workspace, uploaded documents, guided detailed profile, and active in-flight job under RLS
+  const [wsRows, docRows, activeJobRows, guidedRows] = await runAsUser(user.id, (txn) => [
     txn`
       SELECT
         id,
@@ -572,12 +642,31 @@ export async function startWorkspaceAiAnalysis(
       ORDER BY created_at DESC
       LIMIT 1
     `,
+    txn`
+      SELECT extracted_summary
+      FROM public.data_sources
+      WHERE workspace_id = ${workspaceId}::uuid
+        AND source_type = 'guided_form'
+      ORDER BY updated_at DESC
+      LIMIT 1
+    `,
   ]);
 
   const workspace = wsRows?.[0] as unknown as RawWorkspaceForAiRow | undefined;
   if (!workspace) {
     throw new Error("Workspace not found");
   }
+
+  const guidedSummaryRow = guidedRows?.[0] as
+    | { extracted_summary?: unknown }
+    | undefined;
+  const detailedProfile = normalizeDetailedProfile(
+    parseJsonField(guidedSummaryRow?.extracted_summary)
+  );
+  const detailedAiContext = formatDetailedProfileForAi(
+    detailedProfile,
+    workspace.currency
+  );
 
   const docs = (docRows as unknown as RawDocForAiRow[]) ?? [];
   const inputFingerprint = crypto
@@ -592,6 +681,7 @@ export async function startWorkspaceAiAnalysis(
         primaryGoal: workspace.primary_goal,
         businessStory: workspace.business_story,
         keyChallenges: workspace.key_challenges,
+        detailedProfile,
         docIds: docs.map((d) => d.id).sort(),
       })
     )
@@ -757,7 +847,9 @@ export async function startWorkspaceAiAnalysis(
       monthly_expenses: toFiniteNumber(workspace.monthly_expenses),
       target_margin_pct: toFiniteNumber(workspace.target_margin_pct),
       primary_goal: workspace.primary_goal,
-      business_story: workspace.business_story,
+      business_story:
+        `${workspace.business_story ?? ""}${detailedAiContext}`.trim().slice(0, 4000) ||
+        null,
       key_challenges: workspace.key_challenges,
       existing_kpis: existingKpis.slice(0, 12),
     },

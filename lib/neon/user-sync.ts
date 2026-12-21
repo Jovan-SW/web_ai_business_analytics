@@ -11,9 +11,12 @@ import {
 import type { IngestionJobDTO } from "@/lib/onboarding/ai-types";
 import {
   getIndustryOption,
+  hasDetailedProfileData,
+  normalizeDetailedProfile,
   type BusinessModelId,
   type CurrencyCode,
   type DataSourceDTO,
+  type DetailedOnboardingProfile,
   type IndustryId,
   type OnboardingMode,
   type OnboardingPayload,
@@ -102,7 +105,30 @@ function parseKpiDictionary(raw: StarterKpi[] | string | null | undefined): Star
   return [];
 }
 
-function toWorkspaceDTO(row: RawWorkspaceRow): WorkspaceDTO {
+interface RawGuidedSummaryRow {
+  workspace_id: string;
+  extracted_summary: unknown;
+}
+
+function parseJsonObject(raw: unknown): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object"
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+}
+
+function toWorkspaceDTO(
+  row: RawWorkspaceRow,
+  detailedProfile?: DetailedOnboardingProfile | null
+): WorkspaceDTO {
   return {
     id: row.id,
     businessName: row.business_name,
@@ -119,6 +145,7 @@ function toWorkspaceDTO(row: RawWorkspaceRow): WorkspaceDTO {
     keyChallenges: row.key_challenges,
     onboardingMode: row.onboarding_mode as OnboardingMode,
     kpiDictionary: parseKpiDictionary(row.kpi_dictionary),
+    detailedProfile: detailedProfile ?? normalizeDetailedProfile(null),
     aiAnalysis: normalizeEnrichedAnalysis(row.ai_analysis),
     status: row.status,
     updatedAt:
@@ -257,7 +284,7 @@ export async function getOnboardingState(
 ): Promise<OnboardingState> {
   const profile = await syncAuthenticatedUser(user);
 
-  const [workspaceRows, sourceRows] = await runAsUser(user.id, (txn) => [
+  const [workspaceRows, sourceRows, guidedRows] = await runAsUser(user.id, (txn) => [
     txn`
       SELECT
         id,
@@ -300,10 +327,29 @@ export async function getOnboardingState(
       ORDER BY created_at DESC
       LIMIT 20
     `,
+    txn`
+      SELECT
+        workspace_id,
+        extracted_summary
+      FROM public.data_sources
+      WHERE source_type = 'guided_form'
+      ORDER BY updated_at DESC
+      LIMIT 5
+    `,
   ]);
 
   const rawWorkspace = workspaceRows?.[0] as unknown as RawWorkspaceRow | undefined;
-  const workspace = rawWorkspace ? toWorkspaceDTO(rawWorkspace) : null;
+  const guidedRow = rawWorkspace
+    ? (guidedRows as unknown as RawGuidedSummaryRow[]).find(
+        (g) => g.workspace_id === rawWorkspace.id
+      )
+    : undefined;
+  const detailedProfile = normalizeDetailedProfile(
+    parseJsonObject(guidedRow?.extracted_summary)
+  );
+  const workspace = rawWorkspace
+    ? toWorkspaceDTO(rawWorkspace, detailedProfile)
+    : null;
   const allSources = (sourceRows as unknown as RawDataSourceRow[]).map(toDataSourceDTO);
   const dataSources = workspace
     ? allSources.filter((s) => s.workspaceId === workspace.id)
@@ -656,54 +702,64 @@ export async function saveOnboardingWorkspace(
     throw new Error("Failed to save onboarding workspace");
   }
 
-  const workspace = toWorkspaceDTO(savedWorkspaceRow);
+  const workspace = toWorkspaceDTO(savedWorkspaceRow, payload.detailedProfile);
   const profile = toUserProfileDTO(savedProfileRow);
 
-  // Record/update guided narrative snapshot source when story or baseline figures exist
+  // Record/update guided narrative & structured detailedProfile snapshot under RLS
   const hasGuidedContext = Boolean(
     payload.businessStory ||
       payload.primaryGoal ||
       payload.monthlyRevenue !== null ||
-      payload.monthlyExpenses !== null
+      payload.monthlyExpenses !== null ||
+      hasDetailedProfileData(payload.detailedProfile)
   );
 
-  if (hasGuidedContext) {
-    const guidedSummary = JSON.stringify({
-      businessName: payload.businessName,
-      industry: payload.industry,
-      currency: payload.currency,
-      monthlyRevenue: payload.monthlyRevenue,
-      monthlyExpenses: payload.monthlyExpenses,
-      targetMarginPct: payload.targetMarginPct,
-      primaryGoal: payload.primaryGoal,
-    });
+  const guidedSummary = JSON.stringify({
+    businessName: payload.businessName,
+    industry: payload.industry,
+    currency: payload.currency,
+    monthlyRevenue: payload.monthlyRevenue,
+    monthlyExpenses: payload.monthlyExpenses,
+    targetMarginPct: payload.targetMarginPct,
+    primaryGoal: payload.primaryGoal,
+    detailedProfile: payload.detailedProfile,
+  });
 
-    await runAsUser(user.id, (txn) => [
-      txn`
-        DELETE FROM public.data_sources
-        WHERE workspace_id = ${workspace.id}::uuid
-          AND source_type = 'guided_form'
-      `,
-      txn`
-        INSERT INTO public.data_sources (
-          workspace_id,
-          user_id,
-          source_type,
-          file_name,
-          status,
-          extracted_summary
-        )
-        VALUES (
-          ${workspace.id}::uuid,
-          ${user.id}::uuid,
-          ${"guided_form"},
-          ${"Guided Business Profile"},
-          ${"ready_preview"},
-          ${guidedSummary}::jsonb
-        )
-      `,
-    ]);
-  }
+  await runAsUser(user.id, (txn) =>
+    hasGuidedContext
+      ? [
+          txn`
+            DELETE FROM public.data_sources
+            WHERE workspace_id = ${workspace.id}::uuid
+              AND source_type = 'guided_form'
+          `,
+          txn`
+            INSERT INTO public.data_sources (
+              workspace_id,
+              user_id,
+              source_type,
+              file_name,
+              status,
+              extracted_summary
+            )
+            VALUES (
+              ${workspace.id}::uuid,
+              ${user.id}::uuid,
+              ${"guided_form"},
+              ${"Guided Business Profile"},
+              ${"ready_preview"},
+              ${guidedSummary}::jsonb
+            )
+          `,
+        ]
+      : [
+          txn`
+            DELETE FROM public.data_sources
+            WHERE workspace_id = ${workspace.id}::uuid
+              AND source_type = 'guided_form'
+          `,
+        ]
+  );
 
   const [sourceRows] = await runAsUser(user.id, (txn) => [
     txn`

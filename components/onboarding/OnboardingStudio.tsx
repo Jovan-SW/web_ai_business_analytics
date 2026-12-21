@@ -6,18 +6,24 @@ import { motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
+  BarChart3,
   Building2,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   FileUp,
+  GitBranch,
   LayoutDashboard,
+  LineChart,
   Loader2,
   PencilLine,
+  Plus,
   Sparkles,
   Target,
+  Trash2,
   TrendingUp,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -30,6 +36,7 @@ import {
   formatMoneyCompact,
   getCurrencySymbol,
   getIndustryOption,
+  normalizeDetailedProfile,
   validateOnboardingPayload,
   type BusinessModelId,
   type CurrencyCode,
@@ -125,12 +132,114 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
   const [targetMarginRaw, setTargetMarginRaw] = useState(
     initialWs?.targetMarginPct != null ? String(initialWs.targetMarginPct) : ""
   );
+  const initialDetailed = normalizeDetailedProfile(initialWs?.detailedProfile);
+
   const [primaryGoal, setPrimaryGoal] = useState(initialWs?.primaryGoal ?? "");
   const [businessStory, setBusinessStory] = useState(
     initialWs?.businessStory ?? ""
   );
   const [keyChallenges, setKeyChallenges] = useState(
     initialWs?.keyChallenges ?? ""
+  );
+
+  // Expanded specific onboarding inputs (100% optional, strictly user-entered)
+  const [cashOnHandRaw, setCashOnHandRaw] = useState(
+    initialDetailed.cashOnHand != null ? String(initialDetailed.cashOnHand) : ""
+  );
+  const [monthlyRevenueTargetRaw, setMonthlyRevenueTargetRaw] = useState(
+    initialDetailed.monthlyRevenueTarget != null
+      ? String(initialDetailed.monthlyRevenueTarget)
+      : ""
+  );
+  const [topProductName, setTopProductName] = useState(
+    initialDetailed.topProductName ?? ""
+  );
+  const [topProductRevenueRaw, setTopProductRevenueRaw] = useState(
+    initialDetailed.topProductRevenue != null
+      ? String(initialDetailed.topProductRevenue)
+      : ""
+  );
+
+  // Cost Breakdown (powers Boxy Bar Chart & Allocation Donut)
+  const [cogsRaw, setCogsRaw] = useState(
+    initialDetailed.costBreakdown.cogs != null
+      ? String(initialDetailed.costBreakdown.cogs)
+      : ""
+  );
+  const [payrollRaw, setPayrollRaw] = useState(
+    initialDetailed.costBreakdown.payroll != null
+      ? String(initialDetailed.costBreakdown.payroll)
+      : ""
+  );
+  const [marketingRaw, setMarketingRaw] = useState(
+    initialDetailed.costBreakdown.marketing != null
+      ? String(initialDetailed.costBreakdown.marketing)
+      : ""
+  );
+  const [operationsRaw, setOperationsRaw] = useState(
+    initialDetailed.costBreakdown.operations != null
+      ? String(initialDetailed.costBreakdown.operations)
+      : ""
+  );
+
+  // 3-Month Historical Trend (powers Interactive Line Chart — empty values by default)
+  const [periodRows, setPeriodRows] = useState<
+    { periodLabel: string; revenue: string; expenses: string }[]
+  >(() =>
+    initialDetailed.recentPeriods.length > 0
+      ? initialDetailed.recentPeriods.map((p) => ({
+          periodLabel: p.periodLabel,
+          revenue: p.revenue != null ? String(p.revenue) : "",
+          expenses: p.expenses != null ? String(p.expenses) : "",
+        }))
+      : [
+          { periodLabel: "Month 1", revenue: "", expenses: "" },
+          { periodLabel: "Month 2", revenue: "", expenses: "" },
+          { periodLabel: "Month 3", revenue: "", expenses: "" },
+        ]
+  );
+
+  // Sales Channels (powers Neural Impulse Beam Hub — empty values by default)
+  const [channelRows, setChannelRows] = useState<
+    { name: string; monthlyRevenue: string }[]
+  >(() =>
+    initialDetailed.salesChannels.length > 0
+      ? initialDetailed.salesChannels.map((c) => ({
+          name: c.name,
+          monthlyRevenue: String(c.monthlyRevenue),
+        }))
+      : [
+          { name: "", monthlyRevenue: "" },
+          { name: "", monthlyRevenue: "" },
+          { name: "", monthlyRevenue: "" },
+        ]
+  );
+
+  // Customer & Order Metrics (powers Customer & Unit Economics Card)
+  const [activeCustomersRaw, setActiveCustomersRaw] = useState(
+    initialDetailed.customerMetrics.activeCustomers != null
+      ? String(initialDetailed.customerMetrics.activeCustomers)
+      : ""
+  );
+  const [newCustomersRaw, setNewCustomersRaw] = useState(
+    initialDetailed.customerMetrics.newCustomersMonthly != null
+      ? String(initialDetailed.customerMetrics.newCustomersMonthly)
+      : ""
+  );
+  const [monthlyOrdersRaw, setMonthlyOrdersRaw] = useState(
+    initialDetailed.customerMetrics.monthlyOrders != null
+      ? String(initialDetailed.customerMetrics.monthlyOrders)
+      : ""
+  );
+  const [avgOrderValueRaw, setAvgOrderValueRaw] = useState(
+    initialDetailed.customerMetrics.avgOrderValue != null
+      ? String(initialDetailed.customerMetrics.avgOrderValue)
+      : ""
+  );
+  const [repeatCustomerPctRaw, setRepeatCustomerPctRaw] = useState(
+    initialDetailed.customerMetrics.repeatCustomerPct != null
+      ? String(initialDetailed.customerMetrics.repeatCustomerPct)
+      : ""
   );
 
   // Submission & View state
@@ -151,6 +260,56 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
   const parsedRevenue = parseNumberInput(monthlyRevenueRaw);
   const parsedExpenses = parseNumberInput(monthlyExpensesRaw);
   const parsedTargetMargin = parseNumberInput(targetMarginRaw);
+  const parsedCashOnHand = parseNumberInput(cashOnHandRaw);
+  const parsedRevTarget = parseNumberInput(monthlyRevenueTargetRaw);
+  const parsedCogs = parseNumberInput(cogsRaw);
+  const parsedPayroll = parseNumberInput(payrollRaw);
+  const parsedMarketing = parseNumberInput(marketingRaw);
+  const parsedOperations = parseNumberInput(operationsRaw);
+  const parsedNewCustomers = parseNumberInput(newCustomersRaw);
+  const parsedActiveCustomers = parseNumberInput(activeCustomersRaw);
+  const parsedMonthlyOrders = parseNumberInput(monthlyOrdersRaw);
+
+  const itemizedCostSum =
+    (parsedCogs ?? 0) +
+    (parsedPayroll ?? 0) +
+    (parsedMarketing ?? 0) +
+    (parsedOperations ?? 0);
+  const hasAnyItemizedCost =
+    parsedCogs !== null ||
+    parsedPayroll !== null ||
+    parsedMarketing !== null ||
+    parsedOperations !== null;
+
+  const liveChannelSum = channelRows.reduce((sum, row) => {
+    const v = parseNumberInput(row.monthlyRevenue);
+    return sum + (row.name.trim() && v !== null && v > 0 ? v : 0);
+  }, 0);
+
+  const liveCac =
+    parsedMarketing !== null &&
+    parsedMarketing > 0 &&
+    parsedNewCustomers !== null &&
+    parsedNewCustomers > 0
+      ? Math.round(parsedMarketing / parsedNewCustomers)
+      : null;
+
+  const liveRevPerCustomer =
+    parsedRevenue !== null &&
+    parsedRevenue > 0 &&
+    parsedActiveCustomers !== null &&
+    parsedActiveCustomers > 0
+      ? Math.round(parsedRevenue / parsedActiveCustomers)
+      : null;
+
+  const liveAov =
+    parseNumberInput(avgOrderValueRaw) ??
+    (parsedRevenue !== null &&
+    parsedRevenue > 0 &&
+    parsedMonthlyOrders !== null &&
+    parsedMonthlyOrders > 0
+      ? Math.round(parsedRevenue / parsedMonthlyOrders)
+      : null);
 
   const liveProfit =
     parsedRevenue !== null && parsedExpenses !== null
@@ -159,6 +318,16 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
   const liveMarginPct =
     parsedRevenue !== null && parsedRevenue > 0 && liveProfit !== null
       ? Math.round((liveProfit / parsedRevenue) * 1000) / 10
+      : null;
+  const liveReserveMonths =
+    parsedCashOnHand !== null && parsedExpenses !== null && parsedExpenses > 0
+      ? Math.round((parsedCashOnHand / parsedExpenses) * 10) / 10
+      : null;
+  const liveTargetAttainmentPct =
+    parsedRevenue !== null &&
+    parsedRevTarget !== null &&
+    parsedRevTarget > 0
+      ? Math.round((parsedRevenue / parsedRevTarget) * 1000) / 10
       : null;
 
   const currencySymbol = getCurrencySymbol(currency);
@@ -192,7 +361,13 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
     setSubmitError(null);
 
     const hasNarrativeInput = Boolean(
-      businessStory.trim() || primaryGoal.trim() || parsedRevenue !== null
+      businessStory.trim() ||
+        primaryGoal.trim() ||
+        parsedRevenue !== null ||
+        hasAnyItemizedCost ||
+        liveChannelSum > 0 ||
+        parsedCashOnHand !== null ||
+        parsedActiveCustomers !== null
     );
     const computedMode: OnboardingMode =
       documents.length > 0 && hasNarrativeInput
@@ -214,6 +389,27 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
       primaryGoal,
       businessStory,
       keyChallenges,
+      detailedProfile: {
+        cashOnHand: cashOnHandRaw,
+        monthlyRevenueTarget: monthlyRevenueTargetRaw,
+        topProductName,
+        topProductRevenue: topProductRevenueRaw,
+        costBreakdown: {
+          cogs: cogsRaw,
+          payroll: payrollRaw,
+          marketing: marketingRaw,
+          operations: operationsRaw,
+        },
+        recentPeriods: periodRows,
+        salesChannels: channelRows,
+        customerMetrics: {
+          activeCustomers: activeCustomersRaw,
+          newCustomersMonthly: newCustomersRaw,
+          monthlyOrders: monthlyOrdersRaw,
+          avgOrderValue: avgOrderValueRaw,
+          repeatCustomerPct: repeatCustomerPctRaw,
+        },
+      },
     };
 
     const clientCheck = validateOnboardingPayload(payload, {
@@ -396,6 +592,45 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                       </dt>
                       <dd className="mt-1 text-sm font-semibold text-[#18221E]">
                         {savedWorkspace.primaryGoal}
+                      </dd>
+                    </div>
+                  )}
+                  {savedWorkspace.detailedProfile?.cashOnHand != null && (
+                    <div className="rounded-2xl border border-[#18221E]/10 bg-[#F7F5F0]/70 p-4">
+                      <dt className="text-xs font-semibold text-[#18221E]/60">
+                        Cash &amp; Bank Balance
+                      </dt>
+                      <dd className="mt-1 font-mono text-base font-bold text-[#18221E] tabular-nums">
+                        {formatMoneyCompact(
+                          savedWorkspace.detailedProfile.cashOnHand,
+                          savedWorkspace.currency
+                        )}
+                      </dd>
+                    </div>
+                  )}
+                  {(savedWorkspace.detailedProfile?.salesChannels.length ||
+                    savedWorkspace.detailedProfile?.recentPeriods.length ||
+                    savedWorkspace.detailedProfile?.customerMetrics
+                      .activeCustomers != null) && (
+                    <div className="rounded-2xl border border-[#18221E]/10 bg-[#F7F5F0]/70 p-4">
+                      <dt className="text-xs font-semibold text-[#18221E]/60">
+                        Structured Data Synced
+                      </dt>
+                      <dd className="mt-1 text-xs font-semibold text-[#134E4A]">
+                        {[
+                          savedWorkspace.detailedProfile?.salesChannels.length
+                            ? `${savedWorkspace.detailedProfile.salesChannels.length} channels`
+                            : null,
+                          savedWorkspace.detailedProfile?.recentPeriods.length
+                            ? `${savedWorkspace.detailedProfile.recentPeriods.length} periods`
+                            : null,
+                          savedWorkspace.detailedProfile?.customerMetrics
+                            .activeCustomers != null
+                            ? `${savedWorkspace.detailedProfile.customerMetrics.activeCustomers} active customers`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </dd>
                     </div>
                   )}
@@ -1077,25 +1312,806 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                         </div>
                       </div>
 
-                      {/* Derived Live Margin Strip */}
-                      {liveProfit !== null && liveMarginPct !== null && (
-                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#134E4A]/20 bg-[#E6F0EE]/60 px-4 py-3 text-sm">
-                          <span className="font-medium text-[#18221E]">
-                            Estimated monthly profit:{" "}
-                            <strong className="font-mono font-bold tabular-nums">
-                              {formatMoneyCompact(liveProfit, currency)}
-                            </strong>
-                          </span>
-                          <span
-                            className={cn(
-                              "rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums",
-                              liveMarginPct < 0
-                                ? "bg-[#C2410C]/15 text-[#9A3412]"
-                                : "bg-[#134E4A] text-white"
-                            )}
+                      {/* Cash & Monthly Revenue Target Row */}
+                      <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#18221E]/8 pt-4 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="cash-on-hand"
+                            className="block text-[13px] font-semibold text-[#18221E]"
                           >
-                            {liveMarginPct}% net margin
+                            Current cash &amp; bank balance
+                          </label>
+                          <div className="relative mt-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                            >
+                              {currencySymbol}
+                            </span>
+                            <input
+                              id="cash-on-hand"
+                              type="text"
+                              inputMode="decimal"
+                              value={cashOnHandRaw}
+                              onChange={(e) => {
+                                setCashOnHandRaw(e.target.value);
+                                clearFieldError("detailedProfile.cashOnHand");
+                              }}
+                              placeholder="450000000"
+                              aria-invalid={Boolean(
+                                fieldErrors["detailedProfile.cashOnHand"]
+                              )}
+                              className={cn(
+                                "flex h-11 w-full rounded-xl border bg-white pl-11 pr-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 transition-colors focus-visible:outline-none focus-visible:ring-3 sm:text-sm",
+                                fieldErrors["detailedProfile.cashOnHand"]
+                                  ? "border-[#C2410C] focus-visible:ring-[#C2410C]/15"
+                                  : "border-[#18221E]/15 hover:border-[#134E4A]/45 focus-visible:border-[#134E4A] focus-visible:ring-[#134E4A]/15"
+                              )}
+                            />
+                          </div>
+                          {fieldErrors["detailedProfile.cashOnHand"] && (
+                            <p role="alert" className="mt-1 text-xs font-medium text-[#C2410C]">
+                              {fieldErrors["detailedProfile.cashOnHand"]}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="monthly-rev-target"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Monthly revenue target
+                          </label>
+                          <div className="relative mt-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                            >
+                              {currencySymbol}
+                            </span>
+                            <input
+                              id="monthly-rev-target"
+                              type="text"
+                              inputMode="decimal"
+                              value={monthlyRevenueTargetRaw}
+                              onChange={(e) => {
+                                setMonthlyRevenueTargetRaw(e.target.value);
+                                clearFieldError(
+                                  "detailedProfile.monthlyRevenueTarget"
+                                );
+                              }}
+                              placeholder="200000000"
+                              aria-invalid={Boolean(
+                                fieldErrors["detailedProfile.monthlyRevenueTarget"]
+                              )}
+                              className={cn(
+                                "flex h-11 w-full rounded-xl border bg-white pl-11 pr-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 transition-colors focus-visible:outline-none focus-visible:ring-3 sm:text-sm",
+                                fieldErrors["detailedProfile.monthlyRevenueTarget"]
+                                  ? "border-[#C2410C] focus-visible:ring-[#C2410C]/15"
+                                  : "border-[#18221E]/15 hover:border-[#134E4A]/45 focus-visible:border-[#134E4A] focus-visible:ring-[#134E4A]/15"
+                              )}
+                            />
+                          </div>
+                          {fieldErrors["detailedProfile.monthlyRevenueTarget"] && (
+                            <p role="alert" className="mt-1 text-xs font-medium text-[#C2410C]">
+                              {fieldErrors["detailedProfile.monthlyRevenueTarget"]}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Derived Live Margin, Reserve & Target Strip */}
+                      {(liveProfit !== null ||
+                        liveReserveMonths !== null ||
+                        liveTargetAttainmentPct !== null) && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#134E4A]/20 bg-[#E6F0EE]/60 px-4 py-3 text-sm">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            {liveProfit !== null && (
+                              <span className="font-medium text-[#18221E]">
+                                Est. profit:{" "}
+                                <strong className="font-mono font-bold tabular-nums">
+                                  {formatMoneyCompact(liveProfit, currency)}
+                                </strong>
+                              </span>
+                            )}
+                            {liveReserveMonths !== null && (
+                              <span className="text-xs font-semibold text-[#134E4A]">
+                                Cash reserve: {liveReserveMonths} mo
+                              </span>
+                            )}
+                            {liveTargetAttainmentPct !== null && (
+                              <span className="text-xs font-semibold text-[#92400E]">
+                                Target progress: {liveTargetAttainmentPct}%
+                              </span>
+                            )}
+                          </div>
+                          {liveMarginPct !== null && (
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums",
+                                liveMarginPct < 0
+                                  ? "bg-[#C2410C]/15 text-[#9A3412]"
+                                  : "bg-[#134E4A] text-white"
+                              )}
+                            >
+                              {liveMarginPct}% net margin
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </section>
+
+                    {/* Operating Cost Breakdown (Drives Boxy Bar Chart & Allocation Donut) */}
+                    <section
+                      aria-labelledby="cost-breakdown-heading"
+                      className="rounded-2xl border border-[#18221E]/10 bg-white p-5 shadow-2xs sm:p-6"
+                    >
+                      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F0EE] text-[#134E4A]">
+                            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <h2
+                              id="cost-breakdown-heading"
+                              className="text-[16px] font-bold tracking-tight text-[#18221E]"
+                            >
+                              Monthly operating cost breakdown
+                            </h2>
+                            <p className="text-[13px] text-[#18221E]/60">
+                              Populates your dashboard Bar Chart &amp; Allocation Donut with exact cost pillars.
+                            </p>
+                          </div>
+                        </div>
+                        {hasAnyItemizedCost && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setMonthlyExpensesRaw(String(Math.round(itemizedCostSum)))
+                            }
+                            className="rounded-lg border border-[#134E4A]/25 bg-[#E6F0EE]/70 px-2.5 py-1.5 text-xs font-semibold text-[#134E4A] transition-colors hover:bg-[#E6F0EE]"
+                          >
+                            Sync sum ({formatMoneyCompact(itemizedCostSum, currency)}) to Expenses
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {[
+                          {
+                            id: "cost-cogs",
+                            key: "detailedProfile.costBreakdown.cogs",
+                            label: "COGS / raw materials & stock",
+                            placeholder: "48000000",
+                            value: cogsRaw,
+                            set: setCogsRaw,
+                          },
+                          {
+                            id: "cost-payroll",
+                            key: "detailedProfile.costBreakdown.payroll",
+                            label: "Team payroll & salaries",
+                            placeholder: "32000000",
+                            value: payrollRaw,
+                            set: setPayrollRaw,
+                          },
+                          {
+                            id: "cost-marketing",
+                            key: "detailedProfile.costBreakdown.marketing",
+                            label: "Marketing & ad spend",
+                            placeholder: "16000000",
+                            value: marketingRaw,
+                            set: setMarketingRaw,
+                          },
+                          {
+                            id: "cost-operations",
+                            key: "detailedProfile.costBreakdown.operations",
+                            label: "Rent, utilities & software ops",
+                            placeholder: "16000000",
+                            value: operationsRaw,
+                            set: setOperationsRaw,
+                          },
+                        ].map((item) => (
+                          <div key={item.id}>
+                            <label
+                              htmlFor={item.id}
+                              className="block text-[13px] font-semibold text-[#18221E]"
+                            >
+                              {item.label}
+                            </label>
+                            <div className="relative mt-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                              >
+                                {currencySymbol}
+                              </span>
+                              <input
+                                id={item.id}
+                                type="text"
+                                inputMode="decimal"
+                                value={item.value}
+                                onChange={(e) => {
+                                  item.set(e.target.value);
+                                  clearFieldError(item.key);
+                                }}
+                                placeholder={item.placeholder}
+                                aria-invalid={Boolean(fieldErrors[item.key])}
+                                className={cn(
+                                  "flex h-11 w-full rounded-xl border bg-white pl-11 pr-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 transition-colors focus-visible:outline-none focus-visible:ring-3 sm:text-sm",
+                                  fieldErrors[item.key]
+                                    ? "border-[#C2410C] focus-visible:ring-[#C2410C]/15"
+                                    : "border-[#18221E]/15 hover:border-[#134E4A]/45 focus-visible:border-[#134E4A] focus-visible:ring-[#134E4A]/15"
+                                )}
+                              />
+                            </div>
+                            {fieldErrors[item.key] && (
+                              <p role="alert" className="mt-1 text-xs font-medium text-[#C2410C]">
+                                {fieldErrors[item.key]}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+
+                    {/* 3-Month Historical Trend (Drives Interactive Line Chart) */}
+                    <section
+                      aria-labelledby="period-trend-heading"
+                      className="rounded-2xl border border-[#18221E]/10 bg-white p-5 shadow-2xs sm:p-6"
+                    >
+                      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#B45309]">
+                            <LineChart className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <h2
+                              id="period-trend-heading"
+                              className="text-[16px] font-bold tracking-tight text-[#18221E]"
+                            >
+                              Recent period history (Line Chart)
+                            </h2>
+                            <p className="text-[13px] text-[#18221E]/60">
+                              Enter your real revenue &amp; expenses for the last 2–6 periods to render your trend curve.
+                            </p>
+                          </div>
+                        </div>
+                        {periodRows.length < 6 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPeriodRows((prev) => [
+                                ...prev,
+                                {
+                                  periodLabel: `Month ${prev.length + 1}`,
+                                  revenue: "",
+                                  expenses: "",
+                                },
+                              ])
+                            }
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#18221E]/15 bg-[#F7F5F0] px-3 text-xs font-semibold text-[#18221E] transition-colors hover:border-[#134E4A] hover:bg-white"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Add period
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-3">
+                        {periodRows.map((row, idx) => {
+                          const pRev = parseNumberInput(row.revenue);
+                          const pExp = parseNumberInput(row.expenses);
+                          const pProfit =
+                            pRev !== null && pExp !== null ? pRev - pExp : null;
+                          return (
+                            <div
+                              key={idx}
+                              className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#18221E]/10 bg-[#F7F5F0]/55 p-3 sm:grid-cols-[120px_1fr_1fr_auto] sm:items-end"
+                            >
+                              <div>
+                                <label
+                                  htmlFor={`period-label-${idx}`}
+                                  className="block text-[11.5px] font-semibold text-[#18221E]/70"
+                                >
+                                  Period label
+                                </label>
+                                <input
+                                  id={`period-label-${idx}`}
+                                  type="text"
+                                  maxLength={32}
+                                  value={row.periodLabel}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setPeriodRows((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx
+                                          ? { ...item, periodLabel: nextVal }
+                                          : item
+                                      )
+                                    );
+                                    clearFieldError(
+                                      `detailedProfile.recentPeriods.${idx}.periodLabel`
+                                    );
+                                  }}
+                                  placeholder={`Oct ${idx + 1}`}
+                                  className="mt-1 flex h-10 w-full rounded-lg border border-[#18221E]/15 bg-white px-2.5 text-sm font-semibold text-[#18221E] focus-visible:border-[#134E4A] focus-visible:outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor={`period-rev-${idx}`}
+                                  className="block text-[11.5px] font-semibold text-[#18221E]/70"
+                                >
+                                  Revenue ({currencySymbol})
+                                </label>
+                                <input
+                                  id={`period-rev-${idx}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={row.revenue}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setPeriodRows((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, revenue: nextVal } : item
+                                      )
+                                    );
+                                    clearFieldError(
+                                      `detailedProfile.recentPeriods.${idx}.revenue`
+                                    );
+                                  }}
+                                  placeholder="135000000"
+                                  className="mt-1 flex h-10 w-full rounded-lg border border-[#18221E]/15 bg-white px-2.5 font-mono text-sm font-medium text-[#18221E] tabular-nums focus-visible:border-[#134E4A] focus-visible:outline-none"
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor={`period-exp-${idx}`}
+                                  className="block text-[11.5px] font-semibold text-[#18221E]/70"
+                                >
+                                  Expenses ({currencySymbol})
+                                </label>
+                                <input
+                                  id={`period-exp-${idx}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={row.expenses}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setPeriodRows((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, expenses: nextVal } : item
+                                      )
+                                    );
+                                    clearFieldError(
+                                      `detailedProfile.recentPeriods.${idx}.expenses`
+                                    );
+                                  }}
+                                  placeholder="102000000"
+                                  className="mt-1 flex h-10 w-full rounded-lg border border-[#18221E]/15 bg-white px-2.5 font-mono text-sm font-medium text-[#18221E] tabular-nums focus-visible:border-[#134E4A] focus-visible:outline-none"
+                                />
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                                {pProfit !== null && (
+                                  <span
+                                    className={cn(
+                                      "rounded-full px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums",
+                                      pProfit < 0
+                                        ? "bg-[#C2410C]/15 text-[#9A3412]"
+                                        : "bg-[#E6F0EE] text-[#134E4A]"
+                                    )}
+                                  >
+                                    {formatMoneyCompact(pProfit, currency)}
+                                  </span>
+                                )}
+                                {periodRows.length > 2 && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove period row ${idx + 1}`}
+                                    onClick={() =>
+                                      setPeriodRows((prev) =>
+                                        prev.filter((_, i) => i !== idx)
+                                      )
+                                    }
+                                    className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#18221E]/50 transition-colors hover:bg-[#C2410C]/10 hover:text-[#C2410C]"
+                                  >
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    {/* Revenue Channels & Top Product (Drives Neural Impulse Beam Hub & Star Offer) */}
+                    <section
+                      aria-labelledby="sales-channels-heading"
+                      className="rounded-2xl border border-[#18221E]/10 bg-white p-5 shadow-2xs sm:p-6"
+                    >
+                      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F0EE] text-[#134E4A]">
+                            <GitBranch className="h-4 w-4" aria-hidden="true" />
+                          </div>
+                          <div>
+                            <h2
+                              id="sales-channels-heading"
+                              className="text-[16px] font-bold tracking-tight text-[#18221E]"
+                            >
+                              Sales channels &amp; top product (Neural Pulse)
+                            </h2>
+                            <p className="text-[13px] text-[#18221E]/60">
+                              Feeds your Neural Impulse Beam Hub with exact revenue streams per channel.
+                            </p>
+                          </div>
+                        </div>
+                        {channelRows.length < 6 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setChannelRows((prev) => [
+                                ...prev,
+                                { name: "", monthlyRevenue: "" },
+                              ])
+                            }
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#18221E]/15 bg-[#F7F5F0] px-3 text-xs font-semibold text-[#18221E] transition-colors hover:border-[#134E4A] hover:bg-white"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Add channel
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {channelRows.map((ch, idx) => {
+                          const placeholders = [
+                            "Dine-In / Direct Store",
+                            "Delivery / Marketplace (Shopee, GoFood)",
+                            "B2B / Wholesale / Retainer",
+                            "Website / Social Commerce",
+                          ];
+                          return (
+                            <div
+                              key={idx}
+                              className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#18221E]/10 bg-[#F7F5F0]/55 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+                            >
+                              <div>
+                                <label
+                                  htmlFor={`channel-name-${idx}`}
+                                  className="block text-[11.5px] font-semibold text-[#18221E]/70"
+                                >
+                                  Channel {idx + 1} name
+                                </label>
+                                <input
+                                  id={`channel-name-${idx}`}
+                                  type="text"
+                                  maxLength={60}
+                                  value={ch.name}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setChannelRows((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, name: nextVal } : item
+                                      )
+                                    );
+                                    clearFieldError(
+                                      `detailedProfile.salesChannels.${idx}.name`
+                                    );
+                                  }}
+                                  placeholder={placeholders[idx % placeholders.length]}
+                                  className="mt-1 flex h-10 w-full rounded-lg border border-[#18221E]/15 bg-white px-3 text-sm font-medium text-[#18221E] focus-visible:border-[#134E4A] focus-visible:outline-none"
+                                />
+                                {fieldErrors[
+                                  `detailedProfile.salesChannels.${idx}.name`
+                                ] && (
+                                  <p role="alert" className="mt-1 text-xs font-medium text-[#C2410C]">
+                                    {
+                                      fieldErrors[
+                                        `detailedProfile.salesChannels.${idx}.name`
+                                      ]
+                                    }
+                                  </p>
+                                )}
+                              </div>
+
+                              <div>
+                                <label
+                                  htmlFor={`channel-rev-${idx}`}
+                                  className="block text-[11.5px] font-semibold text-[#18221E]/70"
+                                >
+                                  Monthly sales ({currencySymbol})
+                                </label>
+                                <input
+                                  id={`channel-rev-${idx}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={ch.monthlyRevenue}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setChannelRows((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx
+                                          ? { ...item, monthlyRevenue: nextVal }
+                                          : item
+                                      )
+                                    );
+                                    clearFieldError(
+                                      `detailedProfile.salesChannels.${idx}.monthlyRevenue`
+                                    );
+                                  }}
+                                  placeholder="65000000"
+                                  className="mt-1 flex h-10 w-full rounded-lg border border-[#18221E]/15 bg-white px-3 font-mono text-sm font-medium text-[#18221E] tabular-nums focus-visible:border-[#134E4A] focus-visible:outline-none"
+                                />
+                              </div>
+
+                              {channelRows.length > 2 && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove sales channel ${idx + 1}`}
+                                  onClick={() =>
+                                    setChannelRows((prev) =>
+                                      prev.filter((_, i) => i !== idx)
+                                    )
+                                  }
+                                  className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-[#18221E]/50 transition-colors hover:bg-[#C2410C]/10 hover:text-[#C2410C]"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {liveChannelSum > 0 && (
+                        <p className="mt-2.5 text-xs font-semibold text-[#134E4A]">
+                          Combined channel revenue:{" "}
+                          <span className="font-mono">
+                            {formatMoneyCompact(liveChannelSum, currency)}
                           </span>
+                        </p>
+                      )}
+
+                      {/* Top Product / Best-Seller Offer */}
+                      <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#18221E]/8 pt-4 sm:grid-cols-2">
+                        <div>
+                          <label
+                            htmlFor="top-product-name"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Top product or flagship service
+                          </label>
+                          <input
+                            id="top-product-name"
+                            type="text"
+                            maxLength={100}
+                            value={topProductName}
+                            onChange={(e) => setTopProductName(e.target.value)}
+                            placeholder="e.g. Signature Iced Latte or Pro Plan"
+                            className="mt-1.5 flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white px-3.5 text-base font-medium text-[#18221E] placeholder:font-normal placeholder:text-[#18221E]/40 transition-colors hover:border-[#134E4A]/45 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="top-product-rev"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Top product monthly sales
+                          </label>
+                          <div className="relative mt-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                            >
+                              {currencySymbol}
+                            </span>
+                            <input
+                              id="top-product-rev"
+                              type="text"
+                              inputMode="decimal"
+                              value={topProductRevenueRaw}
+                              onChange={(e) => {
+                                setTopProductRevenueRaw(e.target.value);
+                                clearFieldError("detailedProfile.topProductRevenue");
+                              }}
+                              placeholder="42000000"
+                              className="flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white pl-11 pr-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 transition-colors hover:border-[#134E4A]/45 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Customer, Order & Unit Economics Section */}
+                    <section
+                      aria-labelledby="customer-metrics-heading"
+                      className="rounded-2xl border border-[#18221E]/10 bg-white p-5 shadow-2xs sm:p-6"
+                    >
+                      <div className="mb-5 flex items-center gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#B45309]">
+                          <Users className="h-4 w-4" aria-hidden="true" />
+                        </div>
+                        <div>
+                          <h2
+                            id="customer-metrics-heading"
+                            className="text-[16px] font-bold tracking-tight text-[#18221E]"
+                          >
+                            Customers, orders &amp; retention
+                          </h2>
+                          <p className="text-[13px] text-[#18221E]/60">
+                            Powers your Unit Economics card (AOV, ARPU, Repeat Rate &amp; real CAC).
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <div>
+                          <label
+                            htmlFor="active-customers"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Active customers / mo
+                          </label>
+                          <input
+                            id="active-customers"
+                            type="text"
+                            inputMode="numeric"
+                            value={activeCustomersRaw}
+                            onChange={(e) => {
+                              setActiveCustomersRaw(e.target.value);
+                              clearFieldError(
+                                "detailedProfile.customerMetrics.activeCustomers"
+                              );
+                            }}
+                            placeholder="1250"
+                            className="mt-1.5 flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white px-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="new-customers"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            New customers / mo
+                          </label>
+                          <input
+                            id="new-customers"
+                            type="text"
+                            inputMode="numeric"
+                            value={newCustomersRaw}
+                            onChange={(e) => {
+                              setNewCustomersRaw(e.target.value);
+                              clearFieldError(
+                                "detailedProfile.customerMetrics.newCustomersMonthly"
+                              );
+                            }}
+                            placeholder="320"
+                            className="mt-1.5 flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white px-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="monthly-orders"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Orders / transactions / mo
+                          </label>
+                          <input
+                            id="monthly-orders"
+                            type="text"
+                            inputMode="numeric"
+                            value={monthlyOrdersRaw}
+                            onChange={(e) => {
+                              setMonthlyOrdersRaw(e.target.value);
+                              clearFieldError(
+                                "detailedProfile.customerMetrics.monthlyOrders"
+                              );
+                            }}
+                            placeholder="2400"
+                            className="mt-1.5 flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white px-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="avg-order-value"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Avg. order value (optional)
+                          </label>
+                          <div className="relative mt-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                            >
+                              {currencySymbol}
+                            </span>
+                            <input
+                              id="avg-order-value"
+                              type="text"
+                              inputMode="decimal"
+                              value={avgOrderValueRaw}
+                              onChange={(e) => {
+                                setAvgOrderValueRaw(e.target.value);
+                                clearFieldError(
+                                  "detailedProfile.customerMetrics.avgOrderValue"
+                                );
+                              }}
+                              placeholder="62500"
+                              className="flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white pl-11 pr-3.5 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="repeat-customer-pct"
+                            className="block text-[13px] font-semibold text-[#18221E]"
+                          >
+                            Repeat customer rate
+                          </label>
+                          <div className="relative mt-1.5">
+                            <input
+                              id="repeat-customer-pct"
+                              type="text"
+                              inputMode="decimal"
+                              value={repeatCustomerPctRaw}
+                              onChange={(e) => {
+                                setRepeatCustomerPctRaw(e.target.value);
+                                clearFieldError(
+                                  "detailedProfile.customerMetrics.repeatCustomerPct"
+                                );
+                              }}
+                              placeholder="42"
+                              className="flex h-11 w-full rounded-xl border border-[#18221E]/15 bg-white pl-3.5 pr-9 font-mono text-base font-medium text-[#18221E] tabular-nums placeholder:font-sans placeholder:font-normal placeholder:text-[#18221E]/38 focus-visible:border-[#134E4A] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#134E4A]/15 sm:text-sm"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center font-mono text-xs font-semibold text-[#18221E]/55"
+                            >
+                              %
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {(liveAov !== null ||
+                        liveRevPerCustomer !== null ||
+                        liveCac !== null) && (
+                        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-[#18221E]/10 bg-[#F7F5F0] px-4 py-2.5 text-xs font-semibold text-[#18221E]">
+                          {liveAov !== null && (
+                            <span>
+                              AOV:{" "}
+                              <strong className="font-mono text-[#134E4A]">
+                                {formatMoneyCompact(liveAov, currency)}
+                              </strong>
+                            </span>
+                          )}
+                          {liveRevPerCustomer !== null && (
+                            <span>
+                              Rev/Customer:{" "}
+                              <strong className="font-mono text-[#134E4A]">
+                                {formatMoneyCompact(liveRevPerCustomer, currency)}
+                              </strong>
+                            </span>
+                          )}
+                          {liveCac !== null && (
+                            <span>
+                              Est. CAC (Ads ÷ New):{" "}
+                              <strong className="font-mono text-[#B45309]">
+                                {formatMoneyCompact(liveCac, currency)}
+                              </strong>
+                            </span>
+                          )}
                         </div>
                       )}
                     </section>

@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -20,13 +21,33 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { ArrowUp, Check, Info, Sparkles, X } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUp,
+  Award,
+  BarChart3,
+  FileText,
+  Info,
+  Pause,
+  PencilLine,
+  Play,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import Link from "next/link";
 import {
   formatIntDeterministic,
   formatMoneyFull,
   formatMoneyShort,
   type AllocationSegment,
+  type CashAndTargetSummary,
+  type CustomerUnitEconomics,
   type FinancialBarItem,
+  type SalesChannelStream,
 } from "@/lib/dashboard/derive-dashboard";
 import type { FinancialPeriodPointDTO } from "@/lib/onboarding/ai-types";
 import type { CurrencyCode } from "@/lib/onboarding/schema";
@@ -45,7 +66,7 @@ const fillY = (value: number, max: number) => {
 /* ── Brand Mark ──────────────────────────────────────────────────────────── */
 export function JovixLogoMark({ className = "h-5 w-5" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={`jv-logo-mark ${className}`} aria-hidden="true">
       <rect x="3.5" y="3.5" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.92" />
       <rect x="13.3" y="3.5" width="7.2" height="7.2" rx="2" fill="#F59E0B" />
       <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.45" />
@@ -239,7 +260,7 @@ export function DeltaPill({
 export function InfoDot({ text }: { text: string }) {
   return (
     <span
-      className="jv-faint inline-grid place-items-center rounded-full"
+      className="jv-faint jv-info-dot inline-grid place-items-center rounded-full"
       tabIndex={0}
       role="note"
       aria-label={text}
@@ -317,7 +338,7 @@ export function Segmented<T extends string>({
             aria-pressed={tabs ? undefined : isOn}
             tabIndex={tabs && !isOn ? -1 : 0}
             onClick={() => onChange(it.id)}
-            className={`relative z-[1] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors ${
+            className={`jv-seg-btn relative z-[1] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors ${
               small ? "h-8 px-3 text-xs" : "h-9 px-3.5 text-[12.5px]"
             } ${isOn ? "" : "jv-muted hover:text-[var(--jv-text)]"}`}
           >
@@ -340,7 +361,7 @@ export function Segmented<T extends string>({
   );
 }
 
-/* ── Corbel Dual-Edge Sliding Pill Tabs ──────────────────────────────────── */
+/* ── Liquid Gooey Dual-Edge Sliding Pill Tabs (Top Navigation) ───────────── */
 export interface PillTabItem<T extends string> {
   id: T;
   label: string;
@@ -358,7 +379,12 @@ export function PillTabs<T extends string>({
   onSelect: (v: T) => void;
   label: string;
 }) {
+  const navRef = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
+  const gooId = `jv-tab-goo-${useId().replace(/:/g, "")}`;
+  const reduce = useReducedMotion();
+
+  // Active pill bounds
   const left = useMotionValue(0);
   const right = useMotionValue(0);
   const top = useMotionValue(0);
@@ -369,62 +395,199 @@ export function PillTabs<T extends string>({
     ([l, r, t, b]) => `inset(${t}px ${r}px ${b}px ${l}px round 999px)`
   );
   const prev = useRef<[number, number] | null>(null);
-  const reduce = useReducedMotion();
+
+  // Liquid hover droplet bounds (asymmetric viscous leading/trailing edges)
+  const hLeft = useMotionValue(0);
+  const hRight = useMotionValue(0);
+  const hTop = useMotionValue(0);
+  const hBottom = useMotionValue(0);
+  const hOpacity = useMotionValue(0);
+  const hClip = useTransform(
+    [hLeft, hRight, hTop, hBottom],
+    ([l, r, t, b]) => `inset(${t}px ${r}px ${b}px ${l}px round 999px)`
+  );
+
+  // Secondary trailing liquid micro-droplet inside the SVG gooey stage
+  const trailX = useMotionValue(0);
+  const trailY = useMotionValue(0);
+  const trailOpacity = useMotionValue(0);
+
+  const [hoveredId, setHoveredId] = useState<T | null>(null);
+  const prevHover = useRef<[number, number] | null>(null);
+
+  const measureTab = useCallback((tabId: T) => {
+    const box = track.current;
+    if (!box) return null;
+    const el = box.querySelector<HTMLElement>(`[data-tab="${tabId}"]`);
+    if (!el || !el.offsetWidth) return null;
+    const W = box.scrollWidth;
+    const H = box.offsetHeight;
+    return {
+      L: el.offsetLeft,
+      R: W - (el.offsetLeft + el.offsetWidth),
+      T: el.offsetTop,
+      B: H - (el.offsetTop + el.offsetHeight),
+      cx: el.offsetLeft + el.offsetWidth / 2,
+      cy: el.offsetTop + el.offsetHeight / 2,
+    };
+  }, []);
 
   const place = useCallback(
     (animated: boolean) => {
-      const box = track.current;
-      if (!box) return;
-      const el = box.querySelector<HTMLElement>(`[data-tab="${value}"]`);
-      if (!el || !el.offsetWidth) {
+      const m = measureTab(value);
+      if (!m) {
         animate(opacity, 0, { duration: 0.2 });
         prev.current = null;
         return;
       }
-      const W = box.scrollWidth;
-      const H = box.offsetHeight;
-      const L0 = el.offsetLeft;
-      const R0 = W - (el.offsetLeft + el.offsetWidth);
-      top.set(el.offsetTop);
-      bottom.set(H - (el.offsetTop + el.offsetHeight));
+      top.set(m.T);
+      bottom.set(m.B);
 
       const p = prev.current;
-      prev.current = [L0, R0];
+      prev.current = [m.L, m.R];
       if (!animated || reduce || !p) {
-        left.set(L0);
-        right.set(R0);
+        left.set(m.L);
+        right.set(m.R);
         animate(opacity, 1, { duration: p || !animated ? 0 : 0.22 });
+        if (!prevHover.current) {
+          hLeft.set(m.L);
+          hRight.set(m.R);
+          hTop.set(m.T);
+          hBottom.set(m.B);
+          trailX.set(m.cx - 12);
+          trailY.set(m.cy - 12);
+          prevHover.current = [m.L, m.R];
+        }
         return;
       }
       animate(opacity, 1, { duration: 0.18 });
-      const movingRight = L0 > p[0];
-      animate(left, L0, {
-        duration: movingRight ? 0.52 : 0.34,
+      const movingRight = m.L > p[0];
+      animate(left, m.L, {
+        duration: movingRight ? 0.52 : 0.32,
         ease: movingRight ? IN_OUT : SETTLE,
       });
-      animate(right, R0, {
-        duration: movingRight ? 0.34 : 0.52,
+      animate(right, m.R, {
+        duration: movingRight ? 0.32 : 0.52,
         ease: movingRight ? SETTLE : IN_OUT,
       });
     },
-    [value, reduce, left, right, top, bottom, opacity]
+    [
+      value,
+      reduce,
+      measureTab,
+      left,
+      right,
+      top,
+      bottom,
+      opacity,
+      hLeft,
+      hRight,
+      hTop,
+      hBottom,
+      trailX,
+      trailY,
+    ]
+  );
+
+  // Liquid hover droplet gliding & metaball fusion toward hovered tab (or merging back to active)
+  const placeHover = useCallback(
+    (targetId: T | null, animated: boolean) => {
+      const resolvedId = targetId ?? value;
+      const m = measureTab(resolvedId);
+      if (!m) return;
+      hTop.set(m.T);
+      hBottom.set(m.B);
+
+      const p = prevHover.current;
+      prevHover.current = [m.L, m.R];
+
+      const isActiveHover = targetId !== null;
+      if (!animated || reduce || !p) {
+        hLeft.set(m.L);
+        hRight.set(m.R);
+        trailX.set(m.cx - 12);
+        trailY.set(m.cy - 12);
+        hOpacity.set(isActiveHover ? 1 : 0);
+        trailOpacity.set(isActiveHover ? 0.95 : 0);
+        return;
+      }
+
+      const movingRight = m.L > p[0];
+      // Viscous asymmetric stretch: leading edge leads fast, trailing edge pulls a liquid neck
+      animate(hLeft, m.L, {
+        duration: movingRight ? 0.48 : 0.24,
+        ease: movingRight ? IN_OUT : EXPO,
+      });
+      animate(hRight, m.R, {
+        duration: movingRight ? 0.24 : 0.48,
+        ease: movingRight ? EXPO : IN_OUT,
+      });
+      animate(hOpacity, isActiveHover ? 1 : 0, {
+        duration: isActiveHover ? 0.2 : 0.32,
+        ease: SETTLE,
+      });
+      animate(trailX, m.cx - 12, {
+        type: "spring",
+        stiffness: 170,
+        damping: 20,
+        mass: 0.9,
+      });
+      animate(trailY, m.cy - 12, {
+        type: "spring",
+        stiffness: 220,
+        damping: 22,
+      });
+      animate(trailOpacity, isActiveHover ? 0.95 : 0, {
+        duration: isActiveHover ? 0.18 : 0.3,
+      });
+    },
+    [
+      value,
+      reduce,
+      measureTab,
+      hLeft,
+      hRight,
+      hTop,
+      hBottom,
+      hOpacity,
+      trailX,
+      trailY,
+      trailOpacity,
+    ]
   );
 
   useLayoutEffect(() => {
     place(true);
   }, [place]);
 
+  useLayoutEffect(() => {
+    placeHover(hoveredId, true);
+  }, [hoveredId, placeHover]);
+
   useEffect(() => {
     const box = track.current;
     if (!box) return;
-    const ro = new ResizeObserver(() => place(false));
+    const ro = new ResizeObserver(() => {
+      place(false);
+      placeHover(hoveredId, false);
+    });
     ro.observe(box);
     return () => ro.disconnect();
-  }, [place]);
+  }, [place, placeHover, hoveredId]);
 
-  const renderRow = (isOverlay: boolean) =>
+  const handleTrackPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const nav = navRef.current;
+    const box = track.current ?? nav;
+    if (!nav || !box) return;
+    const rect = box.getBoundingClientRect();
+    nav.style.setProperty("--lx", `${Math.round(e.clientX - rect.left)}px`);
+    nav.style.setProperty("--ly", `${Math.round(e.clientY - rect.top)}px`);
+  };
+
+  const renderRow = (mode: "base" | "hoverOverlay" | "activeOverlay") =>
     items.map((it) => {
       const isOn = it.id === value;
+      const isOverlay = mode !== "base";
       const cls =
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13.5px] font-semibold";
       const inner = (
@@ -432,9 +595,9 @@ export function PillTabs<T extends string>({
           {it.label}
           {typeof it.count === "number" && it.count > 0 && (
             <span
-              className={`jv-nav-badge min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4 ${
+              className={`jv-nav-badge min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold leading-4 transition-transform ${
                 isOverlay
-                  ? "bg-white/20 [.jv[data-theme=dark]_&]:bg-black/20"
+                  ? "bg-white/24 [.jv[data-theme=dark]_&]:bg-black/22"
                   : "jv-well"
               }`}
             >
@@ -454,6 +617,8 @@ export function PillTabs<T extends string>({
           type="button"
           data-tab={it.id}
           aria-current={isOn ? "page" : undefined}
+          onPointerEnter={() => setHoveredId(it.id)}
+          onFocus={() => setHoveredId(it.id)}
           onClick={() => onSelect(it.id)}
           className={`jv-tabs-pill ${cls} relative z-[1] transition-colors ${
             isOn ? "" : "jv-muted hover:text-[var(--jv-text)]"
@@ -466,20 +631,416 @@ export function PillTabs<T extends string>({
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
-      className="jv-tabs-track jv-noscroll min-w-0 max-w-full overflow-x-auto rounded-full bg-[var(--jv-glass)] shadow-[inset_0_0_0_1px_var(--jv-rim)] backdrop-blur-md"
+      onPointerMove={handleTrackPointerMove}
+      onPointerLeave={() => setHoveredId(null)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setHoveredId(null);
+        }
+      }}
+      className="jv-tabs-track jv-noscroll relative min-w-0 max-w-full overflow-x-auto rounded-full bg-[var(--jv-glass)] shadow-[inset_0_0_0_1px_var(--jv-rim)] backdrop-blur-md"
     >
+      {/* Hidden SVG Gooey Liquid Metaball Filter */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute h-0 w-0"
+        focusable="false"
+      >
+        <defs>
+          <filter
+            id={gooId}
+            x="-35%"
+            y="-60%"
+            width="170%"
+            height="220%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur" />
+            <feColorMatrix
+              in="blur"
+              mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -8"
+              result="goo"
+            />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+      </svg>
+
       <div ref={track} className="relative flex w-max gap-0.5 p-1">
-        {renderRow(false)}
+        {/* Layer 0: Gooey Liquid Fusion Stage (Active Pill + Stretching Hover Droplet + Trailing Bead) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-full"
+        >
+          <div
+            className="relative h-full w-full"
+            style={{ filter: reduce ? undefined : `url(#${gooId})` }}
+          >
+            {/* Active anchor liquid pill */}
+            <motion.span
+              className="jv-tabs-liquid-active absolute rounded-full"
+              style={{ left, right, top, bottom, opacity }}
+            />
+            {/* Stretching liquid hover droplet that merges & splits with active pill */}
+            <motion.span
+              className="jv-tabs-liquid-hover absolute rounded-full"
+              style={{
+                left: hLeft,
+                right: hRight,
+                top: hTop,
+                bottom: hBottom,
+                opacity: hOpacity,
+              }}
+            />
+            {/* Trailing liquid micro-droplet for fluid splash momentum */}
+            <motion.span
+              className="jv-tabs-liquid-hover absolute h-6 w-6 rounded-full"
+              style={{
+                x: trailX,
+                y: trailY,
+                opacity: trailOpacity,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Layer 1: Interactive Base Buttons */}
+        {renderRow("base")}
+
+        {/* Layer 2: Sharp Inverted Text Overlay for Liquid Hover Pill */}
         <motion.span
           aria-hidden="true"
-          className="jv-tabs-active pointer-events-none absolute inset-0 z-[2] flex gap-0.5 bg-[var(--jv-pill)] p-1 text-[var(--jv-on-pill)]"
+          className="pointer-events-none absolute inset-0 z-[2] flex gap-0.5 p-1 text-[var(--jv-on-pill)]"
+          style={{ clipPath: hClip, opacity: hOpacity }}
+        >
+          {renderRow("hoverOverlay")}
+        </motion.span>
+
+        {/* Layer 3: Sharp Inverted Text Overlay for Active Pill (background drawn seamlessly in Layer 0) */}
+        <motion.span
+          aria-hidden="true"
+          className="jv-tabs-active pointer-events-none absolute inset-0 z-[3] flex gap-0.5 p-1 text-[var(--jv-on-pill)]"
           style={{ clipPath: clip, opacity }}
         >
-          {renderRow(true)}
+          {renderRow("activeOverlay")}
         </motion.span>
+
+        {/* Layer 4: Live Pointer-Tracking Liquid Caustic Reflection on Top of Both Pills */}
+        <motion.span
+          aria-hidden="true"
+          className="jv-tabs-liquid-caustic pointer-events-none absolute inset-0 z-[4] rounded-full"
+          style={{ clipPath: hClip, opacity: hOpacity }}
+        />
       </div>
     </nav>
+  );
+}
+
+/* ── Liquid Gooey Floating Side Dock (Left Vertical / Mobile Bottom Pill) ─ */
+interface DockBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export function LiquidDock({
+  activeKey,
+  hoveredKey,
+  onHoverLeave,
+  ariaLabel,
+  className,
+  children,
+}: {
+  activeKey: string;
+  hoveredKey: string | null;
+  onHoverLeave: () => void;
+  ariaLabel: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const dockRef = useRef<HTMLElement>(null);
+  const gooId = `jv-dock-goo-${useId().replace(/:/g, "")}`;
+  const reduce = useReducedMotion();
+
+  // MotionValues keep dock liquid physics 60fps with zero React state churn
+  const activeX = useMotionValue(0);
+  const activeY = useMotionValue(0);
+  const activeW = useMotionValue(44);
+  const activeH = useMotionValue(44);
+  const activeOp = useMotionValue(0);
+
+  const hoverX = useMotionValue(0);
+  const hoverY = useMotionValue(0);
+  const hoverW = useMotionValue(44);
+  const hoverH = useMotionValue(44);
+  const hoverOp = useMotionValue(0);
+  const hoverScaleX = useMotionValue(1);
+  const hoverScaleY = useMotionValue(1);
+
+  const trailX = useMotionValue(0);
+  const trailY = useMotionValue(0);
+  const trailOp = useMotionValue(0);
+
+  const glintOp = useMotionValue(0);
+  const hasInit = useRef(false);
+
+  const measureItem = useCallback((key: string): DockBox | null => {
+    const dock = dockRef.current;
+    if (!dock) return null;
+    const el = dock.querySelector<HTMLElement>(`[data-dock-item="${key}"]`);
+    if (!el || !el.offsetWidth || !el.offsetHeight) return null;
+    let x = 0;
+    let y = 0;
+    let cur: HTMLElement | null = el;
+    while (cur && cur !== dock) {
+      x += cur.offsetLeft;
+      y += cur.offsetTop;
+      cur = cur.offsetParent as HTMLElement | null;
+    }
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  }, []);
+
+  const syncDock = useCallback(
+    (animated: boolean) => {
+      const dock = dockRef.current;
+      if (!dock) return;
+      const vertical = dock.offsetHeight >= dock.offsetWidth;
+      const a = measureItem(activeKey);
+      const h = hoveredKey ? measureItem(hoveredKey) : null;
+      const target = h ?? a;
+      const isHovering = h !== null;
+
+      if (!a || !target) return;
+
+      const instant = !animated || reduce || !hasInit.current;
+      hasInit.current = true;
+
+      if (instant) {
+        activeX.set(a.x + 1);
+        activeY.set(a.y + 1);
+        activeW.set(Math.max(0, a.w - 2));
+        activeH.set(Math.max(0, a.h - 2));
+        activeOp.set(1);
+
+        hoverX.set(target.x);
+        hoverY.set(target.y);
+        hoverW.set(target.w);
+        hoverH.set(target.h);
+        hoverOp.set(isHovering ? 1 : 0);
+        hoverScaleX.set(1);
+        hoverScaleY.set(1);
+
+        trailX.set(target.x + target.w / 2 - 10);
+        trailY.set(target.y + target.h / 2 - 10);
+        trailOp.set(isHovering ? 0.95 : 0);
+
+        glintOp.set(isHovering ? 1 : 0.62);
+        return;
+      }
+
+      const springMain = {
+        type: "spring" as const,
+        stiffness: 350,
+        damping: 24,
+        mass: 0.72,
+      };
+      const springTrail = {
+        type: "spring" as const,
+        stiffness: 175,
+        damping: 19,
+        mass: 0.95,
+      };
+
+      animate(activeX, a.x + 1, {
+        type: "spring",
+        stiffness: 320,
+        damping: 26,
+        mass: 0.8,
+      });
+      animate(activeY, a.y + 1, {
+        type: "spring",
+        stiffness: 320,
+        damping: 26,
+        mass: 0.8,
+      });
+      animate(activeW, Math.max(0, a.w - 2), { duration: 0.25, ease: EXPO });
+      animate(activeH, Math.max(0, a.h - 2), { duration: 0.25, ease: EXPO });
+      animate(activeOp, 1, { duration: 0.2 });
+
+      animate(hoverX, target.x, springMain);
+      animate(hoverY, target.y, springMain);
+      animate(hoverW, target.w, { duration: 0.24, ease: EXPO });
+      animate(hoverH, target.h, { duration: 0.24, ease: EXPO });
+      animate(hoverOp, isHovering ? 1 : 0, {
+        duration: isHovering ? 0.16 : 0.3,
+        ease: SETTLE,
+      });
+
+      if (isHovering) {
+        animate(
+          hoverScaleX,
+          vertical ? [1, 0.82, 1.08, 1] : [1, 1.32, 0.93, 1],
+          { duration: 0.44, ease: EXPO }
+        );
+        animate(
+          hoverScaleY,
+          vertical ? [1, 1.32, 0.93, 1] : [1, 0.82, 1.08, 1],
+          { duration: 0.44, ease: EXPO }
+        );
+      } else {
+        animate(hoverScaleX, 0.82, { duration: 0.26, ease: SETTLE });
+        animate(hoverScaleY, 0.82, { duration: 0.26, ease: SETTLE });
+      }
+
+      animate(trailX, target.x + target.w / 2 - 10, springTrail);
+      animate(trailY, target.y + target.h / 2 - 10, springTrail);
+      animate(trailOp, isHovering ? 0.95 : 0, {
+        duration: isHovering ? 0.18 : 0.28,
+      });
+      animate(glintOp, isHovering ? 1 : 0.62, { duration: 0.22 });
+    },
+    [
+      activeKey,
+      hoveredKey,
+      reduce,
+      measureItem,
+      activeX,
+      activeY,
+      activeW,
+      activeH,
+      activeOp,
+      hoverX,
+      hoverY,
+      hoverW,
+      hoverH,
+      hoverOp,
+      hoverScaleX,
+      hoverScaleY,
+      trailX,
+      trailY,
+      trailOp,
+      glintOp,
+    ]
+  );
+
+  useLayoutEffect(() => {
+    syncDock(true);
+  }, [syncDock]);
+
+  useEffect(() => {
+    const dock = dockRef.current;
+    if (!dock) return;
+    const ro = new ResizeObserver(() => syncDock(false));
+    ro.observe(dock);
+    return () => ro.disconnect();
+  }, [syncDock]);
+
+  return (
+    <aside
+      ref={dockRef}
+      aria-label={ariaLabel}
+      onPointerLeave={onHoverLeave}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          onHoverLeave();
+        }
+      }}
+      className={className}
+    >
+      {/* Hidden SVG Metaball Gooey Filter */}
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute h-0 w-0"
+        focusable="false"
+      >
+        <defs>
+          <filter
+            id={gooId}
+            x="-45%"
+            y="-45%"
+            width="190%"
+            height="190%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="blur" />
+            <feColorMatrix
+              in="blur"
+              mode="matrix"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -8"
+              result="goo"
+            />
+            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* Clipped Background Liquid Stage (keeps .jv-tipr & popovers 100% unclipped) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden rounded-full"
+      >
+        <div
+          className="relative h-full w-full"
+          style={{ filter: reduce ? undefined : `url(#${gooId})` }}
+        >
+          {/* Active anchor liquid orb */}
+          <motion.span
+            className="jv-dock-liquid-active absolute left-0 top-0 rounded-full"
+            style={{
+              x: activeX,
+              y: activeY,
+              width: activeW,
+              height: activeH,
+              opacity: activeOp,
+            }}
+          />
+
+          {/* Gliding hover liquid orb that elongates & fuses with the active orb */}
+          <motion.span
+            className="jv-dock-liquid-hover absolute left-0 top-0 rounded-full"
+            style={{
+              x: hoverX,
+              y: hoverY,
+              width: hoverW,
+              height: hoverH,
+              opacity: hoverOp,
+              scaleX: hoverScaleX,
+              scaleY: hoverScaleY,
+            }}
+          />
+
+          {/* Trailing viscous liquid droplet for physical momentum splash */}
+          {!reduce && (
+            <motion.span
+              className="jv-dock-liquid-hover absolute left-0 top-0 h-5 w-5 rounded-full"
+              style={{
+                x: trailX,
+                y: trailY,
+                opacity: trailOp,
+              }}
+            />
+          )}
+        </div>
+
+        {/* Crisp Glass Specular Glint Layer (outside gooey filter so edges stay sharp) */}
+        <motion.span
+          className="jv-dock-liquid-glint absolute left-0 top-0 z-[1] rounded-full"
+          style={{
+            x: hoverX,
+            y: hoverY,
+            width: hoverW,
+            height: hoverH,
+            opacity: glintOp,
+          }}
+        />
+      </div>
+
+      {children}
+    </aside>
   );
 }
 
@@ -536,6 +1097,7 @@ export function Land({
   return (
     <Comp
       aria-label={label}
+      data-jv-hover="true"
       className={className}
       initial={{ opacity: 0, y: 20, scale: 0.99 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -600,11 +1162,13 @@ export function KpiTile({
 
   return (
     <motion.article
+      data-jv-hover="true"
       className={`jv-tile ${toneClass} grid min-w-0 gap-3 px-5 pb-4 pt-[18px] max-sm:gap-2 max-sm:p-3.5`}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, ease: SETTLE, delay: 0.16 + i * 0.07 }}
-      whileHover={{ y: -3, transition: { duration: 0.35, ease: SETTLE } }}
+      whileHover={{ y: -6, scale: 1.018, transition: { duration: 0.28, ease: EXPO } }}
+      whileTap={{ scale: 0.99 }}
     >
       <h2 className="jv-muted flex items-center gap-1.5 text-[12.5px] font-semibold">
         <span className="truncate">{label}</span>
@@ -612,7 +1176,7 @@ export function KpiTile({
       </h2>
       <div className="flex items-end justify-between gap-2.5">
         <div className="grid min-w-0 gap-1.5">
-          <p className="truncate whitespace-nowrap text-[24px] font-bold leading-[1.1] tracking-[-0.028em] sm:text-[26px]">
+          <p className="jv-kpi-val truncate whitespace-nowrap text-[24px] font-bold leading-[1.1] tracking-[-0.028em] sm:text-[26px]">
             {value === null ? (
               "—"
             ) : (
@@ -633,15 +1197,20 @@ export function KpiTile({
       <button
         type="button"
         onClick={onMore}
-        className="jv-muted inline-flex w-full items-center gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:text-xs"
+        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[12.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:text-xs"
       >
-        {moreLabel}
+        <span className="truncate">{moreLabel}</span>
+        <ArrowRight
+          size={13}
+          aria-hidden="true"
+          className="jv-kpi-cta-arrow shrink-0 opacity-70"
+        />
       </button>
     </motion.article>
   );
 }
 
-/* ── Mini Tile Visualizations ────────────────────────────────────────────── */
+/* ── Mini Tile Visualizations (Crisp Boxy Kotak Geometry + Active Hover) ─── */
 export function MiniBars({
   values,
   delay = 0.3,
@@ -656,7 +1225,7 @@ export function MiniBars({
         {[0, 1, 2].map((idx) => (
           <span
             key={idx}
-            className="jv-well relative w-[13px] overflow-hidden rounded-[5px]"
+            className="jv-well relative w-[13px] overflow-hidden rounded-none"
           />
         ))}
       </span>
@@ -669,14 +1238,17 @@ export function MiniBars({
       {realValues.map((v, idx) => (
         <span
           key={idx}
-          className="jv-well relative w-[13px] overflow-hidden rounded-[5px]"
+          className="jv-well relative w-[13px] overflow-hidden rounded-none"
         >
           <motion.span
-            className="absolute inset-0 rounded-[5px]"
-            style={{
-              background:
-                idx === 0 ? "var(--jv-primary)" : "var(--jv-c2)",
-            }}
+            className="jv-mini-bar-fill absolute inset-0 rounded-none"
+            style={
+              {
+                background:
+                  idx === 0 ? "var(--jv-primary)" : "var(--jv-c2)",
+                "--jv-idx": idx,
+              } as CSSProperties
+            }
             initial={{ y: "100%" }}
             animate={{ y: `${fillY(v * 0.94, max)}%` }}
             transition={{ duration: 0.95, ease: EXPO, delay: delay + idx * 0.08 }}
@@ -705,9 +1277,9 @@ export function MiniSpark({
         : 0;
     return (
       <span className="flex h-[40px] w-[74px] flex-col justify-end gap-1.5">
-        <span className="jv-well relative h-2.5 w-full overflow-hidden rounded-full">
+        <span className="jv-well relative h-2.5 w-full overflow-hidden rounded-none">
           <motion.span
-            className="absolute inset-y-0 left-0 rounded-full"
+            className="jv-mini-bar-fill absolute inset-y-0 left-0 rounded-none"
             style={{
               background:
                 ratioPct !== null && ratioPct !== undefined && ratioPct < 0
@@ -736,7 +1308,7 @@ export function MiniSpark({
   const end = xy[xy.length - 1] ?? [74, 18];
 
   return (
-    <svg viewBox="0 0 78 40" className="h-10 w-[78px] overflow-visible">
+    <svg viewBox="0 0 78 40" className="jv-mini-spark h-10 w-[78px] overflow-visible">
       <defs>
         <linearGradient id={`${id}spark`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" style={{ stopColor: "var(--jv-c1)", stopOpacity: 0.28 }} />
@@ -755,19 +1327,29 @@ export function MiniSpark({
         fill="none"
         stroke="var(--jv-c1)"
         strokeWidth={2.2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
         transition={{ duration: 1.15, ease: IN_OUT, delay }}
       />
-      <motion.circle
+      <circle
         cx={round2(end[0])}
         cy={round2(end[1])}
-        r={3.1}
+        r={5.8}
+        fill="none"
+        stroke="var(--jv-c1)"
+        strokeWidth={1.5}
+        className="jv-mini-spark-pulse opacity-0"
+      />
+      <motion.rect
+        x={round2(end[0] - 3)}
+        y={round2(end[1] - 3)}
+        width={6}
+        height={6}
         fill="var(--jv-surface)"
         stroke="var(--jv-c1)"
-        strokeWidth={2.2}
+        strokeWidth={2}
         initial={{ scale: 0 }}
         animate={{ scale: 1 }}
         transition={{ duration: 0.45, ease: SETTLE, delay: delay + 1.0 }}
@@ -785,7 +1367,7 @@ export function MiniRing({
 }) {
   const clamped = Math.max(0, Math.min(1, share));
   return (
-    <span className="relative h-[46px] w-[46px]">
+    <span className="jv-mini-ring-wrap relative h-[46px] w-[46px]">
       <svg viewBox="0 0 44 44" className="h-full w-full -rotate-90">
         <circle
           cx="22"
@@ -802,7 +1384,7 @@ export function MiniRing({
           fill="none"
           strokeWidth={5}
           stroke="var(--jv-c1)"
-          strokeLinecap="round"
+          strokeLinecap="butt"
           initial={{ pathLength: 0 }}
           animate={{ pathLength: clamped }}
           transition={{ duration: 1.25, ease: IN_OUT, delay }}
@@ -822,35 +1404,50 @@ export function MiniRing({
 
 export function Equaliser({
   score,
+  checkpoints,
   delay = 0.36,
 }: {
   score: number;
+  checkpoints?: boolean[];
   delay?: number;
 }) {
-  const normalized = Math.max(0.15, Math.min(1, score / 100));
-  const bars = [0.42, 0.56, 0.48, 0.72, 0.64, 0.84, 0.78, 1].map((w) =>
-    Math.min(1, w * normalized + 0.1)
-  );
+  const bars =
+    checkpoints && checkpoints.length > 0
+      ? checkpoints.map((done, i) =>
+          done ? Math.min(1, 0.56 + (i / checkpoints.length) * 0.44) : 0.2
+        )
+      : (() => {
+          const normalized = Math.max(0.15, Math.min(1, score / 100));
+          return [0.42, 0.56, 0.48, 0.72, 0.64, 0.84, 0.78, 1].map((w) =>
+            Math.min(1, w * normalized + 0.1)
+          );
+        })();
 
   return (
     <span className="flex h-[40px] items-stretch gap-[3.5px]">
-      {bars.map((v, i) => (
-        <span
-          key={i}
-          className="jv-well relative w-[5.5px] overflow-hidden rounded-[3px]"
-        >
-          <motion.span
-            className="absolute inset-0 rounded-[3px]"
-            style={{
-              background:
-                i === bars.length - 1 ? "var(--jv-c3)" : "var(--jv-c2)",
-            }}
-            initial={{ y: "100%" }}
-            animate={{ y: `${fillY(v, 1)}%` }}
-            transition={{ duration: 0.85, ease: EXPO, delay: delay + i * 0.04 }}
-          />
-        </span>
-      ))}
+      {bars.map((v, i) => {
+        const isDone = checkpoints ? Boolean(checkpoints[i]) : i === bars.length - 1;
+        return (
+          <span
+            key={i}
+            className="jv-well relative w-[5.5px] overflow-hidden rounded-none"
+          >
+            <motion.span
+              className="jv-eq-fill absolute inset-0 rounded-none"
+              style={
+                {
+                  background: isDone ? "var(--jv-c3)" : "var(--jv-c2)",
+                  opacity: checkpoints ? (isDone ? 1 : 0.38) : 1,
+                  "--jv-idx": i,
+                } as CSSProperties
+              }
+              initial={{ y: "100%" }}
+              animate={{ y: `${fillY(v, 1)}%` }}
+              transition={{ duration: 0.85, ease: EXPO, delay: delay + i * 0.04 }}
+            />
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -952,15 +1549,25 @@ export function PerformanceGauge({
           fill="none"
           stroke="var(--jv-well)"
           strokeWidth={16}
-          strokeLinecap="round"
+          strokeLinecap="butt"
         />
         <motion.path
           d={GAUGE_ARC}
           fill="none"
           stroke={`url(#${id}gauge)`}
           strokeWidth={16}
-          strokeLinecap="round"
+          strokeLinecap="butt"
+          className="jv-gauge-arc"
           style={{ pathLength: pathLen }}
+        />
+        <motion.circle
+          r={15}
+          cx={knobX}
+          cy={knobY}
+          fill="none"
+          stroke="var(--jv-primary)"
+          strokeWidth={2}
+          className="jv-gauge-halo opacity-0"
         />
         <motion.circle
           r={10}
@@ -974,7 +1581,7 @@ export function PerformanceGauge({
       </svg>
       <div className="absolute inset-x-0 bottom-0 grid justify-items-center gap-0.5">
         <p className="flex items-center gap-1.5">
-          <motion.b className="text-[34px] font-bold leading-none tracking-[-0.035em]">
+          <motion.b className="jv-gauge-score text-[34px] font-bold leading-none tracking-[-0.035em]">
             {displayScore}
           </motion.b>
           <span className={`jv-delta ${positive ? "" : "is-down"}`}>
@@ -987,9 +1594,9 @@ export function PerformanceGauge({
   );
 }
 
-/* ── Grounded Real Financial Bar Chart (Zero Synthetic Months) ──────────── */
+/* ── Grounded Real Financial Boxy Bar Chart (Cost Pillars & P&L Breakdown) ─ */
 type PeriodMetricKey = "revenue" | "profit" | "expenses";
-type ChartDatasetMode = "core" | "periods" | "extracted";
+type ChartDatasetMode = "costs" | "core" | "periods" | "extracted";
 
 interface NormalizedChartBar {
   id: string;
@@ -1004,27 +1611,33 @@ interface NormalizedChartBar {
 }
 
 export function RealFinancialChart({
+  costPillarBars = [],
   financialBars,
   periodSeries,
   extractedCurrencyBars,
   targetProfit,
   currency,
   defaultMode,
+  showPeriodTab = false,
   onUploadClick,
 }: {
+  costPillarBars?: FinancialBarItem[];
   financialBars: FinancialBarItem[];
   periodSeries: FinancialPeriodPointDTO[];
   extractedCurrencyBars: FinancialBarItem[];
   targetProfit: number | null;
   currency: CurrencyCode;
   defaultMode?: ChartDatasetMode;
+  showPeriodTab?: boolean;
   onUploadClick: () => void;
 }) {
-  const hasPeriods = periodSeries.length >= 2;
+  const hasCosts = costPillarBars.length >= 2;
+  const hasPeriods = showPeriodTab && periodSeries.length >= 2;
   const hasCore = financialBars.length > 0;
   const hasExtracted = extractedCurrencyBars.length >= 2;
 
   const availableModes: { id: ChartDatasetMode; label: string }[] = [];
+  if (hasCosts) availableModes.push({ id: "costs", label: "Cost Pillars" });
   if (hasCore) availableModes.push({ id: "core", label: "P&L Summary" });
   if (hasPeriods) availableModes.push({ id: "periods", label: "By Period" });
   if (hasExtracted) availableModes.push({ id: "extracted", label: "Doc Figures" });
@@ -1032,11 +1645,13 @@ export function RealFinancialChart({
   const initialMode: ChartDatasetMode =
     defaultMode && availableModes.some((m) => m.id === defaultMode)
       ? defaultMode
-      : hasPeriods
-        ? "periods"
+      : hasCosts
+        ? "costs"
         : hasCore
           ? "core"
-          : "extracted";
+          : hasPeriods
+            ? "periods"
+            : "extracted";
 
   const [mode, setMode] = useState<ChartDatasetMode>(initialMode);
   const [periodMetric, setPeriodMetric] = useState<PeriodMetricKey>("revenue");
@@ -1091,7 +1706,19 @@ export function RealFinancialChart({
   }
 
   let bars: NormalizedChartBar[] = [];
-  if (activeMode === "periods") {
+  if (activeMode === "costs") {
+    bars = costPillarBars.map((b) => ({
+      id: b.id,
+      label: b.label,
+      shortLabel: b.shortLabel,
+      value: b.value,
+      revenueRef: null,
+      expensesRef: null,
+      profitRef: null,
+      sharePct: b.shareOfRevenuePct,
+      source: b.detail,
+    }));
+  } else if (activeMode === "periods") {
     bars = periodSeries.map((pt, idx) => {
       const val =
         periodMetric === "revenue"
@@ -1206,18 +1833,22 @@ export function RealFinancialChart({
     : { duration: 0.6, ease: EXPO, delay: 0.7 };
 
   const titleText =
-    activeMode === "periods"
-      ? `${periodMetric === "revenue" ? "Revenue" : periodMetric === "profit" ? "Profit" : "Expenses"} by period`
-      : activeMode === "extracted"
-        ? "Extracted document figures"
-        : "Revenue, Expenses & Profit";
+    activeMode === "costs"
+      ? "Operating Cost & Profit Pillars"
+      : activeMode === "periods"
+        ? `${periodMetric === "revenue" ? "Revenue" : periodMetric === "profit" ? "Profit" : "Expenses"} by period`
+        : activeMode === "extracted"
+          ? "Extracted document figures"
+          : "Revenue, Expenses & Profit";
 
   const subtitleText =
-    activeMode === "periods"
-      ? `${bars.length} real periods from your reports`
-      : activeMode === "extracted"
-        ? `${bars.length} currency items verified from your files`
-        : "Your actual onboarding & report figures";
+    activeMode === "costs"
+      ? `${bars.length} real cost & profit pillars from your breakdown`
+      : activeMode === "periods"
+        ? `${bars.length} real periods from your reports`
+        : activeMode === "extracted"
+          ? `${bars.length} currency items verified from your files`
+          : "Your actual onboarding & report figures";
 
   const barMaxWidthClass =
     bars.length <= 4
@@ -1309,18 +1940,18 @@ export function RealFinancialChart({
               }}
               aria-hidden="true"
             >
-              <span className="absolute -top-[21px] right-0 rounded-md bg-[var(--jv-warn-soft)] px-2 py-px text-[11px] font-semibold text-[var(--jv-warn)]">
+              <span className="absolute -top-[21px] right-0 rounded-[2px] bg-[var(--jv-warn-soft)] px-2 py-px text-[11px] font-semibold text-[var(--jv-warn)]">
                 {refLineLabel}
               </span>
             </motion.div>
           )}
 
-          {/* Bars + gliding solid lens */}
+          {/* Boxy (Kotak) Bars + gliding solid square lens */}
           <div
             ref={colsRef}
             role="group"
             aria-label={`${titleText}. Tap or use arrow keys to inspect each figure.`}
-            className="absolute inset-y-0 left-[58px] right-0 grid max-sm:left-[46px]"
+            className="jv-chart-plot-box absolute inset-y-0 left-[58px] right-0 grid max-sm:left-[46px]"
             style={{
               gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`,
             }}
@@ -1340,7 +1971,7 @@ export function RealFinancialChart({
               setCapKey((k) => k + 1);
             }}
           >
-            {/* Gliding active lens bar */}
+            {/* Gliding active square lens bar */}
             <motion.div
               className="pointer-events-none absolute inset-y-0 left-0 z-[1] flex justify-center"
               style={{ width: `calc(100% / ${bars.length})` }}
@@ -1353,10 +1984,10 @@ export function RealFinancialChart({
               aria-hidden="true"
             >
               <span
-                className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-full`}
+                className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-none`}
               >
                 <motion.span
-                  className="jv-lens absolute inset-0 rounded-full"
+                  className="jv-lens jv-box-lens absolute inset-0 rounded-none"
                   initial={{ y: "100%" }}
                   animate={{ y: `${fillY(activeMagnitude, axisTop)}%` }}
                   transition={
@@ -1367,16 +1998,16 @@ export function RealFinancialChart({
                 >
                   <motion.span
                     key={capKey}
-                    className="absolute left-1/2 top-[7px] -ml-[4.5px] h-[9px] w-[9px] rounded-full bg-white shadow-[0_0_0_4px_rgba(255,255,255,.32)]"
-                    initial={{ scale: capKey ? 1.7 : 1 }}
-                    animate={{ scale: 1 }}
-                    transition={{ duration: 0.45, ease: SETTLE }}
+                    className="absolute inset-x-[12%] top-[4px] h-[4px] rounded-none bg-white shadow-[0_0_12px_rgba(255,255,255,.9)]"
+                    initial={{ scaleX: capKey ? 1.3 : 1 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.4, ease: SETTLE }}
                   />
                 </motion.span>
               </span>
             </motion.div>
 
-            {/* Hatched real-figure bars */}
+            {/* Hatched real-figure boxy (kotak) bars */}
             {bars.map((bar, i) => (
               <button
                 key={bar.id}
@@ -1385,17 +2016,18 @@ export function RealFinancialChart({
                 }}
                 type="button"
                 tabIndex={i === safePinned ? 0 : -1}
+                data-active={i === safeShown ? "true" : "false"}
                 aria-label={`${bar.label}: ${formatMoneyFull(bar.value, currency)}`}
                 onFocus={() => setShown(i)}
                 onBlur={() => setShown(safePinned)}
                 onKeyDown={onKey(i)}
-                className="group relative flex h-full justify-center rounded-[10px] focus-visible:outline-offset-[-2px]"
+                className="jv-chart-col-btn group relative flex h-full justify-center rounded-none focus-visible:outline-offset-[-2px]"
               >
                 <span
-                  className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-full`}
+                  className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-none`}
                 >
                   <motion.span
-                    className="jv-hatch absolute inset-0 rounded-full"
+                    className="jv-hatch jv-box-bar absolute inset-0 rounded-none"
                     initial={{ y: "100%" }}
                     animate={{ y: `${fillY(Math.abs(bar.value), axisTop)}%` }}
                     transition={{
@@ -1406,10 +2038,10 @@ export function RealFinancialChart({
                   />
                 </span>
                 <span
-                  className={`absolute -bottom-[24px] max-w-full truncate px-1 text-[11px] transition-colors ${
+                  className={`absolute -bottom-[24px] max-w-full truncate px-1 text-[11px] transition-all duration-200 ${
                     i === safeShown
-                      ? "font-bold text-[var(--jv-text)]"
-                      : "jv-faint"
+                      ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
+                      : "jv-faint group-hover:text-[var(--jv-text)]"
                   }`}
                 >
                   {bar.shortLabel}
@@ -1417,7 +2049,7 @@ export function RealFinancialChart({
               </button>
             ))}
 
-            {/* Riding tooltip */}
+            {/* Riding boxy tooltip */}
             <motion.div
               className="pointer-events-none absolute left-0 top-0 z-[3]"
               style={{ width: `calc(100% / ${bars.length})` }}
@@ -1437,7 +2069,7 @@ export function RealFinancialChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip absolute left-1/2 top-0 min-w-[186px] max-w-[230px] rounded-xl px-3 py-2.5 text-xs"
+                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[186px] max-w-[230px] rounded-[4px] px-3 py-2.5 text-xs"
                 initial={false}
                 animate={{
                   x: `-${15 + (safeShown / Math.max(1, bars.length - 1)) * 70}%`,
@@ -1620,12 +2252,12 @@ export function AllocationDonut({
                     onFocus={() => setFocus(idx)}
                     onBlur={() => setFocus(-1)}
                     onClick={() => setFocus((f) => (f === idx ? -1 : idx))}
-                    className={`-ml-2 flex w-full items-center gap-2.5 rounded-[10px] px-2 py-1.5 text-left transition-[background-color,opacity] duration-200 hover:bg-[var(--jv-well)] ${
+                    className={`jv-donut-row -ml-2 flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left ${
                       focus >= 0 && focus !== idx ? "opacity-40" : ""
                     }`}
                   >
                     <i
-                      className="h-2.5 w-2.5 flex-none rounded-[3px]"
+                      className="jv-donut-swatch h-2.5 w-2.5 flex-none rounded-none"
                       style={{ background: colorVars[idx % colorVars.length] }}
                     />
                     <span className="min-w-0 flex-1">
@@ -1646,7 +2278,7 @@ export function AllocationDonut({
         <div className="relative aspect-square w-[164px] max-sm:row-start-1 max-sm:w-[156px] max-sm:justify-self-center">
           <svg
             viewBox="0 0 160 160"
-            className="block h-full w-full overflow-visible"
+            className="jv-donut-svg block h-full w-full overflow-visible"
             role="img"
             aria-label={`${title} breakdown`}
           >
@@ -1665,7 +2297,7 @@ export function AllocationDonut({
                 cy="80"
                 r="62"
                 fill="none"
-                strokeWidth={20}
+                strokeWidth={focus === idx ? 23 : 20}
                 stroke={colorVars[idx % colorVars.length]}
                 className="cursor-pointer"
                 onPointerEnter={() => setFocus(idx)}
@@ -1674,8 +2306,8 @@ export function AllocationDonut({
                 animate={{
                   pathLength: Math.max(0, arc.len - DONUT_GAP) / 100,
                   rotate: -90 + (arc.start + DONUT_GAP / 2) * 3.6,
-                  opacity: focus < 0 || focus === idx ? 1 : 0.3,
-                  scale: focus === idx ? 1.05 : 1,
+                  opacity: focus < 0 || focus === idx ? 1 : 0.28,
+                  scale: focus === idx ? 1.07 : 1,
                 }}
                 transition={{
                   pathLength: {
@@ -1688,9 +2320,16 @@ export function AllocationDonut({
                     ease: IN_OUT,
                     delay: entered ? 0.05 : 0.55 + idx * 0.14,
                   },
-                  default: { duration: 0.35, ease: SETTLE },
+                  default: { duration: 0.3, ease: EXPO },
                 }}
-                style={{ originX: "50%", originY: "50%" }}
+                style={{
+                  originX: "50%",
+                  originY: "50%",
+                  filter:
+                    focus === idx
+                      ? "drop-shadow(0 0 10px color-mix(in srgb, var(--jv-primary) 55%, transparent))"
+                      : undefined,
+                }}
               />
             ))}
           </svg>
@@ -1781,7 +2420,7 @@ export function Sheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close panel"
-                className="jv-well grid h-10 w-10 flex-none place-items-center rounded-full transition-colors hover:bg-[var(--jv-line-2)]"
+                className="jv-well jv-sheet-close grid h-10 w-10 flex-none place-items-center rounded-full"
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -1796,278 +2435,9 @@ export function Sheet({
   );
 }
 
-/* ── Palette & Surface Style Pickers (Settings) ──────────────────────────── */
+/* ── Palette Picker (Settings) ───────────────────────────────────────────── */
 export type JovixPalette = "jovix" | "mono" | "ocean" | "sage";
 export type JovixTheme = "light" | "dark";
-export type JovixSurface = "classic" | "glass";
-
-const SURFACE_OPTIONS: {
-  id: JovixSurface;
-  name: string;
-  desc: string;
-}[] = [
-  {
-    id: "classic",
-    name: "Classic Editorial",
-    desc: "Solid signature tiles & crisp matte surfaces",
-  },
-  {
-    id: "glass",
-    name: "Frosted Glass",
-    desc: "Layered frosted translucency & specular edge sheen",
-  },
-];
-
-export function SurfacePicker({
-  value,
-  onChange,
-}: {
-  value: JovixSurface;
-  onChange: (s: JovixSurface) => void;
-}) {
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (
-      e.key !== "ArrowRight" &&
-      e.key !== "ArrowLeft" &&
-      e.key !== "ArrowDown" &&
-      e.key !== "ArrowUp"
-    ) {
-      return;
-    }
-    e.preventDefault();
-    const curIdx = Math.max(
-      0,
-      SURFACE_OPTIONS.findIndex((o) => o.id === value)
-    );
-    const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
-    const nextIdx =
-      (curIdx + delta + SURFACE_OPTIONS.length) % SURFACE_OPTIONS.length;
-    const next = SURFACE_OPTIONS[nextIdx];
-    if (!next) return;
-    onChange(next.id);
-    const buttons =
-      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-    buttons[nextIdx]?.focus();
-  };
-
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Dashboard visual style"
-      onKeyDown={onKeyDown}
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-    >
-      {SURFACE_OPTIONS.map((opt) => {
-        const active = opt.id === value;
-        const isGlass = opt.id === "glass";
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            tabIndex={active ? 0 : -1}
-            onClick={() => onChange(opt.id)}
-            className={`group flex min-h-[44px] w-full min-w-0 flex-col gap-3 rounded-2xl border p-3.5 text-left transition-all ${
-              active
-                ? "border-[var(--jv-primary)] bg-[var(--jv-primary-soft)] shadow-[0_0_0_1px_var(--jv-primary)]"
-                : "jv-surface-card border-[var(--jv-line)] bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
-            }`}
-          >
-            {/* Tactile Mini-Dashboard Preview */}
-            <div
-              aria-hidden="true"
-              className="relative h-[82px] w-full overflow-hidden rounded-xl border border-[var(--jv-line)] p-2"
-              style={{ background: "var(--jv-bg)" }}
-            >
-              {isGlass ? (
-                <>
-                  <span
-                    className="pointer-events-none absolute -left-3 -top-4 h-16 w-20 rounded-full blur-md"
-                    style={{
-                      background:
-                        "radial-gradient(circle, var(--jv-primary) 0%, transparent 72%)",
-                      opacity: 0.42,
-                    }}
-                  />
-                  <span
-                    className="pointer-events-none absolute -bottom-5 right-1 h-16 w-24 rounded-full blur-md"
-                    style={{
-                      background:
-                        "radial-gradient(circle, var(--jv-c3) 0%, transparent 72%)",
-                      opacity: 0.36,
-                    }}
-                  />
-                  <span
-                    className="pointer-events-none absolute right-6 top-0 h-12 w-16 rounded-full blur-md"
-                    style={{
-                      background:
-                        "radial-gradient(circle, var(--jv-c2) 0%, transparent 72%)",
-                      opacity: 0.34,
-                    }}
-                  />
-                  <div className="relative z-[1] flex h-full gap-1.5">
-                    <span
-                      className="flex h-full w-2.5 shrink-0 flex-col items-center justify-between rounded-full border border-white/30 py-1.5 backdrop-blur-sm"
-                      style={{
-                        background:
-                          "color-mix(in srgb, var(--jv-dock) 64%, transparent)",
-                        boxShadow: "inset 0 1px 0 rgba(255,255,255,.28)",
-                      }}
-                    >
-                      <i className="h-1 w-1 rounded-full bg-white/80" />
-                      <i className="h-1 w-1 rounded-full bg-[#F59E0B]" />
-                      <i className="h-1 w-1 rounded-full bg-white/45" />
-                    </span>
-
-                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="grid h-6 grid-cols-3 gap-1">
-                        <span
-                          className="flex items-end rounded-md border border-white/30 px-1 pb-1 backdrop-blur-sm"
-                          style={{
-                            background:
-                              "color-mix(in srgb, var(--jv-tile-hero) 74%, transparent)",
-                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.35)",
-                          }}
-                        >
-                          <i className="h-1 w-3/4 rounded-full bg-white/80" />
-                        </span>
-                        <span
-                          className="flex items-end rounded-md border border-white/55 bg-white/62 px-1 pb-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/20 [.jv[data-theme=dark]_&]:bg-white/14"
-                          style={{
-                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.72)",
-                          }}
-                        >
-                          <i
-                            className="h-1 w-2/3 rounded-full opacity-75"
-                            style={{ background: "var(--jv-c1)" }}
-                          />
-                        </span>
-                        <span
-                          className="flex items-end rounded-md border border-white/50 bg-white/55 px-1 pb-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/18 [.jv[data-theme=dark]_&]:bg-white/12"
-                          style={{
-                            boxShadow: "inset 0 1px 0 rgba(255,255,255,.68)",
-                          }}
-                        >
-                          <i
-                            className="h-1 w-1/2 rounded-full opacity-80"
-                            style={{ background: "var(--jv-c3)" }}
-                          />
-                        </span>
-                      </div>
-                      <div
-                        className="flex flex-1 items-end gap-1 rounded-lg border border-white/55 bg-white/64 px-1.5 pb-1.5 pt-1 backdrop-blur-sm [.jv[data-theme=dark]_&]:border-white/18 [.jv[data-theme=dark]_&]:bg-white/12"
-                        style={{
-                          boxShadow:
-                            "inset 0 1px 0 rgba(255,255,255,.78), 0 4px 12px -4px rgba(15,23,20,.14)",
-                        }}
-                      >
-                        {[38, 62, 50, 88, 66].map((h, idx) => (
-                          <span
-                            key={idx}
-                            className="flex-1 rounded-full"
-                            style={{
-                              height: `${h}%`,
-                              background:
-                                idx === 3
-                                  ? "linear-gradient(180deg, var(--jv-primary-2), var(--jv-primary))"
-                                  : "color-mix(in srgb, var(--jv-primary) 22%, transparent)",
-                              boxShadow:
-                                idx === 3
-                                  ? "inset 0 1px 0 rgba(255,255,255,.45)"
-                                  : undefined,
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="flex h-full gap-1.5">
-                  <span
-                    className="flex h-full w-2.5 shrink-0 flex-col items-center justify-between rounded-full py-1.5"
-                    style={{ background: "var(--jv-dock)" }}
-                  >
-                    <i className="h-1 w-1 rounded-full bg-white/75" />
-                    <i className="h-1 w-1 rounded-full bg-[#F59E0B]" />
-                    <i className="h-1 w-1 rounded-full bg-white/40" />
-                  </span>
-
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <div className="grid h-6 grid-cols-3 gap-1">
-                      <span
-                        className="flex items-end rounded-md px-1 pb-1"
-                        style={{ background: "var(--jv-tile-hero)" }}
-                      >
-                        <i className="h-1 w-3/4 rounded-full bg-white/80" />
-                      </span>
-                      <span
-                        className="flex items-end rounded-md px-1 pb-1"
-                        style={{ background: "var(--jv-tile-mint)" }}
-                      >
-                        <i
-                          className="h-1 w-2/3 rounded-full opacity-70"
-                          style={{ background: "var(--jv-c1)" }}
-                        />
-                      </span>
-                      <span
-                        className="flex items-end rounded-md px-1 pb-1"
-                        style={{ background: "var(--jv-tile-amber)" }}
-                      >
-                        <i
-                          className="h-1 w-1/2 rounded-full opacity-75"
-                          style={{ background: "var(--jv-c3)" }}
-                        />
-                      </span>
-                    </div>
-                    <div
-                      className="flex flex-1 items-end gap-1 rounded-lg border border-[var(--jv-line)] px-1.5 pb-1.5 pt-1"
-                      style={{ background: "var(--jv-surface)" }}
-                    >
-                      {[38, 62, 50, 88, 66].map((h, idx) => (
-                        <span
-                          key={idx}
-                          className="flex-1 rounded-full"
-                          style={{
-                            height: `${h}%`,
-                            background:
-                              idx === 3 ? "var(--jv-primary)" : "var(--jv-well)",
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="flex min-w-0 items-start justify-between gap-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-[13.5px] font-bold leading-snug">
-                  {opt.name}
-                </p>
-                <p className="jv-faint mt-0.5 text-[12px] leading-snug">
-                  {opt.desc}
-                </p>
-              </div>
-              <span
-                aria-hidden="true"
-                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors ${
-                  active
-                    ? "bg-[var(--jv-pill)] text-[var(--jv-on-pill)]"
-                    : "border border-[var(--jv-line-2)]"
-                }`}
-              >
-                {active && <Check size={12} strokeWidth={3} />}
-              </span>
-            </div>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 const PALETTE_SWATCHES: {
   id: JovixPalette;
@@ -2118,12 +2488,13 @@ export function PalettePicker({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(p.id)}
+            data-jv-hover="true"
             style={
               {
                 borderColor: active ? "var(--jv-primary)" : "var(--jv-line)",
               } as CSSProperties
             }
-            className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+            className={`jv-picker-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left ${
               active
                 ? "bg-[var(--jv-primary-soft)] shadow-xs"
                 : "bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
@@ -2133,12 +2504,14 @@ export function PalettePicker({
               <p className="text-[13.5px] font-bold">{p.name}</p>
               <p className="jv-faint mt-0.5 text-[12px]">{p.desc}</p>
             </div>
-            <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
-              {p.swatches.map((hex) => (
+            <span className="jv-palette-dots flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
+              {p.swatches.map((hex, sIdx) => (
                 <i
                   key={hex}
-                  className="h-6 w-6 rounded-full border-2 border-white shadow-xs"
-                  style={{ background: hex }}
+                  className="jv-palette-dot h-6 w-6 rounded-full border-2 border-white shadow-xs"
+                  style={
+                    { background: hex, "--jv-idx": sIdx } as CSSProperties
+                  }
                 />
               ))}
             </span>
@@ -2151,4 +2524,1822 @@ export function PalettePicker({
 
 export function formatCountSimple(n: number): string {
   return formatIntDeterministic(n);
+}
+
+/* ── Monotone Cubic Spline Path Helper (Zero Overshoot / Clean Curves) ──── */
+interface SvgPt {
+  x: number;
+  y: number;
+}
+
+function buildMonotoneSplinePath(points: SvgPt[]): string {
+  if (points.length === 0) return "";
+  if (points.length === 1) {
+    return `M${round2(points[0].x)} ${round2(points[0].y)}`;
+  }
+  if (points.length === 2) {
+    const [p0, p1] = points;
+    const cx = round2((p0.x + p1.x) / 2);
+    return `M${round2(p0.x)} ${round2(p0.y)} C${cx} ${round2(p0.y)} ${cx} ${round2(p1.y)} ${round2(p1.x)} ${round2(p1.y)}`;
+  }
+
+  const n = points.length;
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const slopes: number[] = [];
+
+  for (let i = 0; i < n - 1; i++) {
+    const dxi = Math.max(1, points[i + 1].x - points[i].x);
+    const dyi = points[i + 1].y - points[i].y;
+    dx.push(dxi);
+    dy.push(dyi);
+    slopes.push(dyi / dxi);
+  }
+
+  const tangents: number[] = new Array(n).fill(0);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+
+  for (let i = 1; i < n - 1; i++) {
+    const sPrev = slopes[i - 1];
+    const sNext = slopes[i];
+    if (sPrev * sNext <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = 2 * dx[i] + dx[i - 1];
+      const w2 = dx[i] + 2 * dx[i - 1];
+      tangents[i] = (w1 + w2) / (w1 / sPrev + w2 / sNext);
+    }
+  }
+
+  let d = `M${round2(points[0].x)} ${round2(points[0].y)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const step = dx[i] / 3;
+    const cp1x = round2(p0.x + step);
+    const cp1y = round2(p0.y + tangents[i] * step);
+    const cp2x = round2(p1.x - step);
+    const cp2y = round2(p1.y - tangents[i + 1] * step);
+    d += ` C${cp1x} ${cp1y} ${cp2x} ${cp2y} ${round2(p1.x)} ${round2(p1.y)}`;
+  }
+  return d;
+}
+
+/* ── Modern Interactive Line Chart (100% Grounded Real User Data) ───────── */
+type LineChartMode = "periods" | "extracted";
+type PeriodLineFocus = "all" | "revenue" | "profit" | "expenses";
+
+interface LinePointItem {
+  id: string;
+  label: string;
+  shortLabel: string;
+  primaryValue: number;
+  revenue: number | null;
+  expenses: number | null;
+  profit: number | null;
+  sharePct: number | null;
+  source: string;
+}
+
+export function RealFinancialLineChart({
+  periodSeries,
+  periodSeriesSource = "none",
+  extractedCurrencyBars,
+  currency,
+  onUploadClick,
+}: {
+  periodSeries: FinancialPeriodPointDTO[];
+  periodSeriesSource?: "documents" | "onboarding" | "none";
+  extractedCurrencyBars: FinancialBarItem[];
+  currency: CurrencyCode;
+  onUploadClick: () => void;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const reduce = useReducedMotion();
+
+  const hasPeriods = periodSeries.length >= 2;
+  const hasExtracted = extractedCurrencyBars.length >= 2;
+
+  const availableModes: { id: LineChartMode; label: string }[] = [];
+  if (hasPeriods) availableModes.push({ id: "periods", label: "Period Trend" });
+  if (hasExtracted) availableModes.push({ id: "extracted", label: "Doc Figures" });
+
+  const [mode, setMode] = useState<LineChartMode>(
+    hasPeriods ? "periods" : "extracted"
+  );
+  const [seriesFocus, setSeriesFocus] = useState<PeriodLineFocus>("all");
+  const [hoveredSeries, setHoveredSeries] = useState<
+    "revenue" | "expenses" | "profit" | null
+  >(null);
+  const [pinned, setPinned] = useState(0);
+  const [shown, setShown] = useState(0);
+  const [isChartHovered, setIsChartHovered] = useState(false);
+  const [plotRef, plotSize] = useSize<HTMLDivElement>();
+
+  const activeMode: LineChartMode = availableModes.some((m) => m.id === mode)
+    ? mode
+    : availableModes[0]?.id ?? "periods";
+
+  if (availableModes.length === 0) {
+    return (
+      <div className="jv-line-wrap flex h-full min-h-[280px] flex-col justify-between">
+        <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            Multi-Period Trend Line
+            <InfoDot text="Plots your exact historical revenue, expense, and profit trend across periods entered in onboarding or uploaded multi-month reports. Never uses simulated months." />
+          </h2>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
+          <span className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)]">
+            <TrendingUp size={18} aria-hidden="true" />
+          </span>
+          <p className="text-sm font-semibold">
+            Add 2+ recent months to unlock your trend line
+          </p>
+          <p className="jv-muted mt-1 max-w-sm text-[12.5px] leading-relaxed">
+            Jovix never fabricates historical curves. Enter your last 2–6 months in onboarding setup or attach a multi-period report to plot real trajectories here.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Link href="/onboarding" className="jv-btn jv-btn-sm jv-btn-ink">
+              <PencilLine size={13} className="jv-ic-pencil" aria-hidden="true" />
+              Add period history
+            </Link>
+            <button
+              type="button"
+              onClick={onUploadClick}
+              className="jv-btn jv-btn-sm"
+            >
+              Upload report
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  let pointsData: LinePointItem[] = [];
+  if (activeMode === "periods") {
+    pointsData = periodSeries.map((pt, idx) => {
+      const rev = pt.revenue ?? 0;
+      const exp = pt.expenses ?? 0;
+      const prof = pt.profit ?? 0;
+      const margin =
+        pt.revenue && pt.revenue > 0 && pt.profit !== null
+          ? Math.round((pt.profit / pt.revenue) * 1000) / 10
+          : null;
+      const primaryValue =
+        seriesFocus === "expenses"
+          ? exp
+          : seriesFocus === "profit"
+            ? prof
+            : rev;
+      return {
+        id: `${pt.periodLabel}-${idx}`,
+        label: pt.periodLabel,
+        shortLabel:
+          pt.periodLabel.length > 8 ? pt.periodLabel.slice(0, 8) : pt.periodLabel,
+        primaryValue,
+        revenue: pt.revenue,
+        expenses: pt.expenses,
+        profit: pt.profit,
+        sharePct: margin,
+        source: pt.sourceReference,
+      };
+    });
+  } else {
+    pointsData = extractedCurrencyBars.map((b) => ({
+      id: b.id,
+      label: b.label,
+      shortLabel: b.shortLabel,
+      primaryValue: b.value,
+      revenue: null,
+      expenses: null,
+      profit: null,
+      sharePct: b.shareOfRevenuePct,
+      source: b.detail,
+    }));
+  }
+
+  const count = pointsData.length;
+  const safeShown = Math.min(shown, Math.max(0, count - 1));
+  const safePinned = Math.min(pinned, Math.max(0, count - 1));
+  const activeItem = pointsData[safeShown] ?? pointsData[0];
+
+  // Gather all visible numeric values so Y scale never clips negative profits or multi-lines
+  const visibleVals: number[] = [];
+  for (const pt of pointsData) {
+    if (activeMode === "periods" && seriesFocus === "all") {
+      if (pt.revenue !== null) visibleVals.push(pt.revenue);
+      if (pt.expenses !== null) visibleVals.push(pt.expenses);
+      if (pt.profit !== null) visibleVals.push(pt.profit);
+    } else {
+      visibleVals.push(pt.primaryValue);
+    }
+  }
+
+  const rawMin = Math.min(0, ...visibleVals);
+  const rawMax = Math.max(1, ...visibleVals);
+  const padTop = (rawMax - rawMin) * 0.14;
+  const padBot = rawMin < 0 ? (rawMax - rawMin) * 0.1 : 0;
+  const domainMin = rawMin - padBot;
+  const domainMax = rawMax + padTop;
+  const domainSpan = Math.max(1, domainMax - domainMin);
+
+  const svgW = Math.max(240, plotSize.w || 520);
+  const svgH = Math.max(180, plotSize.h || 216);
+  const padX = Math.min(26, svgW * 0.06);
+  const padYTop = 16;
+  const padYBot = 14;
+  const innerW = Math.max(10, svgW - padX * 2);
+  const innerH = Math.max(10, svgH - padYTop - padYBot);
+
+  const xAt = (idx: number) =>
+    count <= 1 ? svgW / 2 : padX + (idx / (count - 1)) * innerW;
+  const yAt = (val: number) =>
+    padYTop + (1 - (val - domainMin) / domainSpan) * innerH;
+  const zeroY = yAt(0);
+
+  // Build series definitions
+  interface LineSeriesDef {
+    key: "revenue" | "expenses" | "profit" | "primary";
+    label: string;
+    color: string;
+    pts: SvgPt[];
+    values: number[];
+    dashed?: boolean;
+  }
+
+  const seriesList: LineSeriesDef[] = [];
+  if (activeMode === "periods" && seriesFocus === "all") {
+    const hasRev = pointsData.some((p) => p.revenue !== null);
+    const hasExp = pointsData.some((p) => p.expenses !== null);
+    const hasProf = pointsData.some((p) => p.profit !== null);
+
+    if (hasRev) {
+      seriesList.push({
+        key: "revenue",
+        label: "Revenue",
+        color: "var(--jv-c1)",
+        pts: pointsData.map((p, i) => ({ x: xAt(i), y: yAt(p.revenue ?? 0) })),
+        values: pointsData.map((p) => p.revenue ?? 0),
+      });
+    }
+    if (hasExp) {
+      seriesList.push({
+        key: "expenses",
+        label: "Expenses",
+        color: "var(--jv-c3)",
+        pts: pointsData.map((p, i) => ({ x: xAt(i), y: yAt(p.expenses ?? 0) })),
+        values: pointsData.map((p) => p.expenses ?? 0),
+        dashed: true,
+      });
+    }
+    if (hasProf) {
+      seriesList.push({
+        key: "profit",
+        label: "Profit",
+        color: "var(--jv-c2)",
+        pts: pointsData.map((p, i) => ({ x: xAt(i), y: yAt(p.profit ?? 0) })),
+        values: pointsData.map((p) => p.profit ?? 0),
+      });
+    }
+  } else {
+    const singleColor =
+      activeMode === "periods" && seriesFocus === "expenses"
+        ? "var(--jv-c3)"
+        : activeMode === "periods" && seriesFocus === "profit"
+          ? "var(--jv-c2)"
+          : "var(--jv-c1)";
+    seriesList.push({
+      key:
+        activeMode === "periods" && seriesFocus !== "all"
+          ? seriesFocus
+          : "primary",
+      label:
+        activeMode === "periods"
+          ? seriesFocus === "expenses"
+            ? "Expenses"
+            : seriesFocus === "profit"
+              ? "Profit"
+              : "Revenue"
+          : activeMode === "extracted"
+            ? "Extracted Value"
+            : "P&L Amount",
+      color: singleColor,
+      pts: pointsData.map((p, i) => ({ x: xAt(i), y: yAt(p.primaryValue) })),
+      values: pointsData.map((p) => p.primaryValue),
+    });
+  }
+
+  const primarySeries =
+    (hoveredSeries
+      ? seriesList.find((s) => s.key === hoveredSeries)
+      : null) ?? seriesList[0];
+  const activePt = primarySeries?.pts[safeShown] ?? { x: padX, y: svgH / 2 };
+  const activeValue = primarySeries?.values[safeShown] ?? activeItem.primaryValue;
+  const prevValue =
+    safeShown > 0 && primarySeries ? primarySeries.values[safeShown - 1] : null;
+  const stepDeltaPct =
+    prevValue !== null && Math.abs(prevValue) > 0
+      ? ((activeValue - prevValue) / Math.abs(prevValue)) * 100
+      : null;
+
+  const nearestIdx = (clientX: number) => {
+    const rect = plotRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width || count <= 1) return 0;
+    const relX = clientX - rect.left;
+    const ratio = (relX - padX) / innerW;
+    return Math.max(0, Math.min(count - 1, Math.round(ratio * (count - 1))));
+  };
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const next =
+      e.key === "ArrowRight"
+        ? safeShown + 1
+        : e.key === "ArrowLeft"
+          ? safeShown - 1
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? count - 1
+              : -1;
+    if (next < 0 || next >= count) return;
+    e.preventDefault();
+    setPinned(next);
+    setShown(next);
+  };
+
+  // Edge-clamped smart above/below tooltip placement so it never hides the active node or clips on 360px mobile
+  const normX = count <= 1 ? 0.5 : safeShown / (count - 1);
+  const tipTranslateX = -(8 + normX * 84);
+  const tipY =
+    activePt.y < 108
+      ? Math.min(svgH - 84, activePt.y + 18)
+      : Math.max(4, activePt.y - 98);
+
+  const titleText =
+    activeMode === "periods"
+      ? "Multi-Period Trend Line"
+      : "Document Metrics Curve";
+
+  const subtitleText =
+    activeMode === "periods"
+      ? `${count} real periods · ${
+          periodSeriesSource === "documents"
+            ? "extracted from uploaded statements"
+            : "from your onboarding history"
+        }`
+      : `${count} verified currency metrics from your files`;
+
+  return (
+    <div
+      className="jv-line-wrap flex h-full flex-col justify-between"
+      onPointerEnter={() => setIsChartHovered(true)}
+      onPointerLeave={() => {
+        setIsChartHovered(false);
+        setHoveredSeries(null);
+      }}
+    >
+      <header className="mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            {titleText}
+            <InfoDot text="Modern interactive line visualization strictly plotted from your onboarding numbers and AI-extracted reports." />
+          </h2>
+          <p className="jv-faint text-[12px]">{subtitleText}</p>
+        </div>
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {activeMode === "periods" && (
+            <Segmented
+              small
+              label="Line metric"
+              items={[
+                { id: "all", label: "All" },
+                { id: "revenue", label: "Rev" },
+                { id: "profit", label: "Profit" },
+                { id: "expenses", label: "Exp" },
+              ]}
+              value={seriesFocus}
+              onChange={(v) => setSeriesFocus(v as PeriodLineFocus)}
+            />
+          )}
+          {availableModes.length > 1 && (
+            <Segmented
+              small
+              label="Line dataset"
+              items={availableModes}
+              value={activeMode}
+              onChange={(m) => {
+                setMode(m as LineChartMode);
+                setPinned(0);
+                setShown(0);
+              }}
+            />
+          )}
+        </div>
+      </header>
+
+      {/* Interactive Series Legend Strip (when multi-line Compare All is active) */}
+      {seriesList.length > 1 && (
+        <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+          {seriesList.map((s) => {
+            const focused = hoveredSeries === s.key;
+            const dimmed = hoveredSeries !== null && !focused;
+            return (
+              <button
+                key={s.key}
+                type="button"
+                onPointerEnter={() =>
+                  setHoveredSeries(s.key as "revenue" | "expenses" | "profit")
+                }
+                onPointerLeave={() => setHoveredSeries(null)}
+                onClick={() =>
+                  setSeriesFocus(
+                    s.key as "revenue" | "expenses" | "profit"
+                  )
+                }
+                className={`jv-line-legend-btn inline-flex items-center gap-1.5 rounded-full border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-2.5 py-1 text-[11.5px] font-semibold ${
+                  dimmed ? "opacity-45" : ""
+                }`}
+              >
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{
+                    background: s.color,
+                    boxShadow: focused ? `0 0 8px ${s.color}` : undefined,
+                  }}
+                />
+                <span>{s.label}</span>
+                <span className="jv-faint font-mono text-[11px]">
+                  {formatMoneyShort(s.values[safeShown] ?? 0, currency)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Plot Canvas */}
+      <div className="relative pb-7">
+        <div className="relative flex h-[222px] max-sm:h-[196px]">
+          {/* Y-Axis Labels */}
+          <div
+            className="relative flex w-[54px] shrink-0 flex-col justify-between py-2 pr-2 text-right max-sm:w-[44px]"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 5 }, (_, i) => {
+              const tickVal = domainMax - (domainSpan * i) / 4;
+              return (
+                <span
+                  key={i}
+                  className="jv-faint block truncate text-[10.5px] leading-none"
+                >
+                  {Math.abs(tickVal) < 1
+                    ? "0"
+                    : formatMoneyShort(tickVal, currency)}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Interactive SVG Spline Surface */}
+          <div
+            ref={plotRef}
+            role="slider"
+            tabIndex={0}
+            aria-label={`${titleText}. Hover, tap, or use arrow keys to inspect data points.`}
+            aria-valuemin={1}
+            aria-valuemax={count}
+            aria-valuenow={safeShown + 1}
+            aria-valuetext={`${activeItem.label}: ${formatMoneyFull(activeValue, currency)}`}
+            onKeyDown={onKeyDown}
+            onPointerMove={(e) => {
+              if (e.pointerType === "mouse" || e.pointerType === "pen") {
+                const idx = nearestIdx(e.clientX);
+                if (idx !== safeShown) setShown(idx);
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") setShown(safePinned);
+            }}
+            onPointerDown={(e) => {
+              const idx = nearestIdx(e.clientX);
+              setPinned(idx);
+              setShown(idx);
+            }}
+            className="jv-line-plot relative min-w-0 flex-1 cursor-crosshair touch-pan-y select-none focus-visible:outline-2 focus-visible:outline-[var(--jv-primary)]"
+          >
+            <svg
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              className="block h-full w-full overflow-visible"
+              aria-hidden="true"
+            >
+              <defs>
+                {seriesList.map((s) => (
+                  <linearGradient
+                    key={s.key}
+                    id={`${uid}-area-${s.key}`}
+                    x1="0"
+                    x2="0"
+                    y1="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      style={{ stopColor: s.color, stopOpacity: 0.28 }}
+                    />
+                    <stop
+                      offset="85%"
+                      style={{ stopColor: s.color, stopOpacity: 0.03 }}
+                    />
+                    <stop
+                      offset="100%"
+                      style={{ stopColor: s.color, stopOpacity: 0 }}
+                    />
+                  </linearGradient>
+                ))}
+                <linearGradient
+                  id={`${uid}-crosshair`}
+                  x1="0"
+                  x2="0"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    style={{ stopColor: "var(--jv-primary)", stopOpacity: 0.08 }}
+                  />
+                  <stop
+                    offset="50%"
+                    style={{ stopColor: "var(--jv-primary)", stopOpacity: 0.72 }}
+                  />
+                  <stop
+                    offset="100%"
+                    style={{ stopColor: "var(--jv-c3)", stopOpacity: 0.2 }}
+                  />
+                </linearGradient>
+              </defs>
+
+              {/* Horizontal Dashed Gridlines */}
+              {Array.from({ length: 5 }, (_, i) => {
+                const gy = padYTop + (innerH * i) / 4;
+                return (
+                  <line
+                    key={i}
+                    x1={0}
+                    x2={svgW}
+                    y1={round2(gy)}
+                    y2={round2(gy)}
+                    stroke="var(--jv-line-2)"
+                    strokeWidth={1}
+                    strokeDasharray="3 4"
+                    opacity={0.75}
+                  />
+                );
+              })}
+
+              {/* Zero baseline if negative profit exists */}
+              {rawMin < 0 && (
+                <line
+                  x1={0}
+                  x2={svgW}
+                  y1={round2(zeroY)}
+                  y2={round2(zeroY)}
+                  stroke="var(--jv-down)"
+                  strokeWidth={1.2}
+                  strokeDasharray="4 4"
+                  opacity={0.6}
+                />
+              )}
+
+              {/* Area fills & Spline Curves */}
+              {seriesList.map((s, sIdx) => {
+                const linePath = buildMonotoneSplinePath(s.pts);
+                const first = s.pts[0];
+                const last = s.pts[s.pts.length - 1];
+                const baselineY = Math.min(svgH - padYBot, Math.max(padYTop, zeroY));
+                const areaPath =
+                  first && last
+                    ? `${linePath} L${round2(last.x)} ${round2(baselineY)} L${round2(first.x)} ${round2(baselineY)} Z`
+                    : "";
+                const isFocused =
+                  hoveredSeries === null
+                    ? sIdx === 0
+                    : hoveredSeries === s.key;
+                const isDimmed =
+                  hoveredSeries !== null && hoveredSeries !== s.key;
+
+                return (
+                  <g key={s.key} style={{ opacity: isDimmed ? 0.25 : 1 }}>
+                    {(seriesList.length === 1 || isFocused) && areaPath && (
+                      <motion.path
+                        d={areaPath}
+                        fill={`url(#${uid}-area-${s.key})`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: isChartHovered ? 1 : 0.82 }}
+                        transition={{ duration: 0.45 }}
+                      />
+                    )}
+                    <motion.path
+                      d={linePath}
+                      fill="none"
+                      stroke={s.color}
+                      strokeWidth={isFocused ? 2.8 : 2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={s.dashed ? "5 4" : undefined}
+                      className={`jv-line-path ${isFocused ? "jv-line-path-main" : ""}`}
+                      initial={{ pathLength: reduce ? 1 : 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{
+                        duration: 0.95,
+                        ease: EXPO,
+                        delay: sIdx * 0.1,
+                      }}
+                    />
+                    {/* Traveling Luminous Comet Impulse along primary hovered spline */}
+                    {isFocused && !reduce && (
+                      <path
+                        d={linePath}
+                        pathLength={100}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth={3.2}
+                        strokeLinecap="round"
+                        className="jv-line-comet"
+                        style={{
+                          filter: `drop-shadow(0 0 6px ${s.color})`,
+                        }}
+                      />
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Magnetic Gliding Vertical & Horizontal Crosshair Beams */}
+              <motion.line
+                y1={padYTop}
+                y2={svgH - padYBot}
+                stroke={`url(#${uid}-crosshair)`}
+                strokeWidth={1.8}
+                initial={false}
+                animate={{ x1: activePt.x, x2: activePt.x }}
+                transition={{ duration: 0.26, ease: EXPO }}
+              />
+              <motion.line
+                x1={0}
+                x2={svgW}
+                stroke="var(--jv-primary)"
+                strokeWidth={1}
+                strokeDasharray="3 4"
+                opacity={isChartHovered ? 0.55 : 0.28}
+                initial={false}
+                animate={{ y1: activePt.y, y2: activePt.y }}
+                transition={{ duration: 0.26, ease: EXPO }}
+              />
+
+              {/* Data Point Nodes + Expanding Sonar Ripples on Active Node */}
+              {seriesList.map((s) => {
+                const isDimmed =
+                  hoveredSeries !== null && hoveredSeries !== s.key;
+                return (
+                  <g key={`nodes-${s.key}`} style={{ opacity: isDimmed ? 0.22 : 1 }}>
+                    {s.pts.map((pt, idx) => {
+                      const isActive = idx === safeShown;
+                      return (
+                        <g key={idx}>
+                          {isActive && (
+                            <circle
+                              cx={round2(pt.x)}
+                              cy={round2(pt.y)}
+                              r={7}
+                              fill="none"
+                              stroke={s.color}
+                              strokeWidth={1.8}
+                              className="jv-line-sonar"
+                            />
+                          )}
+                          <motion.circle
+                            cx={round2(pt.x)}
+                            cy={round2(pt.y)}
+                            r={isActive ? 5.6 : 3.5}
+                            fill={isActive ? "var(--jv-surface)" : s.color}
+                            stroke={s.color}
+                            strokeWidth={isActive ? 2.8 : 1.5}
+                            initial={false}
+                            animate={{ scale: isActive ? 1.15 : 1 }}
+                            transition={{ duration: 0.24, ease: EXPO }}
+                            style={{
+                              transformBox: "fill-box",
+                              transformOrigin: "center",
+                              filter: isActive
+                                ? `drop-shadow(0 0 8px ${s.color})`
+                                : undefined,
+                            }}
+                          />
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Riding Edge-Clamped Floating Glass Tooltip */}
+            <motion.div
+              className="pointer-events-none absolute left-0 top-0 z-[4]"
+              initial={false}
+              animate={{ x: activePt.x, y: tipY }}
+              transition={{ duration: 0.28, ease: EXPO }}
+              aria-hidden="true"
+            >
+              <motion.div
+                className="jv-tip jv-line-tip min-w-[172px] max-w-[224px] px-3 py-2 text-xs"
+                initial={false}
+                animate={{ x: `${tipTranslateX}%` }}
+                transition={{ duration: 0.28, ease: EXPO }}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="truncate font-bold">{activeItem.label}</p>
+                  {stepDeltaPct !== null && (
+                    <span
+                      className={`shrink-0 font-mono text-[10.5px] font-bold ${
+                        stepDeltaPct >= 0 ? "is-up" : "is-down"
+                      }`}
+                    >
+                      {stepDeltaPct >= 0 ? "+" : ""}
+                      {stepDeltaPct.toFixed(1)}%
+                    </span>
+                  )}
+                </div>
+
+                <dl className="m-0 grid gap-0.5">
+                  {activeMode === "periods" && seriesFocus === "all" ? (
+                    <>
+                      {activeItem.revenue !== null && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="opacity-70">Revenue</dt>
+                          <dd className="m-0 font-mono font-semibold">
+                            {formatMoneyShort(activeItem.revenue, currency)}
+                          </dd>
+                        </div>
+                      )}
+                      {activeItem.expenses !== null && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="opacity-70">Expenses</dt>
+                          <dd className="m-0 font-mono font-semibold">
+                            {formatMoneyShort(activeItem.expenses, currency)}
+                          </dd>
+                        </div>
+                      )}
+                      {activeItem.profit !== null && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="opacity-70">Profit</dt>
+                          <dd
+                            className={`m-0 font-mono font-semibold ${
+                              activeItem.profit >= 0 ? "is-up" : "is-down"
+                            }`}
+                          >
+                            {formatMoneyShort(activeItem.profit, currency)}
+                          </dd>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex justify-between gap-3">
+                        <dt className="opacity-70">Value</dt>
+                        <dd
+                          className={`m-0 font-mono font-semibold ${
+                            activeValue < 0 ? "is-down" : ""
+                          }`}
+                        >
+                          {formatMoneyFull(activeValue, currency)}
+                        </dd>
+                      </div>
+                      {activeItem.sharePct !== null && (
+                        <div className="flex justify-between gap-3">
+                          <dt className="opacity-70">Share</dt>
+                          <dd
+                            className={`m-0 font-mono font-semibold ${
+                              activeItem.sharePct < 0 ? "is-down" : "is-up"
+                            }`}
+                          >
+                            {activeItem.sharePct.toFixed(1)}%
+                          </dd>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="truncate pt-0.5 text-[10px] opacity-65">
+                    {activeItem.source}
+                  </div>
+                </dl>
+              </motion.div>
+            </motion.div>
+
+            {/* X-Axis Labels aligned strictly to exact node X coordinates */}
+            <div
+              className="pointer-events-none absolute inset-x-0 -bottom-[24px] h-5"
+              aria-hidden="true"
+            >
+              {pointsData.map((pt, idx) => {
+                // On dense mobile series, show evenly spaced ticks + always show active label
+                const compactSkip =
+                  svgW < 340 &&
+                  count > 5 &&
+                  idx !== safeShown &&
+                  idx !== 0 &&
+                  idx !== count - 1 &&
+                  idx % 2 === 1;
+                if (compactSkip) return null;
+                const isActive = idx === safeShown;
+                const alignCls =
+                  idx === 0
+                    ? "-translate-x-[12%]"
+                    : idx === count - 1
+                      ? "-translate-x-[88%]"
+                      : "-translate-x-1/2";
+                return (
+                  <span
+                    key={pt.id}
+                    className={`absolute top-0 max-w-[72px] ${alignCls} truncate text-[11px] transition-all duration-200 ${
+                      isActive
+                        ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
+                        : "jv-faint"
+                    }`}
+                    style={{ left: `${round2(xAt(idx))}px` }}
+                  >
+                    {pt.shortLabel}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {activeItem.label}: {formatMoneyFull(activeValue, currency)}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ── Neural Impulse Beam Hub Card (100% Real User Data -> 1 Focal Core) ─── */
+interface NeuralBeamGeom {
+  id: string;
+  d: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export function NeuralDataFlowCard({
+  businessName,
+  detectedBusinessType,
+  currency,
+  healthScore,
+  readinessScore,
+  monthlyRevenue,
+  monthlyProfit,
+  netMarginPct,
+  salesChannelStreams,
+  salesChannelTotal,
+  topProductName,
+  documentCount,
+  latestFileName,
+  extractedMetricCount,
+  insightCount,
+  kpiCount,
+  cashOnHand,
+  onNavigate,
+}: {
+  businessName: string;
+  detectedBusinessType: string;
+  currency: CurrencyCode;
+  healthScore: number;
+  readinessScore: number;
+  monthlyRevenue: number | null;
+  monthlyProfit: number | null;
+  netMarginPct: number | null;
+  salesChannelStreams: SalesChannelStream[];
+  salesChannelTotal: number;
+  topProductName: string | null;
+  documentCount: number;
+  latestFileName: string | null;
+  extractedMetricCount: number;
+  insightCount: number;
+  kpiCount: number;
+  cashOnHand: number | null;
+  onNavigate: (target: "financials" | "insights" | "sources") => void;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const reduce = useReducedMotion();
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [coreSurge, setCoreSurge] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [stageDims, setStageDims] = useState({ w: 0, h: 0 });
+  const [beams, setBeams] = useState<NeuralBeamGeom[]>([]);
+
+  const hasChannels = salesChannelStreams.length > 0;
+  const channelPalette = [
+    "var(--jv-oc-1)",
+    "var(--jv-oc-2)",
+    "var(--jv-oc-3)",
+    "var(--jv-primary-2)",
+  ];
+
+  // Primary mode: 100% real user Sales Channels converging into Total Revenue Core
+  // Fallback mode (if no channels entered yet): distinct workspace context streams (zero duplicate P&L)
+  const nodes = hasChannels
+    ? salesChannelStreams.slice(0, 6).map((ch, idx) => ({
+        id: ch.id,
+        label: ch.name,
+        value: formatMoneyShort(ch.value, currency),
+        fullValue: formatMoneyFull(ch.value, currency),
+        meta: `${ch.sharePct.toFixed(1)}% of channel sales · ${ch.source}`,
+        color: channelPalette[idx % channelPalette.length],
+        target: "financials" as const,
+        icon: idx % 2 === 0 ? TrendingUp : Sparkles,
+        delay: `${(idx * 0.65).toFixed(2)}s`,
+      }))
+    : [
+        {
+          id: "documents",
+          label: "Documents",
+          value: `${documentCount} ${documentCount === 1 ? "file" : "files"}`,
+          fullValue:
+            documentCount > 0
+              ? `${documentCount} private ${documentCount === 1 ? "file" : "files"}`
+              : "Guided setup",
+          meta: latestFileName || "Onboarding profile",
+          color: "var(--jv-oc-1)",
+          target: "sources" as const,
+          icon: FileText,
+          delay: "0s",
+        },
+        {
+          id: "signals",
+          label: extractedMetricCount > 0 ? "AI Metrics" : "KPI Dictionary",
+          value:
+            extractedMetricCount > 0
+              ? `${extractedMetricCount} metrics`
+              : `${kpiCount} KPIs`,
+          fullValue:
+            extractedMetricCount > 0
+              ? `${extractedMetricCount} verified citations`
+              : `${kpiCount} tailored KPIs`,
+          meta:
+            insightCount > 0
+              ? `${insightCount} AI insights active`
+              : detectedBusinessType,
+          color: "var(--jv-oc-2)",
+          target: "insights" as const,
+          icon: Sparkles,
+          delay: "0.7s",
+        },
+        {
+          id: "reserve",
+          label: "Cash Balance",
+          value:
+            cashOnHand !== null
+              ? formatMoneyShort(cashOnHand, currency)
+              : "Not set",
+          fullValue:
+            cashOnHand !== null
+              ? formatMoneyFull(cashOnHand, currency)
+              : "Add cash balance in setup",
+          meta: cashOnHand !== null ? "Onboarding liquidity" : "Optional liquidity input",
+          color: "var(--jv-oc-3)",
+          target: "financials" as const,
+          icon: Wallet,
+          delay: "1.4s",
+        },
+        {
+          id: "readiness",
+          label: "Profile Sync",
+          value: `${readinessScore}/100`,
+          fullValue: `${readinessScore}% complete`,
+          meta: `${detectedBusinessType} workspace`,
+          color: "var(--jv-primary-2)",
+          target: "insights" as const,
+          icon: BarChart3,
+          delay: "2.1s",
+        },
+      ];
+
+  const nodeIdsKey = nodes.map((n) => n.id).join("|");
+
+  // Measure real DOM anchor coordinates dynamically for ANY number of user nodes (2–6)
+  const recomputeBeams = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const stageRect = stage.getBoundingClientRect();
+    if (!stageRect.width || !stageRect.height) return;
+
+    const coreEl = stage.querySelector<HTMLElement>("[data-neural-core]");
+    const nodeEls = Array.from(
+      stage.querySelectorAll<HTMLElement>("[data-neural-node]")
+    );
+    if (!coreEl || nodeEls.length === 0) return;
+
+    const coreRect = coreEl.getBoundingClientRect();
+    const firstRect = nodeEls[0].getBoundingClientRect();
+    const horizontal = coreRect.left >= firstRect.right - 8;
+
+    const targetX = horizontal
+      ? coreRect.left - stageRect.left + 6
+      : coreRect.left - stageRect.left + coreRect.width / 2;
+    const targetY = horizontal
+      ? coreRect.top - stageRect.top + coreRect.height / 2
+      : coreRect.top - stageRect.top + 6;
+
+    const computed: NeuralBeamGeom[] = [];
+    const totalNodes = nodeEls.length;
+
+    nodeEls.forEach((nodeEl, idx) => {
+      const id = nodeEl.dataset.neuralNode || `node-${idx}`;
+      const nr = nodeEl.getBoundingClientRect();
+
+      if (horizontal) {
+        const x1 = nr.right - stageRect.left - 2;
+        const y1 = nr.top - stageRect.top + nr.height / 2;
+        const midX = x1 + (targetX - x1) * 0.54;
+        const d = `M${round2(x1)} ${round2(y1)} C${round2(midX)} ${round2(y1)} ${round2(midX)} ${round2(targetY)} ${round2(targetX)} ${round2(targetY)}`;
+        computed.push({ id, d, x1, y1, x2: targetX, y2: targetY });
+      } else {
+        const isLastRow = idx >= totalNodes - (totalNodes % 2 === 0 ? 2 : 1);
+        const isLeftCol = idx % 2 === 0;
+        if (!isLastRow) {
+          const x1 = isLeftCol
+            ? nr.right - stageRect.left - 6
+            : nr.left - stageRect.left + 6;
+          const y1 = nr.bottom - stageRect.top - 2;
+          const channelX = stageRect.width / 2 + (isLeftCol ? -5 : 5);
+          const midY = y1 + (targetY - y1) * 0.52;
+          const d = `M${round2(x1)} ${round2(y1)} C${round2(channelX)} ${round2(y1 + 16)} ${round2(channelX)} ${round2(midY)} ${round2(targetX)} ${round2(targetY)}`;
+          computed.push({ id, d, x1, y1, x2: targetX, y2: targetY });
+        } else {
+          const x1 = nr.left - stageRect.left + nr.width / 2;
+          const y1 = nr.bottom - stageRect.top - 2;
+          const midY = y1 + (targetY - y1) * 0.56;
+          const d = `M${round2(x1)} ${round2(y1)} C${round2(x1)} ${round2(midY)} ${round2(targetX)} ${round2(midY)} ${round2(targetX)} ${round2(targetY)}`;
+          computed.push({ id, d, x1, y1, x2: targetX, y2: targetY });
+        }
+      }
+    });
+
+    setStageDims({
+      w: Math.round(stageRect.width),
+      h: Math.round(stageRect.height),
+    });
+    setBeams(computed);
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rafId = window.requestAnimationFrame(recomputeBeams);
+    const ro = new ResizeObserver(() => recomputeBeams());
+    ro.observe(stage);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [recomputeBeams, nodeIdsKey]);
+
+  const focusedNode = nodes.find((n) => n.id === focusedId) ?? null;
+  const isPaused = paused || Boolean(reduce);
+  const coreRevenueDisplay =
+    salesChannelTotal > 0
+      ? formatMoneyShort(salesChannelTotal, currency)
+      : monthlyRevenue !== null
+        ? formatMoneyShort(monthlyRevenue, currency)
+        : null;
+
+  return (
+    <div
+      className={`flex h-full flex-col justify-between gap-4 ${
+        isPaused ? "jv-neural-paused" : ""
+      }`}
+    >
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="jv-faint text-[11px] font-bold uppercase tracking-[0.14em]">
+            {hasChannels ? "Revenue Channel Convergence" : "Workspace Signal Hub"}
+          </p>
+          <h2 className="mt-0.5 flex items-center gap-1.5 text-[15px] font-semibold">
+            {hasChannels ? "Sales Channels Neural Pulse" : "Workspace Neural Pulse"}
+            <InfoDot
+              text={
+                hasChannels
+                  ? "Shows your real sales channels from onboarding streaming revenue impulses into your central workspace core."
+                  : "Visualizes your live data sources, metrics, liquidity, and profile sync converging into Jovix Core. Add sales channels in setup to trace revenue streams."
+              }
+            />
+          </h2>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setPaused((p) => !p)}
+          aria-pressed={paused}
+          aria-label={
+            paused ? "Resume neural impulse animation" : "Pause neural impulse animation"
+          }
+          title={paused ? "Resume pulse" : "Pause pulse"}
+          className="jv-neural-pause-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/8 text-[var(--jv-text)]"
+        >
+          {paused ? (
+            <Play size={13} aria-hidden="true" />
+          ) : (
+            <Pause size={13} aria-hidden="true" />
+          )}
+        </button>
+      </header>
+
+      {/* Neural Stage: Horizontal Convergence when card >= 500px, Vertical Convergence on mobile/narrow */}
+      <div className="@container">
+        <div
+          ref={stageRef}
+          className="jv-neural-grid relative grid grid-cols-1 items-center gap-y-11 rounded-2xl border border-white/10 bg-black/20 p-3.5 @[500px]:grid-cols-[minmax(0,214px)_1fr_minmax(0,188px)] @[500px]:gap-x-3 @[500px]:gap-y-0 @[500px]:p-4"
+        >
+          {/* Pixel-Exact SVG Synaptic Beam Overlay */}
+          {stageDims.w > 0 && stageDims.h > 0 && (
+            <svg
+              viewBox={`0 0 ${stageDims.w} ${stageDims.h}`}
+              width={stageDims.w}
+              height={stageDims.h}
+              className="pointer-events-none absolute inset-0 z-[1] overflow-visible"
+              aria-hidden="true"
+            >
+              <defs>
+                <filter
+                  id={`${uid}-glow`}
+                  x="-30%"
+                  y="-30%"
+                  width="160%"
+                  height="160%"
+                >
+                  <feGaussianBlur stdDeviation="2.8" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              {beams.map((beam) => {
+                const nodeMeta = nodes.find((n) => n.id === beam.id);
+                const color = nodeMeta?.color ?? "var(--jv-oc-1)";
+                const isFocus = coreSurge || focusedId === beam.id;
+                const isDim = focusedId !== null && !isFocus;
+
+                return (
+                  <g key={beam.id} style={{ opacity: isDim ? 0.24 : 1 }}>
+                    <path
+                      d={beam.d}
+                      fill="none"
+                      stroke={isFocus ? color : "rgba(255,255,255,0.22)"}
+                      strokeWidth={isFocus ? 2.2 : 1.35}
+                      strokeOpacity={isFocus ? 0.85 : 0.45}
+                      className="jv-neural-wire"
+                    />
+                    <path
+                      d={beam.d}
+                      pathLength={100}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={isFocus ? 3.4 : 2.5}
+                      strokeLinecap="round"
+                      filter={`url(#${uid}-glow)`}
+                      className="jv-neural-beam"
+                      style={
+                        {
+                          "--jv-beam-dur": isFocus ? "1.25s" : "2.8s",
+                          "--jv-beam-delay": coreSurge
+                            ? "0s"
+                            : nodeMeta?.delay ?? "0s",
+                        } as CSSProperties
+                      }
+                    />
+                    <path
+                      d={beam.d}
+                      pathLength={100}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={isFocus ? 3.8 : 3}
+                      strokeLinecap="round"
+                      filter={`url(#${uid}-glow)`}
+                      className="jv-neural-head"
+                      style={
+                        {
+                          "--jv-beam-dur": isFocus ? "1.25s" : "2.8s",
+                          "--jv-beam-delay": coreSurge
+                            ? "0s"
+                            : nodeMeta?.delay ?? "0s",
+                        } as CSSProperties
+                      }
+                    />
+                    <circle
+                      cx={round2(beam.x1)}
+                      cy={round2(beam.y1)}
+                      r={isFocus ? 4 : 2.8}
+                      fill={color}
+                      filter={`url(#${uid}-glow)`}
+                    />
+                  </g>
+                );
+              })}
+
+              {beams[0] && (
+                <circle
+                  cx={round2(beams[0].x2)}
+                  cy={round2(beams[0].y2)}
+                  r={coreSurge || focusedId ? 5.5 : 4}
+                  fill="#FFFFFF"
+                  stroke="var(--jv-oc-1)"
+                  strokeWidth={2}
+                  filter={`url(#${uid}-glow)`}
+                />
+              )}
+            </svg>
+          )}
+
+          {/* Real User Input Neuron Nodes */}
+          <div className="relative z-[2] grid grid-cols-2 gap-3 @[500px]:grid-cols-1 @[500px]:gap-2.5">
+            {nodes.map((node) => {
+              const Icon = node.icon;
+              const isFocused = focusedId === node.id;
+              const isDim = focusedId !== null && !isFocused;
+              return (
+                <button
+                  key={node.id}
+                  type="button"
+                  data-neural-node={node.id}
+                  data-focused={isFocused ? "true" : "false"}
+                  onPointerEnter={() => setFocusedId(node.id)}
+                  onPointerLeave={() => setFocusedId(null)}
+                  onFocus={() => setFocusedId(node.id)}
+                  onBlur={() => setFocusedId(null)}
+                  onClick={() => onNavigate(node.target)}
+                  style={{ "--jv-node-color": node.color } as CSSProperties}
+                  className={`jv-neural-node flex min-h-[58px] w-full items-center gap-2.5 rounded-xl border border-white/14 bg-white/[0.06] px-2.5 py-2 text-left backdrop-blur-sm @[500px]:min-h-[54px] @[500px]:px-3 ${
+                    isDim ? "opacity-55" : ""
+                  }`}
+                >
+                  <span
+                    className="jv-neural-node-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black/25"
+                    style={{ color: node.color }}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="jv-faint block truncate text-[10.5px] font-semibold uppercase tracking-wider">
+                      {node.label}
+                    </span>
+                    <span className="block truncate text-[13px] font-bold leading-tight text-[var(--jv-text)]">
+                      {node.value}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden @[500px]:block" aria-hidden="true" />
+
+          {/* Single Central Converging Core */}
+          <div className="relative z-[2] flex items-center justify-center">
+            <div className="relative flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="jv-neural-ring pointer-events-none absolute -inset-3 rounded-full border border-[var(--jv-oc-1)]/45"
+              />
+              <span
+                aria-hidden="true"
+                className="jv-neural-ring jv-neural-ring-2 pointer-events-none absolute -inset-3 rounded-full border border-[var(--jv-oc-2)]/35"
+              />
+
+              <button
+                type="button"
+                data-neural-core="true"
+                data-surge={coreSurge ? "true" : "false"}
+                onPointerEnter={() => setCoreSurge(true)}
+                onPointerLeave={() => setCoreSurge(false)}
+                onFocus={() => setCoreSurge(true)}
+                onBlur={() => setCoreSurge(false)}
+                onClick={() => onNavigate(hasChannels ? "financials" : "insights")}
+                className="jv-neural-core relative flex min-h-[144px] w-[184px] flex-col items-center justify-center rounded-2xl border border-white/22 px-3.5 py-3 text-center sm:min-h-[168px] sm:w-[188px]"
+              >
+                <span className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[var(--jv-oc-1)]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--jv-oc-1)]" />
+                  {focusedNode
+                    ? focusedNode.label
+                    : hasChannels
+                      ? "Channel Total"
+                      : "Jovix Core"}
+                </span>
+
+                <AnimatePresence mode="wait">
+                  {focusedNode ? (
+                    <motion.div
+                      key={focusedNode.id}
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={{ duration: 0.2, ease: EXPO }}
+                      className="w-full"
+                    >
+                      <p className="truncate font-mono text-[16px] font-bold leading-snug text-white">
+                        {focusedNode.fullValue}
+                      </p>
+                      <p className="jv-muted mt-1 line-clamp-2 text-[11px] leading-snug">
+                        {focusedNode.meta}
+                      </p>
+                    </motion.div>
+                  ) : hasChannels && coreRevenueDisplay ? (
+                    <motion.div
+                      key="core-channels"
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={{ duration: 0.2, ease: EXPO }}
+                      className="w-full"
+                    >
+                      <p className="truncate font-mono text-[22px] font-bold leading-none tracking-[-0.03em] text-white">
+                        {coreRevenueDisplay}
+                      </p>
+                      <p className="mt-1.5 truncate text-[11.5px] font-semibold text-white/90">
+                        {salesChannelStreams.length} active channels
+                      </p>
+                      <p className="jv-faint mt-0.5 truncate text-[11px]">
+                        {topProductName ? `Top: ${topProductName}` : businessName}
+                      </p>
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="core-summary"
+                      initial={{ opacity: 0, y: 5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -5 }}
+                      transition={{ duration: 0.2, ease: EXPO }}
+                      className="w-full"
+                    >
+                      <p className="font-mono text-[26px] font-bold leading-none tracking-[-0.03em] text-white">
+                        {healthScore}
+                        <span className="text-xs font-semibold opacity-65">
+                          /100
+                        </span>
+                      </p>
+                      <p className="mt-1 truncate text-[11.5px] font-semibold text-white/90">
+                        {businessName}
+                      </p>
+                      <p className="jv-faint mt-0.5 truncate text-[11px]">
+                        {monthlyProfit !== null
+                          ? `Profit ${formatMoneyShort(monthlyProfit, currency)}`
+                          : `Readiness ${readinessScore}/100`}
+                      </p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <span className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--jv-oc-2)]">
+                  {netMarginPct !== null
+                    ? `${netMarginPct.toFixed(1)}% net margin`
+                    : `${documentCount} ${documentCount === 1 ? "source" : "sources"} synced`}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Grounded Footer Note */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="jv-faint">
+          {hasChannels
+            ? "Hover any channel to trace exact revenue share"
+            : "Add sales channels in setup to stream revenue by channel"}
+        </span>
+        <Link
+          href="/onboarding"
+          className="jv-link-action inline-flex items-center gap-1 font-semibold text-[var(--jv-oc-1)] hover:underline"
+        >
+          {hasChannels ? "Edit channels" : "Add channels"}
+          <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/* ── Customer & Unit Economics Card (100% Real Onboarding Customer Metrics) ─ */
+export function CustomerEconomicsCard({
+  economics,
+  currency,
+}: {
+  economics: CustomerUnitEconomics;
+  currency: CurrencyCode;
+}) {
+  if (!economics.hasAnyData) {
+    return (
+      <div className="flex h-full flex-col justify-between gap-4">
+        <header className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            <Users size={15} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
+            Customer &amp; Unit Economics
+            <InfoDot text="Computed strictly from your active customers, monthly orders, repeat rate, and marketing spend entered in onboarding." />
+          </h2>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
+          <p className="text-sm font-semibold">
+            Customer &amp; order metrics not entered yet
+          </p>
+          <p className="jv-muted mt-1 max-w-xs text-[12.5px] leading-relaxed">
+            Add active customers, monthly orders, and repeat rate in setup to unlock real AOV, ARPU, retention, and CAC diagnostics.
+          </p>
+          <Link href="/onboarding" className="jv-btn jv-btn-sm jv-btn-ink mt-4">
+            <PencilLine size={13} className="jv-ic-pencil" aria-hidden="true" />
+            Add customer metrics
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const repeatPct =
+    economics.repeatCustomerPct !== null
+      ? Math.max(0, Math.min(100, economics.repeatCustomerPct))
+      : null;
+
+  const tiles: {
+    id: string;
+    label: string;
+    value: string;
+    hint: string;
+  }[] = [
+    {
+      id: "active",
+      label: "Active Customers",
+      value:
+        economics.activeCustomers !== null
+          ? formatIntDeterministic(economics.activeCustomers)
+          : "—",
+      hint:
+        economics.newCustomersMonthly !== null
+          ? `+${formatIntDeterministic(economics.newCustomersMonthly)} new / mo`
+          : "Monthly active base",
+    },
+    {
+      id: "orders",
+      label: "Monthly Orders",
+      value:
+        economics.monthlyOrders !== null
+          ? formatIntDeterministic(economics.monthlyOrders)
+          : "—",
+      hint:
+        economics.ordersPerCustomer !== null
+          ? `${economics.ordersPerCustomer} orders / customer`
+          : "Recorded volume",
+    },
+    {
+      id: "aov",
+      label: "Avg. Order Value",
+      value:
+        economics.avgOrderValue !== null
+          ? formatMoneyShort(economics.avgOrderValue, currency)
+          : "—",
+      hint: economics.aovSource || "Add orders or AOV",
+    },
+    {
+      id: "arpu",
+      label: "Revenue / Customer",
+      value:
+        economics.revenuePerCustomer !== null
+          ? formatMoneyShort(economics.revenuePerCustomer, currency)
+          : "—",
+      hint: "Monthly rev ÷ active",
+    },
+    {
+      id: "cac",
+      label: "Acquisition Cost (CAC)",
+      value:
+        economics.estimatedCac !== null
+          ? formatMoneyShort(economics.estimatedCac, currency)
+          : "—",
+      hint:
+        economics.estimatedCac !== null
+          ? "Marketing ÷ new cust."
+          : "Needs ads + new cust.",
+    },
+    {
+      id: "new-share",
+      label: "New Acquisition / Mo",
+      value:
+        economics.newCustomersMonthly !== null
+          ? formatIntDeterministic(economics.newCustomersMonthly)
+          : "—",
+      hint:
+        economics.activeCustomers && economics.newCustomersMonthly
+          ? `${Math.round(
+              (economics.newCustomersMonthly / economics.activeCustomers) * 100
+            )}% of active base`
+          : "Monthly inflow",
+    },
+  ];
+
+  return (
+    <div className="flex h-full flex-col justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            Customer &amp; Unit Economics
+            <InfoDot text="Exact customer, order, retention, and unit acquisition figures derived strictly from your onboarding profile." />
+          </h2>
+          <p className="jv-faint text-[12px]">
+            Retention split, order value &amp; customer acquisition efficiency
+          </p>
+        </div>
+        <Link
+          href="/onboarding"
+          className="jv-muted jv-link-action text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+        >
+          Update inputs
+        </Link>
+      </header>
+
+      {/* Repeat vs First-Time Loyalty Bar (strictly when repeatCustomerPct was entered) */}
+      {repeatPct !== null && (
+        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
+          <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">Repeat Customer Retention</span>
+            <b className="font-mono text-sm text-[var(--jv-primary-ink)]">
+              {repeatPct.toFixed(1)}% repeat
+            </b>
+          </div>
+          <div className="flex h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+            <motion.div
+              className="jv-meter-bar h-full bg-[var(--jv-primary)]"
+              initial={{ width: 0 }}
+              animate={{ width: `${repeatPct}%` }}
+              transition={{ duration: 0.75, ease: EXPO }}
+            />
+            <div
+              className="h-full bg-[var(--jv-c3)]/45"
+              style={{ width: `${Math.max(0, 100 - repeatPct)}%` }}
+            />
+          </div>
+          <div className="jv-faint mt-1.5 flex items-center justify-between text-[11px]">
+            <span>Returning buyers ({repeatPct.toFixed(0)}%)</span>
+            <span>First-time buyers ({Math.max(0, 100 - repeatPct).toFixed(0)}%)</span>
+          </div>
+        </div>
+      )}
+
+      {/* 2x3 Interactive Unit Economics Matrix */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {tiles.map((t) => (
+          <div
+            key={t.id}
+            className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3"
+          >
+            <p className="jv-faint truncate text-[11px] font-semibold">
+              {t.label}
+            </p>
+            <p className="jv-unit-val mt-1 truncate font-mono text-[17px] font-bold leading-tight">
+              {t.value}
+            </p>
+            <p className="jv-faint mt-1 truncate text-[10.5px]">{t.hint}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ── Cash Reserve, Revenue Target & Flagship Offer Card ─────────────────── */
+export function CashRunwayTargetCard({
+  summary,
+  monthlyRevenue,
+  currency,
+}: {
+  summary: CashAndTargetSummary;
+  monthlyRevenue: number | null;
+  currency: CurrencyCode;
+}) {
+  if (!summary.hasAnyData) {
+    return (
+      <div className="flex h-full flex-col justify-between gap-4">
+        <header className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            <Wallet size={15} className="text-[var(--jv-primary-ink)]" aria-hidden="true" />
+            Cash Reserve &amp; Revenue Goal
+            <InfoDot text="Tracks your real bank balance, operating reserve months, monthly revenue goal progress, and flagship product performance." />
+          </h2>
+        </header>
+        <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jv-line-2)] px-5 py-7 text-center">
+          <p className="text-sm font-semibold">
+            Cash balance &amp; revenue target not recorded yet
+          </p>
+          <p className="jv-muted mt-1 max-w-xs text-[12.5px] leading-relaxed">
+            Add your current cash balance, monthly revenue goal, and flagship product in setup to track operating reserve and goal progress here.
+          </p>
+          <Link href="/onboarding" className="jv-btn jv-btn-sm jv-btn-ink mt-4">
+            <PencilLine size={13} className="jv-ic-pencil" aria-hidden="true" />
+            Add cash &amp; targets
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const litBlocks =
+    summary.runwayMonths !== null
+      ? Math.max(0, Math.min(12, Math.round(summary.runwayMonths)))
+      : 0;
+  const targetPctClamped =
+    summary.revenueTargetPct !== null
+      ? Math.max(0, Math.min(100, summary.revenueTargetPct))
+      : 0;
+
+  return (
+    <div className="flex h-full flex-col justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
+            Cash Reserve &amp; Revenue Target
+            <InfoDot text="Exact liquidity cushion (cash ÷ monthly expenses), revenue target attainment, and top-performing offer from your onboarding profile." />
+          </h2>
+          <p className="jv-faint text-[12px]">
+            Liquidity runway, monthly revenue milestone &amp; star product
+          </p>
+        </div>
+        <Link
+          href="/onboarding"
+          className="jv-muted jv-link-action text-xs font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+        >
+          Edit targets
+        </Link>
+      </header>
+
+      <div className="space-y-3">
+        {/* 1. Segmented 12-Month Cash Reserve / Runway Block Meter */}
+        <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <p className="jv-faint flex items-center gap-1.5 text-[11.5px] font-semibold">
+                <Wallet size={13} className="jv-card-badge" aria-hidden="true" />
+                {summary.isDeficitBurn ? "Cash Runway (Deficit Burn)" : "Cash Reserve Cushion"}
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold">
+                {summary.cashOnHand !== null
+                  ? formatMoneyFull(summary.cashOnHand, currency)
+                  : "—"}
+              </p>
+            </div>
+            {summary.runwayMonths !== null && (
+              <span
+                className={`jv-delta ${
+                  summary.runwayMonths < 3 ? "is-down" : ""
+                }`}
+              >
+                {summary.runwayMonths} mo{" "}
+                {summary.isDeficitBurn ? "runway" : "reserve"}
+              </span>
+            )}
+          </div>
+
+          <div
+            className="jv-runway-strip mt-3 grid grid-cols-12 gap-1"
+            aria-label={
+              summary.runwayMonths !== null
+                ? `${summary.runwayMonths} months of cash coverage`
+                : "Cash coverage blocks"
+            }
+          >
+            {Array.from({ length: 12 }, (_, idx) => {
+              const isLit = idx < litBlocks;
+              return (
+                <span
+                  key={idx}
+                  data-lit={isLit ? "true" : "false"}
+                  className="jv-runway-block h-3.5 rounded-none"
+                  style={
+                    {
+                      background: isLit
+                        ? summary.runwayMonths !== null && summary.runwayMonths < 3
+                          ? "var(--jv-down)"
+                          : idx >= 6
+                            ? "var(--jv-primary)"
+                            : "var(--jv-c2)"
+                        : "var(--jv-well)",
+                      "--jv-idx": idx,
+                    } as CSSProperties
+                  }
+                />
+              );
+            })}
+          </div>
+          <div className="jv-faint mt-1.5 flex items-center justify-between text-[10.5px]">
+            <span>0 mo</span>
+            <span>
+              {summary.runwayMonths !== null
+                ? `Covers ${summary.runwayMonths} months of current ${summary.isDeficitBurn ? "net burn" : "operating costs"}`
+                : "Add cash balance & expenses to compute months"}
+            </span>
+            <span>12+ mo</span>
+          </div>
+        </div>
+
+        {/* 2. Monthly Revenue Target Attainment */}
+        {summary.monthlyRevenueTarget !== null && (
+          <div className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="jv-faint flex items-center gap-1.5 font-semibold">
+                <Target size={13} className="jv-card-badge" aria-hidden="true" />
+                Monthly Revenue Goal
+              </span>
+              <b className="font-mono text-sm text-[var(--jv-primary-ink)]">
+                {summary.revenueTargetPct !== null
+                  ? `${summary.revenueTargetPct.toFixed(1)}%`
+                  : "—"}
+              </b>
+            </div>
+            <div className="mt-2 h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+              <motion.div
+                className="jv-meter-bar h-full rounded-none bg-[var(--jv-primary)]"
+                initial={{ width: 0 }}
+                animate={{ width: `${targetPctClamped}%` }}
+                transition={{ duration: 0.78, ease: EXPO }}
+              />
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+              <span className="jv-muted">
+                Actual{" "}
+                <strong className="font-mono text-[var(--jv-text)]">
+                  {monthlyRevenue !== null
+                    ? formatMoneyShort(monthlyRevenue, currency)
+                    : "—"}
+                </strong>{" "}
+                / Goal{" "}
+                <strong className="font-mono text-[var(--jv-text)]">
+                  {formatMoneyShort(summary.monthlyRevenueTarget, currency)}
+                </strong>
+              </span>
+              {summary.revenueGapToTarget !== null && (
+                <span
+                  className={`font-mono text-[11px] font-bold ${
+                    summary.revenueGapToTarget >= 0
+                      ? "text-[var(--jv-up)]"
+                      : "text-[var(--jv-warn)]"
+                  }`}
+                >
+                  {summary.revenueGapToTarget >= 0
+                    ? `+${formatMoneyShort(summary.revenueGapToTarget, currency)} ahead`
+                    : `${formatMoneyShort(Math.abs(summary.revenueGapToTarget), currency)} to goal`}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3. Flagship / Top Product Callout */}
+        {(summary.topProductName || summary.topProductRevenue !== null) && (
+          <div className="jv-surface-card flex items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="jv-card-badge flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
+                <Award size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="jv-faint text-[11px] font-semibold">
+                  Top Product / Flagship Offer
+                </p>
+                <p className="truncate text-[13.5px] font-bold">
+                  {summary.topProductName || "Flagship product"}
+                </p>
+              </div>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="font-mono text-sm font-bold text-[var(--jv-primary-ink)]">
+                {summary.topProductRevenue !== null
+                  ? formatMoneyShort(summary.topProductRevenue, currency)
+                  : "—"}
+              </p>
+              {summary.topProductSharePct !== null && (
+                <p className="jv-faint text-[11px]">
+                  {summary.topProductSharePct.toFixed(1)}% of rev.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }

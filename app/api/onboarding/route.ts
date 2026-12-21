@@ -6,7 +6,10 @@ import {
   saveOnboardingWorkspace,
 } from "@/lib/neon/user-sync";
 import { startWorkspaceAiAnalysis } from "@/lib/neon/ai-jobs";
-import { validateOnboardingPayload } from "@/lib/onboarding/schema";
+import {
+  hasDetailedProfileData,
+  validateOnboardingPayload,
+} from "@/lib/onboarding/schema";
 
 export async function GET() {
   const sessionUser = await getAuthenticatedSessionUser();
@@ -74,11 +77,12 @@ export async function POST(request: Request) {
     );
   }
 
-  // Upgrade mode to 'hybrid' automatically when user provides both docs and narrative context
+  // Upgrade mode to 'hybrid' automatically when user provides both docs and narrative/structured context
   const hasNarrative = Boolean(
     validation.data.businessStory ||
       validation.data.monthlyRevenue !== null ||
-      validation.data.primaryGoal
+      validation.data.primaryGoal ||
+      hasDetailedProfileData(validation.data.detailedProfile)
   );
   const effectiveMode =
     uploadedCount > 0 && hasNarrative

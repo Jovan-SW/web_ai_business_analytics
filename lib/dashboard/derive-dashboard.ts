@@ -1,8 +1,10 @@
 import {
   getCurrencySymbol,
   getIndustryOption,
+  normalizeDetailedProfile,
   type CurrencyCode,
   type DataSourceDTO,
+  type DetailedOnboardingProfile,
   type StarterKpi,
   type UserProfileDTO,
   type WorkspaceDTO,
@@ -29,6 +31,41 @@ export interface AllocationSegment {
   label: string;
   value: number;
   detail: string;
+}
+
+export interface SalesChannelStream {
+  id: string;
+  name: string;
+  value: number;
+  sharePct: number;
+  source: string;
+}
+
+export interface CashAndTargetSummary {
+  cashOnHand: number | null;
+  cashReserveMonths: number | null;
+  runwayMonths: number | null;
+  isDeficitBurn: boolean;
+  monthlyRevenueTarget: number | null;
+  revenueTargetPct: number | null;
+  revenueGapToTarget: number | null;
+  topProductName: string | null;
+  topProductRevenue: number | null;
+  topProductSharePct: number | null;
+  hasAnyData: boolean;
+}
+
+export interface CustomerUnitEconomics {
+  activeCustomers: number | null;
+  newCustomersMonthly: number | null;
+  monthlyOrders: number | null;
+  repeatCustomerPct: number | null;
+  avgOrderValue: number | null;
+  aovSource: string | null;
+  revenuePerCustomer: number | null;
+  ordersPerCustomer: number | null;
+  estimatedCac: number | null;
+  hasAnyData: boolean;
 }
 
 export interface DerivedDashboardData {
@@ -64,15 +101,23 @@ export interface DerivedDashboardData {
   healthHeadline: string;
   healthSummary: string;
   readinessScore: number;
+  readinessCheckpoints: boolean[];
 
-  // Grounded visual datasets (zero synthetic curves or estimated splits)
+  // Grounded DISTINCT visual datasets (zero synthetic curves or estimated splits)
+  detailedProfile: DetailedOnboardingProfile;
   periodSeries: FinancialPeriodPointDTO[];
+  periodSeriesSource: "documents" | "onboarding" | "none";
+  costPillarBars: FinancialBarItem[];
   financialBars: FinancialBarItem[];
   extractedCurrencyBars: FinancialBarItem[];
   expenseBreakdown: ExpenseBreakdownItemDTO[];
   allocationTitle: string;
   allocationTotal: number;
   allocationSegments: AllocationSegment[];
+  salesChannelStreams: SalesChannelStream[];
+  salesChannelTotal: number;
+  cashAndTarget: CashAndTargetSummary;
+  customerEconomics: CustomerUnitEconomics;
 
   // Structured AI & onboarding context
   extractedMetrics: ExtractedMetricDTO[];
@@ -160,10 +205,72 @@ export function deriveDashboardData(params: {
     latestJob?.resultPayload ?? workspace.aiAnalysis ?? null;
 
   const industryMeta = getIndustryOption(workspace.industry);
+  const detailedProfile = normalizeDetailedProfile(workspace.detailedProfile);
   const extractedMetrics = enriched?.analysis.extractedMetrics ?? [];
-  const periodSeries = enriched?.analysis.periodSeries ?? [];
-  const expenseBreakdown = enriched?.analysis.expenseBreakdown ?? [];
+  const aiPeriodSeries = enriched?.analysis.periodSeries ?? [];
+  const aiExpenseBreakdown = enriched?.analysis.expenseBreakdown ?? [];
   const baseline = enriched?.computedBaseline ?? null;
+
+  // Build onboarding itemized expense list strictly from what the user actually typed
+  const onboardingExpenseItems: ExpenseBreakdownItemDTO[] = [
+    {
+      category: "COGS & Materials",
+      amount: detailedProfile.costBreakdown.cogs ?? 0,
+      sourceReference: "Onboarding cost breakdown",
+    },
+    {
+      category: "Team & Payroll",
+      amount: detailedProfile.costBreakdown.payroll ?? 0,
+      sourceReference: "Onboarding cost breakdown",
+    },
+    {
+      category: "Marketing & Ads",
+      amount: detailedProfile.costBreakdown.marketing ?? 0,
+      sourceReference: "Onboarding cost breakdown",
+    },
+    {
+      category: "Operations & Rent",
+      amount: detailedProfile.costBreakdown.operations ?? 0,
+      sourceReference: "Onboarding cost breakdown",
+    },
+  ].filter((item) => item.amount > 0);
+
+  // Prefer AI-extracted document breakdown when present, otherwise exact user onboarding cost breakdown
+  const expenseBreakdown: ExpenseBreakdownItemDTO[] =
+    aiExpenseBreakdown.length > 0 ? aiExpenseBreakdown : onboardingExpenseItems;
+
+  // Build real multi-period series (prefer uploaded multi-period statements, else exact user onboarding 3-month history)
+  const onboardingPeriodSeries: FinancialPeriodPointDTO[] =
+    detailedProfile.recentPeriods.map((p) => ({
+      periodLabel: p.periodLabel,
+      revenue: p.revenue,
+      expenses: p.expenses,
+      profit:
+        p.revenue !== null && p.expenses !== null
+          ? Math.round(p.revenue - p.expenses)
+          : null,
+      sourceReference: "Onboarding history",
+    }));
+
+  const periodSeries: FinancialPeriodPointDTO[] =
+    aiPeriodSeries.length >= 2
+      ? aiPeriodSeries
+      : onboardingPeriodSeries.length >= 2
+        ? onboardingPeriodSeries
+        : aiPeriodSeries.length > 0
+          ? aiPeriodSeries
+          : onboardingPeriodSeries;
+
+  const periodSeriesSource: "documents" | "onboarding" | "none" =
+    aiPeriodSeries.length >= 2
+      ? "documents"
+      : onboardingPeriodSeries.length >= 2
+        ? "onboarding"
+        : aiPeriodSeries.length > 0
+          ? "documents"
+          : onboardingPeriodSeries.length > 0
+            ? "onboarding"
+            : "none";
 
   // 1. Resolve exact financial figures strictly from onboarding inputs or AI-extracted docs
   const extractedRevMatch = findMetricMatch(extractedMetrics, [
@@ -176,6 +283,11 @@ export function deriveDashboardData(params: {
     /net_?operating_?profit|net_?profit|operating_?profit|monthly_?profit|laba_?bersih|profit/,
   ]);
 
+  const channelRevenueSum = detailedProfile.salesChannels.reduce(
+    (sum, c) => sum + c.monthlyRevenue,
+    0
+  );
+
   let monthlyRevenue: number | null = null;
   let revenueSourceLabel = "Not provided yet";
   if (workspace.monthlyRevenue !== null && workspace.monthlyRevenue > 0) {
@@ -187,6 +299,9 @@ export function deriveDashboardData(params: {
   } else if (extractedRevMatch?.value !== null && extractedRevMatch?.value !== undefined && extractedRevMatch.value > 0) {
     monthlyRevenue = extractedRevMatch.value;
     revenueSourceLabel = extractedRevMatch.sourceReference;
+  } else if (channelRevenueSum > 0) {
+    monthlyRevenue = Math.round(channelRevenueSum);
+    revenueSourceLabel = "Sum of onboarding channels";
   }
 
   let monthlyExpenses: number | null = null;
@@ -204,7 +319,10 @@ export function deriveDashboardData(params: {
     monthlyExpenses = Math.round(
       expenseBreakdown.reduce((sum, item) => sum + item.amount, 0)
     );
-    expensesSourceLabel = "Sum of extracted expense items";
+    expensesSourceLabel =
+      aiExpenseBreakdown.length > 0
+        ? "Sum of extracted expense items"
+        : "Sum of onboarding cost breakdown";
   }
 
   const hasRealRevenue = monthlyRevenue !== null && monthlyRevenue > 0;
@@ -252,16 +370,39 @@ export function deriveDashboardData(params: {
       ? monthlyProfit - targetProfit
       : null;
 
-  // 2. Transparent Health & Readiness Score (derived strictly from actual completeness & real margin)
-  let fallbackReadiness = 25;
-  if (workspace.businessName && workspace.businessName !== "Untitled Business") fallbackReadiness += 15;
-  if (hasRealRevenue) fallbackReadiness += 20;
-  if (hasRealExpenses) fallbackReadiness += 15;
-  if (workspace.primaryGoal || workspace.businessStory) fallbackReadiness += 10;
-  if (dataSources.length > 0) fallbackReadiness += 15;
+  // 2. Transparent Health & Readiness Score (derived strictly from actual completed inputs & real margin)
+  const cm = detailedProfile.customerMetrics;
+  const hasCustomerInputs = Boolean(
+    cm.activeCustomers !== null ||
+      cm.newCustomersMonthly !== null ||
+      cm.monthlyOrders !== null ||
+      cm.avgOrderValue !== null ||
+      cm.repeatCustomerPct !== null
+  );
+  const hasCashOrTargetInputs = Boolean(
+    detailedProfile.cashOnHand !== null ||
+      detailedProfile.monthlyRevenueTarget !== null ||
+      detailedProfile.topProductName
+  );
+
+  // 8 deterministic completion checkpoints (each maps 1-to-1 to the AI Readiness Equaliser bars)
+  const readinessCheckpoints: boolean[] = [
+    Boolean(workspace.businessName && workspace.businessName !== "Untitled Business"),
+    hasRealRevenue,
+    hasRealExpenses,
+    expenseBreakdown.length > 0,
+    periodSeries.length >= 2,
+    detailedProfile.salesChannels.length > 0,
+    hasCustomerInputs,
+    hasCashOrTargetInputs || dataSources.length > 0 || Boolean(workspace.primaryGoal),
+  ];
+  const completedCheckpointCount = readinessCheckpoints.filter(Boolean).length;
+  const computedReadiness = Math.round((completedCheckpointCount / readinessCheckpoints.length) * 100);
 
   const readinessScore =
-    enriched?.analysis.readinessScore ?? Math.min(100, fallbackReadiness);
+    enriched?.analysis.readinessScore !== undefined
+      ? Math.max(enriched.analysis.readinessScore, computedReadiness)
+      : computedReadiness;
 
   const benchmarkTarget = targetMarginPct ?? 20;
   const marginRatioScore =
@@ -302,7 +443,41 @@ export function deriveDashboardData(params: {
     workspace.businessStory ||
     `Configured for ${workspace.businessName} (${industryMeta.shortLabel}). Add your revenue and expenses or upload a financial report so Jovix can compute margin and cost diagnostics.`;
 
-  // 3. Real Core Financial Bars (strictly user's actual numbers — zero invented months)
+  // 3a. Distinct Operating Cost Pillars for Boxy Bar Chart (strictly real itemized costs + profit)
+  const costPillarBars: FinancialBarItem[] = expenseBreakdown
+    .slice(0, 6)
+    .map((item, idx) => ({
+      id: `cost-${idx}-${item.category.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      label: item.category,
+      shortLabel:
+        item.category.length > 10
+          ? item.category.split(/\s+/)[0].slice(0, 10)
+          : item.category,
+      value: Math.round(item.amount),
+      shareOfRevenuePct:
+        hasRealRevenue && monthlyRevenue !== null
+          ? Math.round((item.amount / monthlyRevenue) * 1000) / 10
+          : null,
+      tone: idx === 0 ? "primary" : "warn",
+      detail: item.sourceReference,
+    }));
+
+  if (costPillarBars.length > 0 && monthlyProfit !== null) {
+    costPillarBars.push({
+      id: "cost-net-profit",
+      label: monthlyProfit >= 0 ? "Net Profit" : "Net Deficit",
+      shortLabel: monthlyProfit >= 0 ? "Profit" : "Deficit",
+      value: monthlyProfit,
+      shareOfRevenuePct: netMarginPct,
+      tone: monthlyProfit >= 0 ? "up" : "down",
+      detail:
+        netMarginPct !== null
+          ? `${netMarginPct.toFixed(1)}% net margin`
+          : "Revenue minus expenses",
+    });
+  }
+
+  // 3b. Real Core Financial Bars (strictly user's actual numbers — zero invented months)
   const financialBars: FinancialBarItem[] = [];
   if (hasRealRevenue && monthlyRevenue !== null) {
     financialBars.push({
@@ -459,6 +634,140 @@ export function deriveDashboardData(params: {
 
   const allocationTotal = allocationSegments.reduce((sum, s) => sum + s.value, 0);
 
+  // 4b. Real Sales Channel Streams for Neural Impulse Beam Hub (100% user onboarding channels)
+  const salesChannelTotal = detailedProfile.salesChannels.reduce(
+    (sum, c) => sum + c.monthlyRevenue,
+    0
+  );
+  const channelDenominator =
+    salesChannelTotal > 0 ? salesChannelTotal : monthlyRevenue ?? 0;
+
+  const salesChannelStreams: SalesChannelStream[] = detailedProfile.salesChannels.map(
+    (ch, idx) => ({
+      id: `channel-${idx}-${ch.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+      name: ch.name,
+      value: Math.round(ch.monthlyRevenue),
+      sharePct:
+        channelDenominator > 0
+          ? Math.round((ch.monthlyRevenue / channelDenominator) * 1000) / 10
+          : 0,
+      source: "Onboarding sales channel",
+    })
+  );
+
+  // 4c. Real Cash Position, Operating Reserve / Runway & Revenue Target Tracker
+  const cashOnHand = detailedProfile.cashOnHand;
+  const isDeficitBurn = monthlyProfit !== null && monthlyProfit < 0;
+  const cashReserveMonths =
+    cashOnHand !== null && monthlyExpenses !== null && monthlyExpenses > 0
+      ? Math.round((cashOnHand / monthlyExpenses) * 10) / 10
+      : null;
+  const runwayMonths =
+    cashOnHand !== null && isDeficitBurn && monthlyProfit !== null
+      ? Math.round((cashOnHand / Math.abs(monthlyProfit)) * 10) / 10
+      : cashReserveMonths;
+
+  const monthlyRevenueTarget = detailedProfile.monthlyRevenueTarget;
+  const revenueTargetPct =
+    hasRealRevenue &&
+    monthlyRevenue !== null &&
+    monthlyRevenueTarget !== null &&
+    monthlyRevenueTarget > 0
+      ? Math.round((monthlyRevenue / monthlyRevenueTarget) * 1000) / 10
+      : null;
+  const revenueGapToTarget =
+    hasRealRevenue && monthlyRevenue !== null && monthlyRevenueTarget !== null
+      ? Math.round(monthlyRevenue - monthlyRevenueTarget)
+      : null;
+
+  const topProductName = detailedProfile.topProductName;
+  const topProductRevenue = detailedProfile.topProductRevenue;
+  const topProductSharePct =
+    hasRealRevenue &&
+    monthlyRevenue !== null &&
+    topProductRevenue !== null &&
+    topProductRevenue > 0
+      ? Math.round((topProductRevenue / monthlyRevenue) * 1000) / 10
+      : null;
+
+  const cashAndTarget: CashAndTargetSummary = {
+    cashOnHand,
+    cashReserveMonths,
+    runwayMonths,
+    isDeficitBurn,
+    monthlyRevenueTarget,
+    revenueTargetPct,
+    revenueGapToTarget,
+    topProductName,
+    topProductRevenue,
+    topProductSharePct,
+    hasAnyData: Boolean(
+      cashOnHand !== null ||
+        monthlyRevenueTarget !== null ||
+        topProductName ||
+        topProductRevenue !== null
+    ),
+  };
+
+  // 4d. Real Customer & Unit Economics (strictly deterministic math from user's own numbers)
+  let resolvedAov: number | null = cm.avgOrderValue;
+  let aovSource: string | null =
+    cm.avgOrderValue !== null ? "Onboarding input" : null;
+  if (
+    resolvedAov === null &&
+    hasRealRevenue &&
+    monthlyRevenue !== null &&
+    cm.monthlyOrders !== null &&
+    cm.monthlyOrders > 0
+  ) {
+    resolvedAov = Math.round(monthlyRevenue / cm.monthlyOrders);
+    aovSource = "Computed (Revenue ÷ Orders)";
+  }
+
+  const revenuePerCustomer =
+    hasRealRevenue &&
+    monthlyRevenue !== null &&
+    cm.activeCustomers !== null &&
+    cm.activeCustomers > 0
+      ? Math.round(monthlyRevenue / cm.activeCustomers)
+      : null;
+
+  const ordersPerCustomer =
+    cm.monthlyOrders !== null &&
+    cm.activeCustomers !== null &&
+    cm.activeCustomers > 0
+      ? Math.round((cm.monthlyOrders / cm.activeCustomers) * 10) / 10
+      : null;
+
+  const marketingSpend = detailedProfile.costBreakdown.marketing;
+  const estimatedCac =
+    marketingSpend !== null &&
+    marketingSpend > 0 &&
+    cm.newCustomersMonthly !== null &&
+    cm.newCustomersMonthly > 0
+      ? Math.round(marketingSpend / cm.newCustomersMonthly)
+      : null;
+
+  const customerEconomics: CustomerUnitEconomics = {
+    activeCustomers: cm.activeCustomers,
+    newCustomersMonthly: cm.newCustomersMonthly,
+    monthlyOrders: cm.monthlyOrders,
+    repeatCustomerPct: cm.repeatCustomerPct,
+    avgOrderValue: resolvedAov,
+    aovSource,
+    revenuePerCustomer,
+    ordersPerCustomer,
+    estimatedCac,
+    hasAnyData: Boolean(
+      cm.activeCustomers !== null ||
+        cm.newCustomersMonthly !== null ||
+        cm.monthlyOrders !== null ||
+        resolvedAov !== null ||
+        cm.repeatCustomerPct !== null ||
+        estimatedCac !== null
+    ),
+  };
+
   // 5. Merge AI-refined KPIs or industry starter KPIs
   const kpiDictionary: StarterKpi[] =
     enriched?.analysis.recommendedKpis && enriched.analysis.recommendedKpis.length > 0
@@ -498,13 +807,21 @@ export function deriveDashboardData(params: {
     healthHeadline,
     healthSummary,
     readinessScore,
+    readinessCheckpoints,
+    detailedProfile,
     periodSeries,
+    periodSeriesSource,
+    costPillarBars,
     financialBars,
     extractedCurrencyBars,
     expenseBreakdown,
     allocationTitle,
     allocationTotal,
     allocationSegments,
+    salesChannelStreams,
+    salesChannelTotal,
+    cashAndTarget,
+    customerEconomics,
     extractedMetrics,
     kpiDictionary,
     initialInsights: enriched?.analysis.initialInsights ?? [],
