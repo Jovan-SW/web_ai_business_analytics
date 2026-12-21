@@ -4,14 +4,11 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
-  Cpu,
   FileText,
   HelpCircle,
   Loader2,
   RefreshCw,
-  Sparkles,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import {
   isActiveJobStatus,
   type EnrichedAiAnalysisDTO,
@@ -152,26 +149,17 @@ export function AiAnalysisPreview({
   return (
     <section
       aria-labelledby="ai-understanding-heading"
-      className="rounded-3xl border border-[#18221E]/10 bg-white p-6 shadow-xs sm:p-8"
+      className="onb-panel rounded-3xl p-6 sm:p-8"
     >
       {/* Card Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-semibold text-[#92400E]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              AI Understanding Preview
-            </span>
-            {analysis?.modelUsed && !active && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#18221E]/10 bg-[#F7F5F0] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#18221E]/75">
-                <Cpu className="h-3 w-3 text-[#134E4A]" aria-hidden="true" />
-                {analysis.modelUsed}
-              </span>
-            )}
-          </div>
+          <p className="text-[13.5px] font-bold text-[#134E4A]">
+            AI Understanding Preview
+          </p>
           <h2
             id="ai-understanding-heading"
-            className="mt-3 text-xl font-extrabold tracking-tight text-[#18221E] sm:text-2xl"
+            className="mt-1.5 text-[22px] font-extrabold tracking-tight text-[#141D1A] sm:text-[26px]"
           >
             What Jovix AI read from your business data
           </h2>
@@ -181,12 +169,12 @@ export function AiAnalysisPreview({
           type="button"
           onClick={() => void handleReanalyze()}
           disabled={isTriggering || active}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#18221E]/15 bg-[#F7F5F0] px-4 text-xs font-semibold text-[#18221E] transition-all hover:border-[#134E4A] hover:bg-white hover:text-[#134E4A] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] disabled:pointer-events-none disabled:opacity-60"
+          className="onb-btn-ghost inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#141D1A]/16 bg-[#F7F5F0] px-4 text-[14px] font-semibold text-[#141D1A] hover:bg-white hover:text-[#134E4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] disabled:pointer-events-none disabled:opacity-60"
         >
           {isTriggering || active ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
           )}
           <span>{active ? "Analyzing..." : "Re-analyze with AI"}</span>
         </button>
@@ -294,17 +282,17 @@ export function AiAnalysisPreview({
       {analysis && (
         <div className="mt-6 space-y-6">
           {/* Executive Summary + Readiness Score */}
-          <div className="rounded-2xl border border-[#134E4A]/15 bg-[#F7F5F0]/80 p-5">
+          <div className="rounded-2xl border border-[#134E4A]/18 bg-[#F7F5F0]/85 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#134E4A]">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {analysis.analysis.detectedBusinessType}
               </span>
-              <span className="rounded-full bg-[#134E4A] px-3 py-1 font-mono text-xs font-bold text-white tabular-nums">
+              <span className="onb-num text-[14px] font-extrabold text-[#134E4A]">
                 Data Readiness: {analysis.analysis.readinessScore}/100
               </span>
             </div>
-            <p className="mt-3 text-[15px] leading-relaxed text-[#18221E]">
+            <p className="mt-3 text-[15.5px] leading-relaxed text-[#141D1A]">
               {analysis.analysis.businessSummary}
             </p>
           </div>
@@ -312,36 +300,22 @@ export function AiAnalysisPreview({
           {/* Extracted Metrics with Source Citations */}
           {analysis.analysis.extractedMetrics.length > 0 && (
             <div>
-              <h3 className="text-sm font-bold text-[#18221E]">
+              <h3 className="text-[15.5px] font-bold text-[#141D1A]">
                 Extracted figures &amp; metrics ({analysis.analysis.extractedMetrics.length})
               </h3>
-              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {analysis.analysis.extractedMetrics.map((metric, idx) => (
                   <div
                     key={`${metric.key}-${idx}`}
-                    className="rounded-2xl border border-[#18221E]/10 bg-white p-4 shadow-2xs"
+                    className="onb-stat-card rounded-2xl border border-[#141D1A]/10 bg-white p-4.5 shadow-2xs"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-semibold text-[#18221E]/65">
-                        {metric.label}
-                      </p>
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                          metric.confidence === "high"
-                            ? "bg-[#E6F0EE] text-[#134E4A]"
-                            : metric.confidence === "medium"
-                              ? "bg-[#FEF3C7] text-[#92400E]"
-                              : "bg-[#EFECE6] text-[#18221E]/70"
-                        )}
-                      >
-                        {metric.confidence}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 font-mono text-lg font-extrabold text-[#18221E] tabular-nums">
+                    <p className="text-[13.5px] font-semibold text-[#141D1A]/68">
+                      {metric.label}
+                    </p>
+                    <p className="onb-num mt-1.5 text-[20px] font-extrabold text-[#141D1A]">
                       {metric.displayValue}
                     </p>
-                    <p className="mt-1.5 truncate text-[12px] text-[#18221E]/60">
+                    <p className="mt-1.5 truncate text-[13px] text-[#141D1A]/62">
                       Source: {metric.sourceReference}
                       {metric.period ? ` · ${metric.period}` : ""}
                     </p>
@@ -354,41 +328,41 @@ export function AiAnalysisPreview({
           {/* Documents Read Summary */}
           {analysis.analysis.documentSummaries.length > 0 && (
             <div>
-              <h3 className="text-sm font-bold text-[#18221E]">
+              <h3 className="text-[15.5px] font-bold text-[#141D1A]">
                 Documents read by AI ({analysis.analysis.documentSummaries.length})
               </h3>
               <div className="mt-3 space-y-3">
                 {analysis.analysis.documentSummaries.map((doc, idx) => (
                   <div
                     key={`${doc.fileName}-${idx}`}
-                    className="rounded-2xl border border-[#18221E]/10 bg-[#F7F5F0]/60 p-4"
+                    className="onb-stat-card rounded-2xl border border-[#141D1A]/10 bg-[#F7F5F0]/65 p-4.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <FileText
-                          className="h-4 w-4 shrink-0 text-[#134E4A]"
+                          className="h-4.5 w-4.5 shrink-0 text-[#134E4A]"
                           aria-hidden="true"
                         />
-                        <p className="truncate text-sm font-bold text-[#18221E]">
+                        <p className="truncate text-[15px] font-bold text-[#141D1A]">
                           {doc.fileName}
                         </p>
                       </div>
                       {doc.detectedPeriod && (
-                        <span className="rounded-md border border-[#18221E]/10 bg-white px-2 py-0.5 text-xs font-semibold text-[#18221E]/70">
+                        <span className="text-[13px] font-semibold text-[#141D1A]/68">
                           {doc.detectedPeriod}
                         </span>
                       )}
                     </div>
-                    <p className="mt-2 text-[13.5px] leading-relaxed text-[#18221E]/80">
+                    <p className="mt-2 text-[14.5px] leading-relaxed text-[#141D1A]/82">
                       {doc.summary}
                     </p>
                     {doc.keyHighlights.length > 0 && (
-                      <ul className="mt-2.5 space-y-1 text-xs text-[#18221E]/70">
+                      <ul className="mt-2.5 space-y-1.5 text-[13.5px] text-[#141D1A]/75">
                         {doc.keyHighlights.map((hl, hIdx) => (
                           <li key={hIdx} className="flex items-start gap-2">
                             <span
                               aria-hidden="true"
-                              className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706]"
+                              className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#D97706]"
                             />
                             <span>{hl}</span>
                           </li>
@@ -404,15 +378,15 @@ export function AiAnalysisPreview({
           {/* Initial Insights + Missing Data Questions */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {analysis.analysis.initialInsights.length > 0 && (
-              <div className="rounded-2xl border border-[#18221E]/10 bg-[#F7F5F0]/60 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#134E4A]">
+              <div className="rounded-2xl border border-[#141D1A]/10 bg-[#F7F5F0]/65 p-4.5">
+                <h3 className="text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
                   Initial Business Signals
                 </h3>
-                <ul className="mt-3 space-y-2.5 text-[13.5px] leading-relaxed text-[#18221E]/85">
+                <ul className="mt-3 space-y-2.5 text-[14.5px] leading-relaxed text-[#141D1A]/85">
                   {analysis.analysis.initialInsights.map((insight, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#134E4A]"
+                        className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#134E4A]"
                         aria-hidden="true"
                       />
                       <span>{insight}</span>
@@ -423,15 +397,15 @@ export function AiAnalysisPreview({
             )}
 
             {analysis.analysis.missingDataQuestions.length > 0 && (
-              <div className="rounded-2xl border border-[#D97706]/25 bg-[#FEF3C7]/45 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#92400E]">
+              <div className="rounded-2xl border border-[#D97706]/25 bg-[#FEF3C7]/45 p-4.5">
+                <h3 className="text-[13.5px] font-bold uppercase tracking-wide text-[#92400E]">
                   Optional Data to Strengthen Dashboard
                 </h3>
-                <ul className="mt-3 space-y-2.5 text-[13.5px] leading-relaxed text-[#18221E]/85">
+                <ul className="mt-3 space-y-2.5 text-[14.5px] leading-relaxed text-[#141D1A]/85">
                   {analysis.analysis.missingDataQuestions.map((q, idx) => (
                     <li key={idx} className="flex items-start gap-2">
                       <HelpCircle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]"
+                        className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#B45309]"
                         aria-hidden="true"
                       />
                       <span>{q}</span>

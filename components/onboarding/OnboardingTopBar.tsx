@@ -45,7 +45,7 @@ export function OnboardingTopBar({ profile }: OnboardingTopBarProps) {
           <Link
             href="/"
             aria-label="Jovix home"
-            className="shrink-0 rounded-sm text-[25px] font-extrabold tracking-[-0.045em] text-[#18221E] transition-colors hover:text-[#134E4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+            className="shrink-0 rounded-sm text-[25px] font-extrabold tracking-[-0.045em] text-[#18221E] transition-all duration-200 hover:-translate-y-px hover:text-[#134E4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
           >
             Jovix
           </Link>
@@ -53,7 +53,7 @@ export function OnboardingTopBar({ profile }: OnboardingTopBarProps) {
             aria-hidden="true"
             className="hidden h-4 w-px bg-[#18221E]/15 sm:inline-block"
           />
-          <span className="hidden items-center gap-1.5 text-[13px] font-semibold text-[#18221E]/70 sm:inline-flex">
+          <span className="hidden items-center gap-1.5 text-[14.5px] font-semibold text-[#141D1A]/75 sm:inline-flex">
             Workspace Onboarding
           </span>
         </div>
@@ -63,26 +63,26 @@ export function OnboardingTopBar({ profile }: OnboardingTopBarProps) {
           {profile.onboardingCompleted && (
             <Link
               href="/dashboard"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#134E4A] px-3.5 text-[13px] font-semibold text-white shadow-2xs transition-all duration-150 hover:bg-[#0F3F3C] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+              className="onb-btn-primary inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#134E4A] px-4 text-[14px] font-semibold text-white shadow-2xs hover:bg-[#0F3F3C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
             >
               <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Dashboard</span>
             </Link>
           )}
 
-          <div className="flex min-w-0 items-center gap-2.5 rounded-full border border-[#18221E]/10 bg-white py-1 pl-1.5 pr-3 shadow-2xs">
+          <div className="onb-chip flex min-w-0 items-center gap-2.5 rounded-full border border-[#141D1A]/12 bg-white py-1 pl-1.5 pr-3.5 shadow-2xs">
             <div
               aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-xs font-bold text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-[12.5px] font-bold text-white"
             >
               {getInitials(profile.fullName, profile.email)}
             </div>
             <div className="hidden min-w-0 sm:block">
-              <p className="max-w-[180px] truncate text-[13px] font-semibold leading-tight text-[#18221E]">
+              <p className="max-w-[190px] truncate text-[14px] font-semibold leading-tight text-[#141D1A]">
                 {profile.fullName || profile.email}
               </p>
             </div>
-            <span className="max-w-[100px] truncate text-xs font-semibold text-[#18221E] sm:hidden">
+            <span className="max-w-[110px] truncate text-[13.5px] font-semibold text-[#141D1A] sm:hidden">
               {profile.fullName || profile.email.split("@")[0]}
             </span>
           </div>
@@ -91,7 +91,7 @@ export function OnboardingTopBar({ profile }: OnboardingTopBarProps) {
             type="button"
             onClick={handleSignOut}
             disabled={isSigningOut}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#18221E]/12 bg-white px-3 text-[13px] font-semibold text-[#18221E] transition-all duration-150 hover:border-[#18221E]/25 hover:bg-[#EFECE6]/70 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0] disabled:opacity-60"
+            className="onb-btn-ghost inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 rounded-xl border border-[#141D1A]/14 bg-white px-3.5 text-[14px] font-semibold text-[#141D1A] hover:bg-[#EFECE6]/70 hover:text-[#134E4A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0] disabled:opacity-60"
             aria-label="Sign out"
           >
             {isSigningOut ? (

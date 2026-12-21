@@ -32,6 +32,15 @@ import {
   type UserProfileDTO,
 } from "@/lib/onboarding/schema";
 
+export interface WorkspacePreviewDetailedSummary {
+  itemizedCostCount: number;
+  periodCount: number;
+  channelCount: number;
+  customerMetricCount: number;
+  cashOnHand: number | null;
+  monthlyRevenueTarget: number | null;
+}
+
 interface WorkspacePreviewCardProps {
   profile: UserProfileDTO;
   businessName: string;
@@ -46,6 +55,7 @@ interface WorkspacePreviewCardProps {
   documents: DataSourceDTO[];
   customKpis?: StarterKpi[];
   aiAnalysis?: EnrichedAiAnalysisDTO | null;
+  detailedSummary?: WorkspacePreviewDetailedSummary;
   isCompleted?: boolean;
 }
 
@@ -88,6 +98,7 @@ export function WorkspacePreviewCard({
   documents,
   customKpis,
   aiAnalysis,
+  detailedSummary,
   isCompleted = false,
 }: WorkspacePreviewCardProps) {
   const svgId = useId().replace(/:/g, "");
@@ -145,12 +156,24 @@ export function WorkspacePreviewCard({
     if (aiAnalysis?.analysis.readinessScore) {
       return aiAnalysis.analysis.readinessScore;
     }
-    let score = 25;
+    let score = 20;
     if (businessName.trim().length >= 2) score += 15;
-    if (hasBaseline) score += 20;
-    if (resolvedExpenses !== null) score += 15;
+    if (hasBaseline) score += 18;
+    if (resolvedExpenses !== null) score += 12;
     if (primaryGoal.trim().length >= 6) score += 10;
     if (documents.length > 0) score += 15;
+    if (detailedSummary) {
+      if (detailedSummary.itemizedCostCount > 0) score += 4;
+      if (detailedSummary.periodCount > 0) score += 4;
+      if (detailedSummary.channelCount > 0) score += 4;
+      if (detailedSummary.customerMetricCount > 0) score += 4;
+      if (
+        detailedSummary.cashOnHand !== null ||
+        detailedSummary.monthlyRevenueTarget !== null
+      ) {
+        score += 4;
+      }
+    }
     return Math.min(100, score);
   }, [
     aiAnalysis,
@@ -159,6 +182,7 @@ export function WorkspacePreviewCard({
     resolvedExpenses,
     primaryGoal,
     documents.length,
+    detailedSummary,
   ]);
 
   const healthScore = useMemo(() => {
@@ -309,29 +333,29 @@ export function WorkspacePreviewCard({
         {/* Top Row: Plain Label + Quick Live Link when Completed */}
         <div className="flex items-center justify-between gap-2">
           <span
-            className={`text-[11px] font-bold uppercase tracking-[0.12em] ${
+            className={`text-[12.5px] font-bold uppercase tracking-[0.1em] ${
               isDark ? "text-[#5EEAD4]" : "text-[#134E4A]"
             }`}
           >
-            Live Workspace Blueprint
+            Live Workspace Preview
           </span>
 
           {isCompleted ? (
             <Link
               href="/dashboard"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                 isDark
                   ? "bg-white/10 text-white hover:bg-white/18"
                   : "bg-[#134E4A] text-white hover:bg-[#0F3F3C]"
               }`}
             >
               Open live
-              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           ) : (
             <span
-              className={`text-[11px] font-semibold capitalize ${
-                isDark ? "text-white/60" : "text-[#18221E]/60"
+              className={`text-[12.5px] font-semibold capitalize ${
+                isDark ? "text-white/70" : "text-[#141D1A]/68"
               }`}
             >
               {currency} · {reportingCadence}
@@ -341,12 +365,12 @@ export function WorkspacePreviewCard({
 
         {/* Mobile Dashboard Header Mirror */}
         <div className="flex items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden="true"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-[#141E1A] text-[#F7F5F0] shadow-xs"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#141E1A] text-[#F7F5F0] shadow-xs"
             >
-              <svg viewBox="0 0 24 24" className="h-4 w-4">
+              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5">
                 <rect x="3.5" y="3.5" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.92" />
                 <rect x="13.3" y="3.5" width="7.2" height="7.2" rx="2" fill="#F59E0B" />
                 <rect x="3.5" y="13.3" width="7.2" height="7.2" rx="2" fill="currentColor" opacity="0.45" />
@@ -358,13 +382,13 @@ export function WorkspacePreviewCard({
             </span>
             <div className="min-w-0">
               <p
-                className={`truncate text-[10.5px] font-bold uppercase tracking-[0.1em] ${
+                className={`truncate text-[12px] font-bold uppercase tracking-[0.08em] ${
                   isDark ? "text-[#5EEAD4]" : "text-[#134E4A]"
                 }`}
               >
                 Jovix AI · {industryMeta.shortLabel}
               </p>
-              <h2 className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.025em]">
+              <h2 className="truncate text-[18.5px] font-extrabold leading-tight tracking-[-0.02em]">
                 {displayBusinessName}
               </h2>
             </div>
@@ -372,7 +396,7 @@ export function WorkspacePreviewCard({
 
           <span
             title={ownerName}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-[11px] font-bold text-white shadow-xs"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#134E4A] text-[12.5px] font-bold text-white shadow-xs"
           >
             {ownerInitials}
           </span>
@@ -380,16 +404,16 @@ export function WorkspacePreviewCard({
 
         {/* ── TAB 1: OVERVIEW (Mirrors `/dashboard` Mobile Responsive Layout) ── */}
         {activeTab === "overview" && (
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {/* 2x2 Signature Solid KPI Tiles */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-3">
               {/* Tile 1: Hero Forest Teal — Monthly Revenue */}
-              <div className="flex min-w-0 flex-col justify-between rounded-[18px] bg-[#134E4A] p-3 text-[#F7F5F0] shadow-xs">
-                <p className="truncate text-[11px] font-semibold text-[#F7F5F0]/80">
+              <div className="onb-preview-tile flex min-w-0 flex-col justify-between rounded-[18px] bg-[#134E4A] p-3.5 text-[#F7F5F0] shadow-xs">
+                <p className="truncate text-[12.5px] font-semibold text-[#F7F5F0]/85">
                   Monthly Revenue
                 </p>
-                <div className="mt-1.5 flex items-end justify-between gap-1.5">
-                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                <div className="mt-2 flex items-end justify-between gap-1.5">
+                  <p className="onb-num truncate text-[18px] font-extrabold leading-none tracking-[-0.02em]">
                     {hasBaseline && resolvedRevenue !== null
                       ? formatMoneyShort(resolvedRevenue, currency)
                       : "—"}
@@ -413,42 +437,42 @@ export function WorkspacePreviewCard({
                     </span>
                   )}
                 </div>
-                <p className="mt-2 truncate border-t border-dashed border-white/20 pt-1.5 text-[10.5px] font-medium text-[#A7F3D0]">
+                <p className="mt-2.5 truncate border-t border-dashed border-white/22 pt-2 text-[12px] font-medium text-[#A7F3D0]">
                   {hasBaseline ? "Monthly baseline" : "Add revenue or PDF"}
                 </p>
               </div>
 
               {/* Tile 2: Soft Mint — Est. Profit */}
               <div
-                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                className={`onb-preview-tile flex min-w-0 flex-col justify-between rounded-[18px] p-3.5 ring-1 ${
                   isDark
                     ? "bg-[#162925] text-[#EEF2F0] ring-white/10"
-                    : "bg-[#E6F0EE] text-[#18221E] ring-[#18221E]/8"
+                    : "bg-[#E6F0EE] text-[#141D1A] ring-[#141D1A]/8"
                 }`}
               >
                 <p
-                  className={`truncate text-[11px] font-semibold ${
-                    isDark ? "text-[#A8B5AF]" : "text-[#18221E]/70"
+                  className={`truncate text-[12.5px] font-semibold ${
+                    isDark ? "text-[#C0CDC7]" : "text-[#141D1A]/75"
                   }`}
                 >
                   Est. Profit
                 </p>
-                <div className="mt-1.5 flex items-end justify-between gap-1.5">
-                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                <div className="mt-2 flex items-end justify-between gap-1.5">
+                  <p className="onb-num truncate text-[18px] font-extrabold leading-none tracking-[-0.02em]">
                     {estProfit !== null
                       ? formatMoneyShort(estProfit, currency)
                       : "—"}
                   </p>
                 </div>
                 <p
-                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                  className={`mt-2.5 truncate border-t border-dashed pt-2 text-[12px] font-semibold ${
                     estProfit !== null && estProfit < 0
                       ? isDark
                         ? "border-white/12 text-[#FB923C]"
-                        : "border-[#18221E]/14 text-[#C2410C]"
+                        : "border-[#141D1A]/14 text-[#C2410C]"
                       : isDark
                         ? "border-white/12 text-[#5EEAD4]"
-                        : "border-[#18221E]/14 text-[#134E4A]"
+                        : "border-[#141D1A]/14 text-[#134E4A]"
                   }`}
                 >
                   {netMarginPct !== null
@@ -459,21 +483,21 @@ export function WorkspacePreviewCard({
 
               {/* Tile 3: Warm Sand — Net Margin */}
               <div
-                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                className={`onb-preview-tile flex min-w-0 flex-col justify-between rounded-[18px] p-3.5 ring-1 ${
                   isDark
                     ? "bg-[#1D2421] text-[#EEF2F0] ring-white/10"
-                    : "bg-[#EFECE6] text-[#18221E] ring-[#18221E]/8"
+                    : "bg-[#EFECE6] text-[#141D1A] ring-[#141D1A]/8"
                 }`}
               >
                 <p
-                  className={`truncate text-[11px] font-semibold ${
-                    isDark ? "text-[#A8B5AF]" : "text-[#18221E]/70"
+                  className={`truncate text-[12.5px] font-semibold ${
+                    isDark ? "text-[#C0CDC7]" : "text-[#141D1A]/75"
                   }`}
                 >
                   Net Margin
                 </p>
-                <div className="mt-1.5 flex items-center justify-between gap-1.5">
-                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                <div className="mt-2 flex items-center justify-between gap-1.5">
+                  <p className="onb-num truncate text-[18px] font-extrabold leading-none tracking-[-0.02em]">
                     {netMarginPct !== null ? `${netMarginPct.toFixed(1)}%` : "—"}
                   </p>
                   <span
@@ -489,7 +513,7 @@ export function WorkspacePreviewCard({
                         stroke={
                           isDark
                             ? "rgba(255,255,255,0.12)"
-                            : "rgba(24,34,30,0.1)"
+                            : "rgba(24,34,30,0.12)"
                         }
                         strokeWidth="3.5"
                       />
@@ -507,14 +531,14 @@ export function WorkspacePreviewCard({
                   </span>
                 </div>
                 <p
-                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                  className={`mt-2.5 truncate border-t border-dashed pt-2 text-[12px] font-semibold ${
                     marginGapPct !== null && marginGapPct < 0
                       ? isDark
                         ? "border-white/12 text-[#FB923C]"
-                        : "border-[#18221E]/14 text-[#C2410C]"
+                        : "border-[#141D1A]/14 text-[#C2410C]"
                       : isDark
-                        ? "border-white/12 text-[#A8B5AF]"
-                        : "border-[#18221E]/14 text-[#18221E]/65"
+                        ? "border-white/12 text-[#C0CDC7]"
+                        : "border-[#141D1A]/14 text-[#141D1A]/70"
                   }`}
                 >
                   {marginGapPct !== null && targetMarginPct !== null
@@ -527,21 +551,21 @@ export function WorkspacePreviewCard({
 
               {/* Tile 4: Soft Amber — AI Readiness */}
               <div
-                className={`flex min-w-0 flex-col justify-between rounded-[18px] p-3 ring-1 ${
+                className={`onb-preview-tile flex min-w-0 flex-col justify-between rounded-[18px] p-3.5 ring-1 ${
                   isDark
                     ? "bg-[#2A2215] text-[#EEF2F0] ring-white/10"
-                    : "bg-[#FEF3C7] text-[#18221E] ring-[#18221E]/8"
+                    : "bg-[#FEF3C7] text-[#141D1A] ring-[#141D1A]/8"
                 }`}
               >
                 <p
-                  className={`truncate text-[11px] font-semibold ${
-                    isDark ? "text-[#FDE68A]/80" : "text-[#92400E]"
+                  className={`truncate text-[12.5px] font-semibold ${
+                    isDark ? "text-[#FDE68A]/90" : "text-[#92400E]"
                   }`}
                 >
                   AI Readiness
                 </p>
-                <div className="mt-1.5 flex items-end justify-between gap-1.5">
-                  <p className="truncate text-[16px] font-bold leading-none tracking-[-0.02em] tabular-nums">
+                <div className="mt-2 flex items-end justify-between gap-1.5">
+                  <p className="onb-num truncate text-[18px] font-extrabold leading-none tracking-[-0.02em]">
                     {readinessScore}/100
                   </p>
                   <span
@@ -559,17 +583,17 @@ export function WorkspacePreviewCard({
                               ? "#D97706"
                               : isDark
                                 ? "rgba(251,191,36,0.45)"
-                                : "rgba(24,34,30,0.28)",
+                                : "rgba(24,34,30,0.32)",
                         }}
                       />
                     ))}
                   </span>
                 </div>
                 <p
-                  className={`mt-2 truncate border-t border-dashed pt-1.5 text-[10.5px] font-semibold ${
+                  className={`mt-2.5 truncate border-t border-dashed pt-2 text-[12px] font-semibold ${
                     isDark
                       ? "border-white/12 text-[#FBBF24]"
-                      : "border-[#18221E]/14 text-[#92400E]"
+                      : "border-[#141D1A]/14 text-[#92400E]"
                   }`}
                 >
                   {documents.length}{" "}
@@ -581,17 +605,17 @@ export function WorkspacePreviewCard({
 
             {/* Dark Forest Executive Health Gauge Card */}
             <div
-              className="rounded-[20px] p-4 text-[#F7F5F0] shadow-sm ring-1 ring-white/10"
+              className="onb-preview-tile rounded-[20px] p-4.5 text-[#F7F5F0] shadow-sm ring-1 ring-white/10"
               style={{
                 background:
                   "radial-gradient(120% 120% at 100% 0%, rgba(19,78,74,0.6), transparent 60%), linear-gradient(155deg, #111B18, #0C1411)",
               }}
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[12px] font-semibold text-[#F7F5F0]/85">
+                <p className="text-[13.5px] font-semibold text-[#F7F5F0]/90">
                   Business health score
                 </p>
-                <span className="rounded-full bg-[#6EE7B7]/16 px-2 py-0.5 text-[10.5px] font-bold text-[#6EE7B7]">
+                <span className="onb-num text-[13px] font-bold text-[#6EE7B7]">
                   {marginGapPct !== null
                     ? `${marginGapPct >= 0 ? "+" : ""}${marginGapPct.toFixed(1)} pt`
                     : `${readinessScore}%`}
@@ -662,20 +686,20 @@ export function WorkspacePreviewCard({
                 </svg>
 
                 <div className="absolute inset-x-0 bottom-0 text-center">
-                  <p className="text-[26px] font-bold leading-none tracking-[-0.03em] tabular-nums">
+                  <p className="onb-num text-[28px] font-extrabold leading-none tracking-[-0.03em]">
                     {healthScore}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-[#F7F5F0]/60">
+                  <p className="mt-1 text-[11.5px] font-medium text-[#F7F5F0]/70">
                     of 100 points
                   </p>
                 </div>
               </div>
 
-              <div className="mt-2.5 border-t border-white/10 pt-2.5 text-center">
-                <p className="text-[12.5px] font-bold text-white">
+              <div className="mt-3 border-t border-white/10 pt-3 text-center">
+                <p className="text-[14px] font-bold text-white">
                   {healthHeadline}
                 </p>
-                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-[#F7F5F0]/65">
+                <p className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-[#F7F5F0]/72">
                   {primaryGoal.trim()
                     ? `Goal: ${primaryGoal.trim()}`
                     : `${businessModel.toUpperCase()} · ${displayKpis.length} KPIs configured for ${industryMeta.shortLabel}`}
@@ -685,20 +709,20 @@ export function WorkspacePreviewCard({
 
             {/* Grounded Real P&L Comparison Bar Card (Revenue / Expenses / Profit / Target — ZERO fake months) */}
             <div
-              className={`rounded-[20px] p-3.5 ring-1 backdrop-blur-md ${
+              className={`onb-preview-tile rounded-[20px] p-4 ring-1 backdrop-blur-md ${
                 isDark
                   ? "bg-white/[0.045] ring-white/10"
-                  : "bg-white/80 ring-[#18221E]/8"
+                  : "bg-white/88 ring-[#141D1A]/8"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[12px] font-bold">
+                  <p className="text-[13.5px] font-bold">
                     Revenue, Expenses &amp; Profit
                   </p>
                   <p
-                    className={`truncate text-[10.5px] ${
-                      isDark ? "text-[#879690]" : "text-[#66756F]"
+                    className={`truncate text-[12.5px] ${
+                      isDark ? "text-[#9AA8A2]" : "text-[#4B5953]"
                     }`}
                   >
                     {activeBar
@@ -710,7 +734,7 @@ export function WorkspacePreviewCard({
 
               {realBars.length > 0 ? (
                 <div
-                  className="relative mt-3.5 grid h-[88px] items-end gap-2.5 pb-4"
+                  className="relative mt-4 grid h-[96px] items-end gap-2.5 pb-5"
                   style={{
                     gridTemplateColumns: `repeat(${realBars.length}, minmax(0, 1fr))`,
                   }}
@@ -733,7 +757,7 @@ export function WorkspacePreviewCard({
                         className="group relative flex h-full flex-col items-center justify-end focus-visible:outline-none"
                       >
                         <span
-                          className="relative w-full max-w-[34px] rounded-full transition-all duration-300"
+                          className="relative w-full max-w-[36px] rounded-xl transition-all duration-300"
                           style={{
                             height: `${pctHeight}%`,
                             background: isSelected
@@ -744,20 +768,16 @@ export function WorkspacePreviewCard({
                                 ? "repeating-linear-gradient(-45deg, rgba(94,234,212,0.28) 0 2px, transparent 2px 5px), rgba(94,234,212,0.06)"
                                 : "repeating-linear-gradient(-45deg, rgba(19,78,74,0.20) 0 2px, transparent 2px 5px), rgba(19,78,74,0.05)",
                           }}
-                        >
-                          {isSelected && (
-                            <span className="absolute left-1/2 top-1.5 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_2px_rgba(255,255,255,0.35)]" />
-                          )}
-                        </span>
+                        />
                         <span
-                          className={`absolute -bottom-4 max-w-full truncate text-[9.5px] font-semibold ${
+                          className={`absolute -bottom-5 max-w-full truncate text-[11px] font-semibold ${
                             isSelected
                               ? isDark
                                 ? "text-[#5EEAD4]"
                                 : "text-[#134E4A]"
                               : isDark
-                                ? "text-white/45"
-                                : "text-[#18221E]/55"
+                                ? "text-white/55"
+                                : "text-[#141D1A]/65"
                           }`}
                         >
                           {bar.label}
@@ -768,10 +788,10 @@ export function WorkspacePreviewCard({
                 </div>
               ) : (
                 <div
-                  className={`mt-3 rounded-xl border border-dashed px-3 py-5 text-center text-[11px] ${
+                  className={`mt-3 rounded-xl border border-dashed px-3 py-5 text-center text-[13px] ${
                     isDark
-                      ? "border-white/14 text-white/55"
-                      : "border-[#18221E]/15 text-[#18221E]/55"
+                      ? "border-white/14 text-white/65"
+                      : "border-[#141D1A]/16 text-[#141D1A]/62"
                   }`}
                 >
                   Bars appear live once you enter revenue or expenses.
@@ -781,11 +801,11 @@ export function WorkspacePreviewCard({
               {/* Exact Expenses vs Profit Allocation Bar (ZERO guessed percentages) */}
               {exactSplit && (
                 <div
-                  className={`mt-3 border-t pt-2.5 ${
-                    isDark ? "border-white/10" : "border-[#18221E]/10"
+                  className={`mt-4 border-t pt-3 ${
+                    isDark ? "border-white/10" : "border-[#141D1A]/10"
                   }`}
                 >
-                  <div className="flex h-2 w-full overflow-hidden rounded-full bg-black/10">
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-black/10">
                     <span
                       style={{ width: `${exactSplit.leftPct}%` }}
                       className={
@@ -800,21 +820,21 @@ export function WorkspacePreviewCard({
                     />
                   </div>
                   <div
-                    className={`mt-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold ${
-                      isDark ? "text-[#A8B5AF]" : "text-[#4B5953]"
+                    className={`mt-2 flex items-center justify-between gap-2 text-[12px] font-semibold ${
+                      isDark ? "text-[#C0CDC7]" : "text-[#3D4B45]"
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1.5">
                       <i
-                        className={`h-2 w-2 rounded-[2px] ${
+                        className={`h-2.5 w-2.5 rounded-[3px] ${
                           exactSplit.isDeficit ? "bg-[#134E4A]" : "bg-[#D97706]"
                         }`}
                       />
                       {exactSplit.leftLabel}
                     </span>
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1.5">
                       <i
-                        className={`h-2 w-2 rounded-[2px] ${
+                        className={`h-2.5 w-2.5 rounded-[3px] ${
                           exactSplit.isDeficit ? "bg-[#C2410C]" : "bg-[#134E4A]"
                         }`}
                       />
@@ -829,36 +849,34 @@ export function WorkspacePreviewCard({
 
         {/* ── TAB 2: KPIs & AI INSIGHTS PREVIEW ── */}
         {activeTab === "kpis" && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-bold">
+              <p className="text-[13.5px] font-bold">
                 Auto-configured KPI Dictionary
               </p>
               <span
-                className={`text-[11px] font-semibold ${
-                  isDark ? "text-[#879690]" : "text-[#66756F]"
+                className={`text-[12.5px] font-semibold ${
+                  isDark ? "text-[#9AA8A2]" : "text-[#4B5953]"
                 }`}
               >
                 {displayKpis.length} tracked
               </span>
             </div>
 
-            <ul className="space-y-2">
+            <ul className="space-y-2.5">
               {displayKpis.map((kpi) => (
                 <li
                   key={kpi.key}
-                  className={`rounded-2xl p-3 ring-1 ${
+                  className={`onb-preview-tile rounded-2xl p-3.5 ring-1 ${
                     isDark
                       ? "bg-white/[0.05] ring-white/10"
-                      : "bg-white/85 ring-[#18221E]/8"
+                      : "bg-white/90 ring-[#141D1A]/8"
                   }`}
                 >
-                  <p className="truncate text-[12.5px] font-bold">
-                    {kpi.label}
-                  </p>
+                  <p className="truncate text-[14px] font-bold">{kpi.label}</p>
                   <p
-                    className={`mt-1 text-[11.5px] leading-snug ${
-                      isDark ? "text-[#A8B5AF]" : "text-[#4B5953]"
+                    className={`mt-1 text-[13px] leading-snug ${
+                      isDark ? "text-[#B8C4BE]" : "text-[#3D4B45]"
                     }`}
                   >
                     {kpi.description}
@@ -869,17 +887,17 @@ export function WorkspacePreviewCard({
 
             {primaryGoal.trim() && (
               <div
-                className={`flex items-start gap-2 rounded-2xl p-3 text-xs ring-1 ${
+                className={`flex items-start gap-2.5 rounded-2xl p-3.5 text-[13.5px] ring-1 ${
                   isDark
                     ? "bg-[#2A2215] text-[#FDE68A] ring-white/10"
-                    : "bg-[#FEF3C7]/75 text-[#92400E] ring-[#D97706]/20"
+                    : "bg-[#FEF3C7]/80 text-[#92400E] ring-[#D97706]/20"
                 }`}
               >
                 <CheckCircle2
                   className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="line-clamp-2 font-medium">
+                <span className="line-clamp-2 font-semibold">
                   90-day goal: {primaryGoal.trim()}
                 </span>
               </div>
@@ -889,24 +907,24 @@ export function WorkspacePreviewCard({
 
         {/* ── TAB 3: DATA SOURCES PREVIEW ── */}
         {activeTab === "sources" && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div
-              className={`flex items-center gap-2.5 rounded-2xl p-3 ring-1 ${
+              className={`onb-preview-tile flex items-center gap-3 rounded-2xl p-3.5 ring-1 ${
                 isDark
                   ? "bg-white/[0.05] ring-white/10"
-                  : "bg-white/85 ring-[#18221E]/8"
+                  : "bg-white/90 ring-[#141D1A]/8"
               }`}
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#134E4A] text-white">
-                <Database className="h-4 w-4" aria-hidden="true" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#134E4A] text-white">
+                <Database className="h-4.5 w-4.5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-xs font-bold">
+                <p className="truncate text-[14px] font-bold">
                   Guided Business Baseline
                 </p>
                 <p
-                  className={`truncate text-[11px] ${
-                    isDark ? "text-[#879690]" : "text-[#66756F]"
+                  className={`truncate text-[12.5px] ${
+                    isDark ? "text-[#9AA8A2]" : "text-[#4B5953]"
                   }`}
                 >
                   {hasBaseline && resolvedRevenue !== null
@@ -917,42 +935,42 @@ export function WorkspacePreviewCard({
             </div>
 
             {documents.length > 0 ? (
-              <ul className="space-y-2">
+              <ul className="space-y-2.5">
                 {documents.slice(0, 4).map((doc) => {
                   const isPdf = doc.sourceType === "pdf";
                   return (
                     <li
                       key={doc.id}
-                      className={`flex items-center justify-between gap-2.5 rounded-2xl p-3 ring-1 ${
+                      className={`onb-preview-tile flex items-center justify-between gap-2.5 rounded-2xl p-3.5 ring-1 ${
                         isDark
                           ? "bg-white/[0.05] ring-white/10"
-                          : "bg-white/85 ring-[#18221E]/8"
+                          : "bg-white/90 ring-[#141D1A]/8"
                       }`}
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
                         <span
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                             isPdf
                               ? "bg-[#FEF3C7] text-[#92400E]"
                               : "bg-[#E6F0EE] text-[#134E4A]"
                           }`}
                         >
                           {isPdf ? (
-                            <FileText className="h-4 w-4" aria-hidden="true" />
+                            <FileText className="h-4.5 w-4.5" aria-hidden="true" />
                           ) : (
                             <FileSpreadsheet
-                              className="h-4 w-4"
+                              className="h-4.5 w-4.5"
                               aria-hidden="true"
                             />
                           )}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold">
+                          <p className="truncate text-[13.5px] font-bold">
                             {doc.fileName || "Business file"}
                           </p>
                           <p
-                            className={`text-[10.5px] ${
-                              isDark ? "text-[#879690]" : "text-[#66756F]"
+                            className={`text-[12px] ${
+                              isDark ? "text-[#9AA8A2]" : "text-[#4B5953]"
                             }`}
                           >
                             {doc.sourceType.toUpperCase()} ·{" "}
@@ -968,16 +986,17 @@ export function WorkspacePreviewCard({
             ) : (
               <div
                 className={`rounded-2xl border border-dashed p-5 text-center ${
-                  isDark ? "border-white/15" : "border-[#18221E]/18"
+                  isDark ? "border-white/15" : "border-[#141D1A]/18"
                 }`}
               >
-                <p className="text-xs font-bold">No files attached yet</p>
+                <p className="text-[14px] font-bold">No files attached yet</p>
                 <p
-                  className={`mt-1 text-[11px] leading-relaxed ${
-                    isDark ? "text-[#879690]" : "text-[#66756F]"
+                  className={`mt-1 text-[13px] leading-relaxed ${
+                    isDark ? "text-[#9AA8A2]" : "text-[#4B5953]"
                   }`}
                 >
-                  Upload a PDF, CSV, or Excel report on the left to see it appear here.
+                  Upload a PDF, CSV, or Excel report on the left to see it
+                  appear here.
                 </p>
               </div>
             )}
@@ -985,7 +1004,7 @@ export function WorkspacePreviewCard({
         )}
 
         {/* Signature Floating Mobile Pill Dock */}
-        <div className="flex justify-center pt-1">
+        <div className="flex justify-center pt-1.5">
           <nav
             aria-label="Live blueprint preview views"
             className="inline-flex items-center gap-1 rounded-full bg-[#141E1A] p-1.5 text-[#F7F5F0] shadow-[0_14px_32px_-12px_rgba(20,30,26,0.55)]"
@@ -1011,24 +1030,18 @@ export function WorkspacePreviewCard({
                   onClick={() => setActiveTab(item.id)}
                   aria-pressed={isOn}
                   aria-label={`Preview ${item.label}`}
-                  className={`relative inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
+                  className={`relative inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
                     isOn
-                      ? "bg-white/16 text-white"
-                      : "text-white/70 hover:bg-white/8 hover:text-white"
+                      ? "bg-white/18 text-white"
+                      : "text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Icon className="h-4 w-4" aria-hidden="true" />
                   <span>{item.label}</span>
                   {"badge" in item && item.badge > 0 && (
-                    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[9.5px] font-bold text-white">
-                      {item.badge}
+                    <span className="onb-num text-[12px] font-bold text-[#F59E0B]">
+                      ({item.badge})
                     </span>
-                  )}
-                  {isOn && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-[#F59E0B]"
-                    />
                   )}
                 </button>
               );

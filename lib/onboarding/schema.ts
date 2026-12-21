@@ -21,7 +21,13 @@ export type CurrencyCode = "IDR" | "USD" | "SGD" | "MYR" | "EUR";
 
 export type ReportingCadence = "weekly" | "monthly" | "quarterly";
 
-export type TeamSizeBand = "solo" | "2-10" | "11-50" | "51-200" | "200+";
+export type TeamSizeBand =
+  | "solo"
+  | "2-10"
+  | "11-50"
+  | "51-200"
+  | "200+"
+  | (string & {});
 
 export type OnboardingMode = "document" | "guided" | "hybrid";
 
@@ -362,7 +368,6 @@ const VALID_INDUSTRIES = new Set<string>(INDUSTRY_OPTIONS.map((o) => o.id));
 const VALID_MODELS = new Set<string>(BUSINESS_MODEL_OPTIONS.map((o) => o.id));
 const VALID_CURRENCIES = new Set<string>(CURRENCY_OPTIONS.map((o) => o.code));
 const VALID_CADENCES = new Set<string>(REPORTING_CADENCE_OPTIONS.map((o) => o.id));
-const VALID_TEAM_SIZES = new Set<string>(TEAM_SIZE_OPTIONS.map((o) => o.id));
 const VALID_MODES = new Set<string>(["document", "guided", "hybrid"]);
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -555,9 +560,7 @@ export function validateOnboardingPayload(
     ? (cadenceRaw as ReportingCadence)
     : "monthly";
 
-  const teamSizeRaw = typeof input.teamSize === "string" ? input.teamSize : null;
-  const teamSize: TeamSizeBand | null =
-    teamSizeRaw && VALID_TEAM_SIZES.has(teamSizeRaw) ? (teamSizeRaw as TeamSizeBand) : null;
+  const teamSize: TeamSizeBand | null = trimOptionalText(input.teamSize, 40);
 
   const rev = parseOptionalMoney(input.monthlyRevenue);
   if (rev.error) fieldErrors.monthlyRevenue = rev.error;
