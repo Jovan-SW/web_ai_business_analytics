@@ -2355,4 +2355,195 @@ export const JOVIX_DASHBOARD_STYLE = `
     animation:none !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MOBILE-ONLY RESPONSIVE POLISH (< 1024px & < 640px & Touch Input)
+   Strictly media-gated — ZERO changes to Desktop (>= 1024px / fine mouse).
+   ═══════════════════════════════════════════════════════════════════════════ */
+@media (max-width:1023.98px){
+  /* Safe-area bottom clearance above floating mobile dock across all 5 tabs */
+  .jv > .relative.z-10{
+    padding-bottom:calc(108px + env(safe-area-inset-bottom,0px));
+  }
+  /* Crisp floating bottom dock pill with safe-area breathing room & tactile rim */
+  .jv .jv-dock-shell{
+    max-width:calc(100vw - 24px);
+    padding:6px 8px;
+    gap:4px;
+    border:1px solid rgba(255,255,255,.16);
+    box-shadow:0 20px 44px -10px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .jv .jv-dock-btn{
+    min-width:44px;
+    min-height:44px;
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* Smooth horizontal touch scroll on mobile PillTabs */
+  .jv .jv-tabs-track{
+    width:100%;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior-x:contain;
+    scroll-padding-inline:16px;
+  }
+  .jv .jv-tabs-pill{
+    min-height:40px;
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+  }
+}
+
+@media (max-width:639.98px){
+  /* Balanced phone container spacing & crisp card radii */
+  .jv > .relative.z-10{
+    padding-left:14px;
+    padding-right:14px;
+    padding-top:max(16px,env(safe-area-inset-top,16px));
+  }
+  .jv .jv-pane,
+  .jv .jv-forest,
+  .jv .jv-tile{
+    border-radius:18px;
+  }
+  /* Prevent negative-margin rows from kissing card edges on narrow 360px screens */
+  .jv .jv-interactive-line{
+    margin-left:-6px;
+    margin-right:-6px;
+    padding-left:8px;
+    padding-right:8px;
+  }
+  .jv .jv-meter-row{
+    margin:0 -6px;
+    padding:8px 8px;
+  }
+  /* Comfortable mobile touch buttons & inputs (prevents iOS 16px auto-zoom!) */
+  .jv .jv-btn{
+    min-height:44px;
+    padding:0 14px;
+    font-size:13.5px;
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .jv .jv-input{
+    min-height:44px;
+    font-size:16px;
+  }
+  /* Financials Verified Figures 4-col table -> Clean stacked mobile citation cards */
+  .jv .jv-fin-table,
+  .jv .jv-fin-table tbody{
+    display:block;
+    width:100%;
+  }
+  .jv .jv-fin-table thead{
+    display:none;
+  }
+  .jv .jv-fin-table tbody{
+    display:grid;
+    gap:10px;
+  }
+  .jv .jv-fin-table tr.jv-fin-tr{
+    display:grid;
+    grid-template-columns:1fr;
+    gap:6px;
+    padding:13px 14px;
+    border-radius:14px;
+    border:1px solid var(--jv-line);
+    background:var(--jv-surface-2);
+  }
+  .jv .jv-fin-table tr.jv-fin-tr td{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:12px;
+    padding:0 !important;
+    text-align:right;
+  }
+  .jv .jv-fin-table tr.jv-fin-tr td::before{
+    content:attr(data-label);
+    font-size:11.5px;
+    font-weight:600;
+    color:var(--jv-faint);
+    text-align:left;
+    flex-shrink:0;
+  }
+  .jv .jv-fin-table tr.jv-fin-tr td:first-child{
+    padding-bottom:6px !important;
+    margin-bottom:2px;
+    border-bottom:1px solid var(--jv-line);
+    font-size:14.5px;
+    text-align:left;
+    justify-content:flex-start;
+  }
+  .jv .jv-fin-table tr.jv-fin-tr td:first-child::before{
+    display:none;
+  }
+  .jv .jv-fin-table tr.jv-fin-tr td:last-child{
+    font-size:16px;
+    color:var(--jv-primary-ink);
+  }
+}
+
+/* Touch-only devices: prevent sticky :hover states & deliver crisp native :active press feedback */
+@media (hover:none),(pointer:coarse){
+  .jv button,
+  .jv a{
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  .jv .jv-pane:hover,
+  .jv .jv-forest:hover,
+  .jv .jv-tile:hover,
+  .jv .jv-surface-card:not(.jv-float):hover,
+  .jv .jv-ins-card:hover,
+  .jv .jv-ins-brief-sub:hover,
+  .jv .jv-ins-signal-row:hover,
+  .jv .jv-ins-gap-row:hover,
+  .jv .jv-ins-gap-ok:hover,
+  .jv .jv-ins-kpi-card:hover,
+  .jv .jv-ins-doc-card:hover,
+  .jv .jv-ov-priorities:hover,
+  .jv .jv-ov-cash:hover,
+  .jv .jv-ov-economics:hover,
+  .jv .jv-ov-goal-card:hover,
+  .jv .jv-ov-challenge-card:hover,
+  .jv .jv-ov-signal-row:hover,
+  .jv .jv-cash-reserve-card:hover,
+  .jv .jv-cash-goal-card:hover,
+  .jv .jv-cash-flagship-card:hover,
+  .jv .jv-econ-loyalty-card:hover,
+  .jv .jv-unit-card:hover,
+  .jv .jv-fin-card:hover,
+  .jv .jv-fin-row:hover,
+  .jv .jv-fin-subrow:hover,
+  .jv .jv-fin-net-card:hover,
+  .jv .jv-fin-meter:hover,
+  .jv .jv-fin-takeaway:hover,
+  .jv .jv-src-stat:hover,
+  .jv .jv-src-list-card:hover,
+  .jv .jv-src-profile-row:hover,
+  .jv .jv-src-file-row:hover,
+  .jv .jv-set-card:hover,
+  .jv .jv-set-meta-row:hover,
+  .jv .jv-picker-card:hover{
+    translate:none;
+    scale:1;
+    transform:none;
+  }
+  .jv .jv-pane:hover::before,
+  .jv .jv-forest:hover::before,
+  .jv .jv-tile:hover::before,
+  .jv .jv-surface-card:not(.jv-float):hover::before,
+  .jv .jv-picker-card:hover::before{
+    opacity:0;
+  }
+  .jv .jv-btn:active,
+  .jv .jv-picker-card:active,
+  .jv .jv-dock-btn:active,
+  .jv .jv-src-file-row:active,
+  .jv .jv-donut-row:active,
+  .jv .jv-neural-node:active{
+    transform:scale(.97);
+    transition-duration:.12s;
+  }
+}
 `;

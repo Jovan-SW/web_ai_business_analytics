@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -323,7 +324,7 @@ export function Segmented<T extends string>({
             tabIndex={tabs && !isOn ? -1 : 0}
             onClick={() => onChange(it.id)}
             className={`jv-seg-btn relative z-[1] inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-semibold transition-colors ${
-              small ? "h-8 px-3 text-xs" : "h-9 px-3.5 text-[12.5px]"
+              small ? "h-8 max-sm:h-10 px-3 max-sm:px-2.5 text-xs max-sm:text-[12.5px]" : "h-9 max-sm:h-10 px-3.5 text-[12.5px]"
             } ${isOn ? "" : "jv-muted hover:text-[var(--jv-text)]"}`}
           >
             {it.label}
@@ -612,6 +613,19 @@ export function PillTabs<T extends string>({
         </button>
       );
     });
+
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || window.innerWidth >= 1024) return;
+    const activeEl = nav.querySelector<HTMLElement>(`[data-tab="${value}"]`);
+    if (activeEl) {
+      activeEl.scrollIntoView({
+        behavior: reduce ? "auto" : "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  }, [value, reduce]);
 
   return (
     <nav
@@ -1147,7 +1161,7 @@ export function KpiTile({
   return (
     <motion.article
       data-jv-hover="true"
-      className={`jv-tile ${toneClass} grid min-w-0 gap-3 px-5 pb-4 pt-[18px] max-sm:gap-2 max-sm:p-3.5`}
+      className={`jv-tile ${toneClass} grid min-w-0 gap-3 px-5 pb-4 pt-[18px] max-sm:gap-2.5 max-sm:p-3.5`}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, ease: SETTLE, delay: 0.16 + i * 0.07 }}
@@ -1156,20 +1170,20 @@ export function KpiTile({
     >
       <h2
         title={tip}
-        className="jv-muted flex items-center gap-1.5 text-[14px] font-semibold"
+        className="jv-muted flex items-center gap-1.5 text-[14px] font-semibold max-sm:text-[12.5px]"
       >
         <span className="truncate">{label}</span>
       </h2>
       <div className="flex items-end justify-between gap-2.5">
-        <div className="grid min-w-0 gap-1.5">
-          <p className="jv-kpi-val truncate whitespace-nowrap text-[28px] font-bold leading-[1.08] tracking-[-0.028em] sm:text-[32px]">
+        <div className="grid min-w-0 gap-1.5 max-sm:gap-1">
+          <p className="jv-kpi-val truncate whitespace-nowrap text-[28px] font-bold leading-[1.08] tracking-[-0.028em] sm:text-[32px] max-sm:text-[clamp(19px,5.6vw,25px)]">
             {value === null ? (
               "—"
             ) : (
               <SlotCount value={value} format={format} delay={0.22 + i * 0.07} />
             )}
           </p>
-          <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[13px]">
+          <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[13px] max-sm:text-[11.5px]">
             {subline}
           </div>
         </div>
@@ -1183,7 +1197,7 @@ export function KpiTile({
       <button
         type="button"
         onClick={onMore}
-        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:text-[13px]"
+        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:min-h-[36px] max-sm:pt-2 max-sm:text-[12px]"
       >
         <span className="truncate">{moreLabel}</span>
         <ArrowRight
@@ -1498,7 +1512,7 @@ export function PerformanceGauge({
   });
 
   return (
-    <div className="jv-gauge-wrap relative mx-auto mt-1 w-full max-w-[280px]">
+    <div className="jv-gauge-wrap relative mx-auto mt-1 w-full max-w-[280px] max-sm:max-w-[248px]">
       <svg
         viewBox="0 0 240 136"
         className="block h-auto w-full overflow-visible"
@@ -1558,7 +1572,7 @@ export function PerformanceGauge({
       </svg>
       <div className="absolute inset-x-0 bottom-0 grid justify-items-center gap-0.5">
         <p className="flex items-center gap-2">
-          <motion.b className="jv-gauge-score text-[40px] font-bold leading-none tracking-[-0.035em]">
+          <motion.b className="jv-gauge-score text-[40px] font-bold leading-none tracking-[-0.035em] max-sm:text-[34px]">
             {displayScore}
           </motion.b>
           <span className={`jv-delta ${positive ? "" : "is-down"}`}>
@@ -1843,7 +1857,7 @@ export function RealFinancialChart({
           <p className="jv-faint text-[13.5px]">{subtitleText}</p>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
           {activeMode === "periods" && (
             <Segmented
               small
@@ -1894,7 +1908,7 @@ export function RealFinancialChart({
                       delay: 0.25 + i * 0.04,
                     }}
                   />
-                  <span className="jv-faint absolute left-0 -top-2 w-[54px] truncate text-right text-[12px] max-sm:w-[42px]">
+                  <span className="jv-faint absolute left-0 -top-2 w-[54px] truncate text-right text-[12px] max-sm:w-[42px] max-sm:text-[10.5px]">
                     {tickVal < 1 ? "0" : formatMoneyShort(tickVal, currency)}
                   </span>
                 </div>
@@ -2013,7 +2027,7 @@ export function RealFinancialChart({
                   />
                 </span>
                 <span
-                  className={`absolute -bottom-[26px] max-w-full truncate px-1 text-[12.5px] transition-all duration-200 ${
+                  className={`absolute -bottom-[26px] max-w-full truncate px-1 text-[12.5px] transition-all duration-200 max-sm:-bottom-[24px] max-sm:px-0.5 max-sm:text-[11px] ${
                     i === safeShown
                       ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
                       : "jv-faint group-hover:text-[var(--jv-text)]"
@@ -2044,7 +2058,7 @@ export function RealFinancialChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[196px] max-w-[244px] rounded-[4px] px-3.5 py-2.5 text-[13.5px]"
+                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[196px] max-w-[244px] rounded-[4px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[156px] max-sm:max-w-[196px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
                 initial={false}
                 animate={{
                   x: `-${15 + (safeShown / Math.max(1, bars.length - 1)) * 70}%`,
@@ -2199,19 +2213,21 @@ export function AllocationDonut({
           {title}
         </h2>
       </header>
-      <div className="grid grid-cols-[minmax(0,1fr)_168px] items-center gap-4 max-sm:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_168px] items-center gap-4 max-sm:grid-cols-1 max-sm:gap-5">
         <div className="min-w-0">
-          <p className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.025em] sm:text-[32px]">
-            <Count
-              value={total}
-              format={(n) => formatMoneyShort(n, currency)}
-              duration={1.15}
-              delay={0.3}
-            />
-          </p>
-          <p className="jv-faint mt-1 text-[13.5px]">Total tracked</p>
+          <div className="max-sm:text-center">
+            <p className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.025em] sm:text-[32px] max-sm:text-[26px]">
+              <Count
+                value={total}
+                format={(n) => formatMoneyShort(n, currency)}
+                duration={1.15}
+                delay={0.3}
+              />
+            </p>
+            <p className="jv-faint mt-1 text-[13.5px]">Total tracked</p>
+          </div>
 
-          <ul className="m-0 mt-3.5 grid list-none gap-1 p-0">
+          <ul className="m-0 mt-3.5 grid list-none gap-1 p-0 max-sm:gap-1.5">
             {segments.map((seg, idx) => {
               const pctShare = Math.round((seg.value / total) * 100);
               return (
@@ -2225,7 +2241,7 @@ export function AllocationDonut({
                     onFocus={() => setFocus(idx)}
                     onBlur={() => setFocus(-1)}
                     onClick={() => setFocus((f) => (f === idx ? -1 : idx))}
-                    className={`jv-donut-row -ml-2 flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left ${
+                    className={`jv-donut-row -ml-2 flex w-full items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left max-sm:ml-0 max-sm:min-h-[42px] max-sm:rounded-xl max-sm:px-2.5 max-sm:py-2 ${
                       focus >= 0 && focus !== idx ? "opacity-40" : ""
                     }`}
                   >
@@ -2324,7 +2340,19 @@ export function AllocationDonut({
   );
 }
 
-/* ── Floating Slide-Over Sheet ───────────────────────────────────────────── */
+/* ── Floating Slide-Over Sheet (Desktop Drawer / Mobile Bottom Sheet) ───── */
+function subscribeMobileViewport(cb: () => void) {
+  const mql = window.matchMedia("(max-width: 639.98px)");
+  mql.addEventListener("change", cb);
+  return () => mql.removeEventListener("change", cb);
+}
+function getIsMobileViewport() {
+  return window.matchMedia("(max-width: 639.98px)").matches;
+}
+function getServerMobileViewport() {
+  return false;
+}
+
 export function Sheet({
   open,
   onClose,
@@ -2339,6 +2367,11 @@ export function Sheet({
   children: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const isMobileSheet = useSyncExternalStore(
+    subscribeMobileViewport,
+    getIsMobileViewport,
+    getServerMobileViewport
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -2358,7 +2391,7 @@ export function Sheet({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex justify-end max-sm:items-end max-sm:justify-center"
           role="dialog"
           aria-modal="true"
           aria-label={title}
@@ -2373,15 +2406,19 @@ export function Sheet({
             aria-hidden="true"
           />
           <motion.div
-            className="jv-float jv-sheet-panel relative z-10 m-2.5 flex h-[calc(100%-20px)] w-[min(520px,calc(100vw-20px))] flex-col overflow-hidden rounded-[26px]"
-            initial={{ x: "106%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "106%" }}
-            transition={{ duration: 0.5, ease: EXPO }}
+            className="jv-float jv-sheet-panel relative z-10 m-2.5 flex h-[calc(100%-20px)] w-[min(520px,calc(100vw-20px))] flex-col overflow-hidden rounded-[26px] max-sm:m-0 max-sm:h-auto max-sm:max-h-[90dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-[26px]"
+            initial={isMobileSheet ? { y: "100%" } : { x: "106%" }}
+            animate={{ x: 0, y: 0 }}
+            exit={isMobileSheet ? { y: "100%" } : { x: "106%" }}
+            transition={{ duration: 0.45, ease: EXPO }}
           >
-            <header className="flex items-start justify-between gap-3 border-b border-[var(--jv-line)] px-5 pb-4 pt-5 sm:px-6">
+            <div
+              aria-hidden="true"
+              className="mx-auto mb-0.5 mt-2.5 hidden h-1.5 w-10 shrink-0 rounded-full bg-[var(--jv-line-2)] max-sm:block"
+            />
+            <header className="flex items-start justify-between gap-3 border-b border-[var(--jv-line)] px-5 pb-4 pt-5 sm:px-6 max-sm:px-4 max-sm:pb-3.5 max-sm:pt-3">
               <div className="min-w-0">
-                <h2 className="truncate text-[18px] font-bold tracking-[-0.02em]">
+                <h2 className="truncate text-[18px] font-bold tracking-[-0.02em] max-sm:text-[17px]">
                   {title}
                 </h2>
                 {subtitle && (
@@ -2393,12 +2430,12 @@ export function Sheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close panel"
-                className="jv-well jv-sheet-close grid h-10 w-10 flex-none place-items-center rounded-full"
+                className="jv-well jv-sheet-close grid h-10 w-10 flex-none place-items-center rounded-full max-sm:h-11 max-sm:w-11"
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </header>
-            <div className="jv-scroll flex-1 overflow-y-auto px-5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6">
+            <div className="jv-scroll flex-1 overflow-y-auto px-5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 max-sm:px-4 max-sm:py-4 max-sm:pb-[max(1.75rem,env(safe-area-inset-bottom))]">
               {children}
             </div>
           </motion.div>
@@ -2467,7 +2504,7 @@ export function PalettePicker({
                 borderColor: active ? "var(--jv-primary)" : "var(--jv-line)",
               } as CSSProperties
             }
-            className={`jv-picker-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left ${
+            className={`jv-picker-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left max-sm:min-h-[64px] max-sm:px-4 max-sm:py-3.5 ${
               active
                 ? "is-active bg-[var(--jv-primary-soft)] shadow-xs"
                 : "bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
@@ -2883,7 +2920,7 @@ export function RealFinancialLineChart({
           <p className="jv-faint text-[13.5px]">{subtitleText}</p>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
           {activeMode === "periods" && (
             <Segmented
               small
@@ -2916,7 +2953,7 @@ export function RealFinancialLineChart({
 
       {/* Interactive Series Legend Strip (when multi-line Compare All is active) */}
       {seriesList.length > 1 && (
-        <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+        <div className="mb-2.5 flex flex-wrap items-center gap-1.5 max-sm:gap-2">
           {seriesList.map((s) => {
             const focused = hoveredSeries === s.key;
             const dimmed = hoveredSeries !== null && !focused;
@@ -2933,7 +2970,7 @@ export function RealFinancialLineChart({
                     s.key as "revenue" | "expenses" | "profit"
                   )
                 }
-                className={`jv-line-legend-btn inline-flex items-center gap-1.5 rounded-full border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3 py-1 text-[13px] font-semibold ${
+                className={`jv-line-legend-btn inline-flex items-center gap-1.5 rounded-full border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3 py-1 text-[13px] font-semibold max-sm:min-h-[34px] max-sm:px-2.5 max-sm:text-[12px] ${
                   dimmed ? "opacity-45" : ""
                 }`}
               >
@@ -2945,7 +2982,7 @@ export function RealFinancialLineChart({
                   }}
                 />
                 <span>{s.label}</span>
-                <span className="jv-faint font-mono text-[12.5px]">
+                <span className="jv-faint font-mono text-[12.5px] max-sm:text-[11.5px]">
                   {formatMoneyShort(s.values[safeShown] ?? 0, currency)}
                 </span>
               </button>
@@ -2959,7 +2996,7 @@ export function RealFinancialLineChart({
         <div className="relative flex h-[222px] max-sm:h-[196px]">
           {/* Y-Axis Labels */}
           <div
-            className="relative flex w-[58px] shrink-0 flex-col justify-between py-2 pr-2 text-right max-sm:w-[46px]"
+            className="relative flex w-[58px] shrink-0 flex-col justify-between py-2 pr-2 text-right max-sm:w-[44px] max-sm:pr-1.5"
             aria-hidden="true"
           >
             {Array.from({ length: 5 }, (_, i) => {
@@ -2967,7 +3004,7 @@ export function RealFinancialLineChart({
               return (
                 <span
                   key={i}
-                  className="jv-faint block truncate text-[12px] leading-none"
+                  className="jv-faint block truncate text-[12px] leading-none max-sm:text-[10.5px]"
                 >
                   {Math.abs(tickVal) < 1
                     ? "0"
@@ -3217,7 +3254,7 @@ export function RealFinancialLineChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-line-tip min-w-[186px] max-w-[238px] px-3.5 py-2.5 text-[13.5px]"
+                className="jv-tip jv-line-tip min-w-[186px] max-w-[238px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[160px] max-sm:max-w-[205px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
                 initial={false}
                 animate={{ x: `${tipTranslateX}%` }}
                 transition={{ duration: 0.28, ease: EXPO }}
@@ -3326,7 +3363,7 @@ export function RealFinancialLineChart({
                 return (
                   <span
                     key={pt.id}
-                    className={`absolute top-0 max-w-[78px] ${alignCls} truncate text-[12px] transition-all duration-200 ${
+                    className={`absolute top-0 max-w-[78px] ${alignCls} truncate text-[12px] transition-all duration-200 max-sm:max-w-[62px] max-sm:text-[11px] ${
                       isActive
                         ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
                         : "jv-faint"
@@ -3607,7 +3644,7 @@ export function NeuralDataFlowCard({
             paused ? "Resume neural impulse animation" : "Pause neural impulse animation"
           }
           title={paused ? "Resume pulse" : "Pause pulse"}
-          className="jv-neural-pause-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/8 text-[var(--jv-text)]"
+          className="jv-neural-pause-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/8 text-[var(--jv-text)] max-sm:h-10 max-sm:w-10"
         >
           {paused ? (
             <Play size={13} aria-hidden="true" />
@@ -3726,7 +3763,7 @@ export function NeuralDataFlowCard({
           )}
 
           {/* Real User Input Neuron Nodes */}
-          <div className="relative z-[2] grid grid-cols-2 gap-3 @[500px]:grid-cols-1 @[500px]:gap-2.5">
+          <div className="relative z-[2] grid grid-cols-2 gap-3 max-sm:gap-2 @[500px]:grid-cols-1 @[500px]:gap-2.5">
             {nodes.map((node) => {
               const Icon = node.icon;
               const isFocused = focusedId === node.id;
@@ -3743,21 +3780,21 @@ export function NeuralDataFlowCard({
                   onBlur={() => setFocusedId(null)}
                   onClick={() => onNavigate(node.target)}
                   style={{ "--jv-node-color": node.color } as CSSProperties}
-                  className={`jv-neural-node flex min-h-[58px] w-full items-center gap-2.5 rounded-xl border border-white/14 bg-white/[0.06] px-2.5 py-2 text-left backdrop-blur-sm @[500px]:min-h-[54px] @[500px]:px-3 ${
+                  className={`jv-neural-node flex min-h-[58px] w-full items-center gap-2.5 rounded-xl border border-white/14 bg-white/[0.06] px-2.5 py-2 text-left backdrop-blur-sm max-sm:min-h-[56px] max-sm:gap-2 max-sm:px-2 max-sm:py-2 @[500px]:min-h-[54px] @[500px]:px-3 ${
                     isDim ? "opacity-55" : ""
                   }`}
                 >
                   <span
-                    className="jv-neural-node-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black/25"
+                    className="jv-neural-node-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-black/25 max-sm:h-7 max-sm:w-7"
                     style={{ color: node.color }}
                   >
                     <Icon size={15} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="jv-faint block truncate text-[11.5px] font-semibold uppercase tracking-wider">
+                    <span className="jv-faint block truncate text-[11.5px] font-semibold uppercase tracking-wider max-sm:text-[10px]">
                       {node.label}
                     </span>
-                    <span className="block truncate text-[15px] font-bold leading-tight text-[var(--jv-text)]">
+                    <span className="block truncate text-[15px] font-bold leading-tight text-[var(--jv-text)] max-sm:text-[13.5px]">
                       {node.value}
                     </span>
                   </span>
@@ -3770,7 +3807,7 @@ export function NeuralDataFlowCard({
 
           {/* Single Central Converging Core */}
           <div className="relative z-[2] flex items-center justify-center">
-            <div className="relative flex items-center justify-center">
+            <div className="relative flex w-full items-center justify-center">
               <button
                 type="button"
                 data-neural-core="true"
@@ -3780,7 +3817,7 @@ export function NeuralDataFlowCard({
                 onFocus={() => setCoreSurge(true)}
                 onBlur={() => setCoreSurge(false)}
                 onClick={() => onNavigate(hasChannels ? "financials" : "insights")}
-                className="jv-neural-core relative flex min-h-[152px] w-[192px] flex-col items-center justify-center rounded-2xl border border-white/22 px-3.5 py-3.5 text-center sm:min-h-[176px] sm:w-[198px]"
+                className="jv-neural-core relative flex min-h-[152px] w-[192px] flex-col items-center justify-center rounded-2xl border border-white/22 px-3.5 py-3.5 text-center sm:min-h-[176px] sm:w-[198px] max-sm:min-h-[138px] max-sm:w-full max-sm:max-w-[260px]"
               >
                 <span className="mb-1.5 inline-flex items-center rounded-md bg-white/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-widest text-[var(--jv-oc-1)]">
                   {focusedNode
@@ -4046,21 +4083,21 @@ export function CustomerEconomicsCard({
       )}
 
       {/* 2x3 Interactive Unit Economics Matrix */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 max-sm:gap-2">
         {tiles.map((t) => (
           <div
             key={t.id}
-            className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+            className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5 max-sm:p-3"
           >
             <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
             <span aria-hidden="true" className="jv-fx-layer jv-unit-rail" />
-            <p className="jv-faint truncate text-[12.5px] font-semibold">
+            <p className="jv-faint truncate text-[12.5px] font-semibold max-sm:text-[11.5px]">
               {t.label}
             </p>
-            <p className="jv-unit-val mt-1.5 truncate font-mono text-[21px] font-bold leading-tight sm:text-[23px]">
+            <p className="jv-unit-val mt-1.5 truncate font-mono text-[21px] font-bold leading-tight sm:text-[23px] max-sm:text-[clamp(17px,4.8vw,21px)]">
               {t.value}
             </p>
-            <p className="jv-faint jv-unit-hint mt-1 truncate text-[12px]">{t.hint}</p>
+            <p className="jv-faint jv-unit-hint mt-1 truncate text-[12px] max-sm:text-[11px]">{t.hint}</p>
           </div>
         ))}
       </div>
@@ -4142,7 +4179,7 @@ export function CashRunwayTargetCard({
                 <Wallet size={14} className="jv-card-badge jv-wallet-ic" aria-hidden="true" />
                 {summary.isDeficitBurn ? "Cash Runway (Deficit Burn)" : "Cash Reserve Cushion"}
               </p>
-              <p className="jv-cash-amount mt-1.5 font-mono text-[25px] font-bold leading-tight sm:text-[28px]">
+              <p className="jv-cash-amount mt-1.5 font-mono text-[25px] font-bold leading-tight sm:text-[28px] max-sm:text-[clamp(20px,5.8vw,24px)] max-sm:break-words">
                 {summary.cashOnHand !== null
                   ? formatMoneyFull(summary.cashOnHand, currency)
                   : "—"}
@@ -4191,9 +4228,9 @@ export function CashRunwayTargetCard({
               );
             })}
           </div>
-          <div className="jv-faint mt-1.5 flex items-center justify-between text-[12px]">
+          <div className="jv-faint mt-1.5 flex items-center justify-between gap-2 text-[12px] max-sm:flex-wrap max-sm:text-[11.5px]">
             <span>0 mo</span>
-            <span>
+            <span className="max-sm:order-3 max-sm:w-full max-sm:text-center">
               {summary.runwayMonths !== null
                 ? `Covers ${summary.runwayMonths} months of current ${summary.isDeficitBurn ? "net burn" : "operating costs"}`
                 : "Add cash balance & expenses to compute months"}
