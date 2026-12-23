@@ -5,15 +5,164 @@ export type IngestionJobStatus =
   | "ready_preview"
   | "failed";
 
+export type MetricUnitDTO = "currency" | "percent" | "number" | "ratio" | "text";
+
+export type MetricSourceType =
+  | "manual_input"
+  | "user_mapped_item"
+  | "verified_document"
+  | "deterministic_derived";
+
+export type DashboardDisplayMode =
+  | "invalid_document"
+  | "document_summary"
+  | "full_dashboard";
+
+export type DocumentClassificationType =
+  | "income_statement"
+  | "balance_sheet"
+  | "cash_flow"
+  | "financial_report"
+  | "sales_report"
+  | "pos_summary"
+  | "kpi_report"
+  | "invoice_or_receipt"
+  | "business_plan"
+  | "non_financial"
+  | "unreadable";
+
 export interface ExtractedMetricDTO {
   key: string;
   label: string;
   value: number | null;
   displayValue: string;
-  unit: "currency" | "percent" | "number" | "ratio" | "text";
+  unit: MetricUnitDTO;
   period: string | null;
   sourceReference: string;
   confidence: "high" | "medium" | "low";
+  sourceType?: MetricSourceType | null;
+  evidenceQuote?: string | null;
+  pageNumber?: number | null;
+  periodColumn?: string | null;
+  rawValue?: string | null;
+  formula?: string | null;
+}
+
+export interface VerifiedMetricDTO {
+  key: string;
+  label: string;
+  value: number;
+  rawValue: string | null;
+  displayValue: string;
+  unit: MetricUnitDTO;
+  sourceType: MetricSourceType;
+  sourceReference: string;
+  evidenceQuote: string | null;
+  pageNumber: number | null;
+  periodLabel: string | null;
+  periodColumn: string | null;
+  confidence: "high" | "medium" | "low";
+  formula: string | null;
+  needsReview: boolean;
+}
+
+export interface UnmappedItemDTO {
+  id: string;
+  originalLabel: string;
+  value: number;
+  rawValue: string;
+  displayValue: string;
+  unit: MetricUnitDTO;
+  evidenceQuote: string;
+  pageNumber: number | null;
+  periodColumn: string | null;
+  sourceReference: string;
+  suggestedMetricKey: string | null;
+  confidence: "high" | "medium" | "low";
+}
+
+export interface RequiredInputSpecDTO {
+  key: string;
+  label: string;
+  unit: MetricUnitDTO;
+  hint: string;
+}
+
+export interface LockedMetricDTO {
+  key: string;
+  label: string;
+  unit: MetricUnitDTO;
+  description: string;
+  missingReason: string;
+  requiredInputs: RequiredInputSpecDTO[];
+  suggestedUnmappedIds: string[];
+}
+
+export interface VerificationWarningDTO {
+  code: string;
+  severity: "info" | "warning" | "error";
+  title: string;
+  message: string;
+  affectedMetricKeys: string[];
+  needsReview: boolean;
+}
+
+export interface MetricConflictCandidateDTO {
+  value: number;
+  rawValue: string | null;
+  displayValue: string;
+  sourceType: MetricSourceType;
+  sourceReference: string;
+  evidenceQuote: string | null;
+  pageNumber: number | null;
+  periodColumn: string | null;
+}
+
+export interface MetricConflictDTO {
+  metricKey: string;
+  metricLabel: string;
+  periodLabel: string | null;
+  candidates: MetricConflictCandidateDTO[];
+}
+
+export interface DocumentDiagnosticsDTO {
+  documentType: DocumentClassificationType;
+  isValidBusinessDocument: boolean;
+  invalidReason: string | null;
+  detectedLanguage: string;
+  detectedPeriod: string | null;
+  selectedPeriodColumn: string | null;
+  periodGranularity: string;
+  hasComparisonPeriod: boolean;
+  comparisonPeriodLabel: string | null;
+  currency: string;
+  decimalSeparator: string;
+  thousandsSeparator: string;
+  scaleFactor: number;
+  scaleEvidence: string | null;
+  availableSections: string[];
+  missingSections: string[];
+  completenessWarnings: string[];
+  pagesAnalyzed: number[];
+  totalPages: number;
+  retryPerformed: boolean;
+  retryRecoveredKeys: string[];
+  rejectedUnverifiedCount: number;
+}
+
+export interface CompletenessSummaryDTO {
+  verifiedCoreCount: number;
+  totalCoreCount: number;
+  coveragePct: number;
+  needsReview: boolean;
+}
+
+export interface SalesChannelItemDTO {
+  channelName: string;
+  revenue: number;
+  sourceReference: string;
+  evidenceQuote?: string | null;
+  pageNumber?: number | null;
 }
 
 export interface RecommendedKpiDTO {
@@ -53,6 +202,7 @@ export interface AiBusinessAnalysisDTO {
   documentSummaries: DocumentReadSummaryDTO[];
   periodSeries: FinancialPeriodPointDTO[];
   expenseBreakdown: ExpenseBreakdownItemDTO[];
+  salesChannels?: SalesChannelItemDTO[];
   initialInsights: string[];
   missingDataQuestions: string[];
   readinessScore: number;
@@ -75,6 +225,48 @@ export interface EnrichedAiAnalysisDTO {
   computedBaseline: ComputedBaselineDTO;
   modelUsed: string;
   parsingNotes: string[];
+  documentDiagnostics?: DocumentDiagnosticsDTO | null;
+  verifiedMetrics?: VerifiedMetricDTO[];
+  unmappedItems?: UnmappedItemDTO[];
+  lockedMetrics?: LockedMetricDTO[];
+  verificationWarnings?: VerificationWarningDTO[];
+  metricConflicts?: MetricConflictDTO[];
+  displayMode?: DashboardDisplayMode;
+  completeness?: CompletenessSummaryDTO | null;
+}
+
+export interface ManualMetricOverrideDTO {
+  value: number;
+  periodLabel: string | null;
+  updatedAt: string;
+  note?: string | null;
+}
+
+export interface UserMappedMetricDTO {
+  unmappedId: string;
+  originalLabel: string;
+  value: number;
+  rawValue: string;
+  sourceReference: string;
+  evidenceQuote: string | null;
+  pageNumber: number | null;
+  periodColumn: string | null;
+  updatedAt: string;
+}
+
+export interface ResolvedConflictOverrideDTO {
+  value: number;
+  sourceReference: string;
+  evidenceQuote: string | null;
+  pageNumber: number | null;
+  periodColumn: string | null;
+  updatedAt: string;
+}
+
+export interface WorkspaceMetricOverrides {
+  manualValues: Record<string, ManualMetricOverrideDTO>;
+  mappedUnmappedItems: Record<string, UserMappedMetricDTO>;
+  resolvedConflicts: Record<string, ResolvedConflictOverrideDTO>;
 }
 
 export interface IngestionJobDTO {

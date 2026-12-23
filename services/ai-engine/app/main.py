@@ -5,7 +5,8 @@ import logging
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, status
 
 from .config import get_settings
-from .llm_provider import LlmProviderError, LlmQuotaExhaustedError
+from .llm_provider import LlmProviderError, LlmQuotaExhaustedError, LlmTimeoutError
+from .parsers import DocumentParseError
 from .pipeline import execute_analysis_core, run_ingest_job
 from .schemas import EnrichedAnalysisPayload, IngestAcceptedResponse, IngestRequest
 from .security import SecurityValidationError, verify_internal_secret
@@ -78,7 +79,9 @@ async def analyze_sync(payload: IngestRequest) -> EnrichedAnalysisPayload:
         return await execute_analysis_core(payload, settings)
     except LlmQuotaExhaustedError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-    except SecurityValidationError as exc:
+    except LlmTimeoutError as exc:
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)) from exc
+    except (SecurityValidationError, DocumentParseError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except LlmProviderError as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc

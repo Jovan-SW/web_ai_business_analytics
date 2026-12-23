@@ -1,16 +1,20 @@
 import crypto from "crypto";
 import path from "path";
-import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
+import { after, NextResponse } from "next/server";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { isObjectStorageConfigured, s3 } from "@/lib/neon/storage";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
+import { prepareWorkspaceAiAnalysis } from "@/lib/neon/ai-jobs";
 import {
   deleteUploadedDataSource,
   ensureWorkspaceForUpload,
   findDuplicateDataSource,
+  getOnboardingState,
   recordUploadedDataSource,
 } from "@/lib/neon/user-sync";
 import { ALLOWED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/onboarding/schema";
+import type { IngestionJobDTO } from "@/lib/onboarding/ai-types";
 
 const ASSETS_BUCKET = "assets";
 
@@ -196,7 +200,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const dataSource = await recordUploadedDataSource({
+    const { dataSource, workspaceStatus } = await recordUploadedDataSource({
       userId: sessionUser.id,
       workspaceId,
       sourceType: typeCheck.sourceType,
@@ -208,7 +212,44 @@ export async function POST(request: Request) {
       periodLabel,
     });
 
-    return NextResponse.json({ dataSource, workspaceId }, { status: 201 });
+    let latestJob: IngestionJobDTO | null = null;
+    if (workspaceStatus === "active") {
+      try {
+        const prepared = await prepareWorkspaceAiAnalysis(
+          sessionUser,
+          workspaceId,
+          "update"
+        );
+        latestJob = prepared.job;
+        if (prepared.dispatch) {
+          const dispatchFn = prepared.dispatch;
+          after(async () => {
+            try {
+              await dispatchFn();
+            } catch (dispatchErr) {
+              console.error("[api/onboarding/upload] background AI dispatch warning", dispatchErr);
+            }
+          });
+        }
+      } catch (aiErr) {
+        console.error("[api/onboarding/upload] AI queue warning", aiErr);
+      }
+    }
+
+    const state = await getOnboardingState(sessionUser);
+    revalidatePath("/dashboard");
+    revalidatePath("/onboarding");
+
+    return NextResponse.json(
+      {
+        dataSource,
+        workspaceId,
+        workspace: state.workspace,
+        dataSources: state.dataSources,
+        latestJob: latestJob ?? state.latestJob,
+      },
+      { status: 201 }
+    );
   } catch (error) {
     // Clean up S3 object on DB failure to avoid orphaned private files
     try {
@@ -278,7 +319,43 @@ export async function DELETE(request: Request) {
       }
     }
 
-    return NextResponse.json({ deletedId: sourceId }, { status: 200 });
+    let latestJob: IngestionJobDTO | null = null;
+    if (deleted.workspaceId && deleted.workspaceStatus === "active") {
+      try {
+        const prepared = await prepareWorkspaceAiAnalysis(
+          sessionUser,
+          deleted.workspaceId,
+          "update"
+        );
+        latestJob = prepared.job;
+        if (prepared.dispatch) {
+          const dispatchFn = prepared.dispatch;
+          after(async () => {
+            try {
+              await dispatchFn();
+            } catch (dispatchErr) {
+              console.error("[api/onboarding/upload] post-delete AI dispatch warning", dispatchErr);
+            }
+          });
+        }
+      } catch (aiErr) {
+        console.error("[api/onboarding/upload] post-delete AI queue warning", aiErr);
+      }
+    }
+
+    const state = await getOnboardingState(sessionUser);
+    revalidatePath("/dashboard");
+    revalidatePath("/onboarding");
+
+    return NextResponse.json(
+      {
+        deletedId: sourceId,
+        workspace: state.workspace,
+        dataSources: state.dataSources,
+        latestJob: latestJob ?? state.latestJob,
+      },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("[api/onboarding/upload] DELETE failed", error);
     return NextResponse.json(

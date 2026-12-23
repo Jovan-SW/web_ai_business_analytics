@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import {
   applyAiCallbackUpdate,
@@ -43,6 +44,11 @@ export async function POST(request: Request) {
         { error: "Ingestion job not found for user/workspace." },
         { status: 404 }
       );
+    }
+
+    if (outcome.updated) {
+      revalidatePath("/dashboard");
+      revalidatePath("/onboarding");
     }
 
     return NextResponse.json(

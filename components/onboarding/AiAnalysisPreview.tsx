@@ -15,6 +15,7 @@ import {
   type IngestionJobDTO,
 } from "@/lib/onboarding/ai-types";
 import type { DataSourceDTO, WorkspaceDTO } from "@/lib/onboarding/schema";
+import { formatIntDeterministic } from "@/lib/dashboard/derive-dashboard";
 
 interface AiAnalysisPreviewProps {
   workspaceId: string;
@@ -281,15 +282,72 @@ export function AiAnalysisPreview({
       {/* READY ANALYSIS PREVIEW */}
       {analysis && (
         <div className="mt-6 space-y-6">
-          {/* Executive Summary + Readiness Score */}
+          {/* Invalid Document Diagnostic Gate in Preview */}
+          {analysis.displayMode === "invalid_document" && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-[#C2410C]/35 bg-[#C2410C]/[0.06] p-4 sm:p-5"
+            >
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#C2410C]" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#9A3412]">
+                    Document did not contain verifiable financial tables
+                  </p>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-[#9A3412]/85">
+                    {analysis.documentDiagnostics?.invalidReason ||
+                      "Upload a financial statement (P&L, Balance Sheet, Cash Flow, or sales CSV/Excel) or fill in manual numbers."}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Verification Warnings (Scale mismatch, consistency variance, partial pages) */}
+          {analysis.verificationWarnings &&
+            analysis.verificationWarnings.filter((w) => w.needsReview).length > 0 && (
+              <div
+                role="status"
+                className="rounded-2xl border border-[#D97706]/35 bg-[#FEF3C7]/60 p-4"
+              >
+                <p className="text-[13px] font-bold uppercase tracking-wide text-[#92400E]">
+                  Verification Notices ({analysis.verificationWarnings.filter((w) => w.needsReview).length})
+                </p>
+                <ul className="mt-2 space-y-1.5 text-[13.5px] text-[#78350F]">
+                  {analysis.verificationWarnings
+                    .filter((w) => w.needsReview)
+                    .map((w, idx) => (
+                      <li key={`${w.code}-${idx}`}>
+                        <strong>{w.title}:</strong> {w.message}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+
+          {/* Executive Summary + Readiness Score + Document Diagnostics Pills */}
           <div className="rounded-2xl border border-[#134E4A]/18 bg-[#F7F5F0]/85 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                {analysis.analysis.detectedBusinessType}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  {analysis.analysis.detectedBusinessType}
+                </span>
+                {analysis.documentDiagnostics?.detectedPeriod && (
+                  <span className="rounded-full border border-[#134E4A]/20 bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#141D1A]">
+                    Period: {analysis.documentDiagnostics.detectedPeriod}
+                  </span>
+                )}
+                {analysis.documentDiagnostics && analysis.documentDiagnostics.scaleFactor > 1 && (
+                  <span className="rounded-full border border-[#134E4A]/20 bg-white px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#134E4A]">
+                    Scale ×{formatIntDeterministic(analysis.documentDiagnostics.scaleFactor)}
+                  </span>
+                )}
+              </div>
               <span className="onb-num text-[14px] font-extrabold text-[#134E4A]">
-                Data Readiness: {analysis.analysis.readinessScore}/100
+                {analysis.completeness
+                  ? `Core Coverage: ${analysis.completeness.verifiedCoreCount}/${analysis.completeness.totalCoreCount} (${analysis.completeness.coveragePct}%)`
+                  : `Data Readiness: ${analysis.analysis.readinessScore}/100`}
               </span>
             </div>
             <p className="mt-3 text-[15.5px] leading-relaxed text-[#141D1A]">
@@ -297,11 +355,11 @@ export function AiAnalysisPreview({
             </p>
           </div>
 
-          {/* Extracted Metrics with Source Citations */}
+          {/* Extracted Metrics with Source Citations & Evidence Quotes */}
           {analysis.analysis.extractedMetrics.length > 0 && (
             <div>
               <h3 className="text-[15.5px] font-bold text-[#141D1A]">
-                Extracted figures &amp; metrics ({analysis.analysis.extractedMetrics.length})
+                Verified figures &amp; derived KPIs ({analysis.analysis.extractedMetrics.length})
               </h3>
               <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 {analysis.analysis.extractedMetrics.map((metric, idx) => (
@@ -309,9 +367,20 @@ export function AiAnalysisPreview({
                     key={`${metric.key}-${idx}`}
                     className="onb-stat-card rounded-2xl border border-[#141D1A]/10 bg-white p-4.5 shadow-2xs"
                   >
-                    <p className="text-[13.5px] font-semibold text-[#141D1A]/68">
-                      {metric.label}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-[13.5px] font-semibold text-[#141D1A]/68">
+                        {metric.label}
+                      </p>
+                      {metric.sourceType && (
+                        <span className="shrink-0 rounded-full border border-[#134E4A]/15 bg-[#F7F5F0] px-2 py-0.5 text-[10.5px] font-bold uppercase text-[#134E4A]">
+                          {metric.sourceType === "deterministic_derived"
+                            ? "Derived"
+                            : metric.sourceType === "manual_input"
+                              ? "Manual"
+                              : "Verified"}
+                        </span>
+                      )}
+                    </div>
                     <p className="onb-num mt-1.5 text-[20px] font-extrabold text-[#141D1A]">
                       {metric.displayValue}
                     </p>
@@ -319,6 +388,11 @@ export function AiAnalysisPreview({
                       Source: {metric.sourceReference}
                       {metric.period ? ` · ${metric.period}` : ""}
                     </p>
+                    {metric.evidenceQuote && (
+                      <p className="mt-1 line-clamp-1 font-mono text-[11.5px] text-[#141D1A]/55">
+                        &ldquo;{metric.evidenceQuote}&rdquo;
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>

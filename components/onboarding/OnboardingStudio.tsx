@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -45,6 +46,7 @@ import {
   formatMoneyCompact,
   getCurrencySymbol,
   getIndustryOption,
+  hasAnyGuidedWorkspaceInput,
   normalizeDetailedProfile,
   validateOnboardingPayload,
   type BusinessModelId,
@@ -57,8 +59,16 @@ import {
   type UserProfileDTO,
   type WorkspaceDTO,
 } from "@/lib/onboarding/schema";
+import {
+  notifyWorkspaceMutated,
+  readLastWorkspaceMutationTs,
+  subscribeWorkspaceMutations,
+} from "@/lib/onboarding/workspace-sync";
 import { OnboardingTopBar } from "./OnboardingTopBar";
-import { DocumentUploadPanel } from "./DocumentUploadPanel";
+import {
+  DocumentUploadPanel,
+  type DocumentMutationSyncState,
+} from "./DocumentUploadPanel";
 import {
   WorkspacePreviewCard,
   type WorkspacePreviewDetailedSummary,
@@ -214,6 +224,7 @@ function formatTeamSizeDisplay(teamSize: string | null): string {
 }
 
 export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
+  const router = useRouter();
   const initialWs = initialState.workspace;
   const hasSavedActiveWorkspace = Boolean(
     initialState.profile.onboardingCompleted &&
@@ -414,6 +425,157 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const lastSyncedTsRef = useRef<number>(
+    initialWs?.updatedAt && Number.isFinite(Date.parse(initialWs.updatedAt))
+      ? Date.parse(initialWs.updatedAt)
+      : 0
+  );
+  const viewModeRef = useRef<"form" | "completed">(viewMode);
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
+
+  const hydrateFormFieldsFromWorkspace = useCallback((ws: WorkspaceDTO) => {
+    const hasCustomTeam = Boolean(
+      ws.teamSize && !PRESET_TEAM_SIZE_IDS.has(ws.teamSize)
+    );
+    const det = normalizeDetailedProfile(ws.detailedProfile);
+
+    setWorkspaceId(ws.id);
+    setBusinessName(ws.businessName !== "Untitled Business" ? ws.businessName : "");
+    setIndustry(ws.industry);
+    setBusinessModel(ws.businessModel);
+    setCurrency(ws.currency);
+    setReportingCadence(ws.reportingCadence);
+    setTeamSize(hasCustomTeam ? "2-10" : (ws.teamSize ?? "2-10"));
+    setIsCustomTeamSize(hasCustomTeam);
+    setCustomTeamSize(hasCustomTeam && ws.teamSize ? ws.teamSize : "");
+    setMonthlyRevenueRaw(ws.monthlyRevenue != null ? String(ws.monthlyRevenue) : "");
+    setMonthlyExpensesRaw(ws.monthlyExpenses != null ? String(ws.monthlyExpenses) : "");
+    setTargetMarginRaw(ws.targetMarginPct != null ? String(ws.targetMarginPct) : "");
+    setPrimaryGoal(ws.primaryGoal ?? "");
+    setBusinessStory(ws.businessStory ?? "");
+    setKeyChallenges(ws.keyChallenges ?? "");
+    setCashOnHandRaw(det.cashOnHand != null ? String(det.cashOnHand) : "");
+    setMonthlyRevenueTargetRaw(
+      det.monthlyRevenueTarget != null ? String(det.monthlyRevenueTarget) : ""
+    );
+    setTopProductName(det.topProductName ?? "");
+    setTopProductRevenueRaw(
+      det.topProductRevenue != null ? String(det.topProductRevenue) : ""
+    );
+    setCogsRaw(det.costBreakdown.cogs != null ? String(det.costBreakdown.cogs) : "");
+    setPayrollRaw(
+      det.costBreakdown.payroll != null ? String(det.costBreakdown.payroll) : ""
+    );
+    setMarketingRaw(
+      det.costBreakdown.marketing != null ? String(det.costBreakdown.marketing) : ""
+    );
+    setOperationsRaw(
+      det.costBreakdown.operations != null ? String(det.costBreakdown.operations) : ""
+    );
+    setPeriodRows(
+      det.recentPeriods.length > 0
+        ? det.recentPeriods.map((p) => ({
+            periodLabel: p.periodLabel,
+            revenue: p.revenue != null ? String(p.revenue) : "",
+            expenses: p.expenses != null ? String(p.expenses) : "",
+          }))
+        : [
+            { periodLabel: "Month 1", revenue: "", expenses: "" },
+            { periodLabel: "Month 2", revenue: "", expenses: "" },
+            { periodLabel: "Month 3", revenue: "", expenses: "" },
+          ]
+    );
+    setChannelRows(
+      det.salesChannels.length > 0
+        ? det.salesChannels.map((c) => ({
+            name: c.name,
+            monthlyRevenue: String(c.monthlyRevenue),
+          }))
+        : [
+            { name: "", monthlyRevenue: "" },
+            { name: "", monthlyRevenue: "" },
+            { name: "", monthlyRevenue: "" },
+          ]
+    );
+    setActiveCustomersRaw(
+      det.customerMetrics.activeCustomers != null
+        ? String(det.customerMetrics.activeCustomers)
+        : ""
+    );
+    setNewCustomersRaw(
+      det.customerMetrics.newCustomersMonthly != null
+        ? String(det.customerMetrics.newCustomersMonthly)
+        : ""
+    );
+    setMonthlyOrdersRaw(
+      det.customerMetrics.monthlyOrders != null
+        ? String(det.customerMetrics.monthlyOrders)
+        : ""
+    );
+    setAvgOrderValueRaw(
+      det.customerMetrics.avgOrderValue != null
+        ? String(det.customerMetrics.avgOrderValue)
+        : ""
+    );
+    setRepeatCustomerPctRaw(
+      det.customerMetrics.repeatCustomerPct != null
+        ? String(det.customerMetrics.repeatCustomerPct)
+        : ""
+    );
+  }, []);
+
+  // Resync from server on BFCache / cross-tab updates ONLY when not actively editing form inputs
+  const resyncOnboardingFromServer = useCallback(async () => {
+    if (viewModeRef.current === "form") return;
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const fresh = (await res.json()) as {
+        profile?: UserProfileDTO;
+        workspace?: WorkspaceDTO | null;
+        dataSources?: DataSourceDTO[];
+        latestJob?: IngestionJobDTO | null;
+      };
+      if (fresh.profile) setProfile(fresh.profile);
+      if (Array.isArray(fresh.dataSources)) {
+        setDocuments(fresh.dataSources);
+        if (fresh.dataSources.length > 0) setShowExtraUploadInGuided(true);
+      }
+      if (fresh.latestJob !== undefined) {
+        setLatestJob(fresh.latestJob);
+      }
+      if (fresh.workspace) {
+        if (fresh.workspace.status === "active") {
+          setSavedWorkspace(fresh.workspace);
+        }
+        hydrateFormFieldsFromWorkspace(fresh.workspace);
+      }
+      lastSyncedTsRef.current = Date.now();
+    } catch {
+      // Ignore transient network errors
+    }
+  }, [hydrateFormFieldsFromWorkspace]);
+
+  useEffect(() => {
+    if (
+      viewModeRef.current === "completed" &&
+      readLastWorkspaceMutationTs() > lastSyncedTsRef.current
+    ) {
+      void resyncOnboardingFromServer();
+    }
+    return subscribeWorkspaceMutations(
+      () => lastSyncedTsRef.current,
+      () => {
+        void resyncOnboardingFromServer();
+      }
+    );
+  }, [resyncOnboardingFromServer]);
 
   // ── Derived Numeric Values (100% Real User Input — Zero Fabricated Data) ──
   const parsedRevenue = parseNumberInput(monthlyRevenueRaw);
@@ -633,14 +795,21 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
 
   const hasGuidedSignal = Boolean(
     businessStory.trim() ||
+      keyChallenges.trim() ||
       primaryGoal.trim() ||
       parsedRevenue !== null ||
+      parsedExpenses !== null ||
+      parsedTargetMargin !== null ||
       hasAnyItemizedCost ||
       liveChannelSum > 0 ||
       parsedCashOnHand !== null ||
-      parsedActiveCustomers !== null ||
+      parsedRevTarget !== null ||
+      Boolean(topProductName.trim()) ||
+      parseNumberInput(topProductRevenueRaw) !== null ||
+      customerMetricCount > 0 ||
       filledPeriods.length > 0 ||
-      documents.length > 0
+      documents.length > 0 ||
+      hasSavedActiveWorkspace
   );
   const isReadyToSave =
     businessName.trim().length >= 2 &&
@@ -687,15 +856,49 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
 
   const handleDocumentUploaded = (
     doc: DataSourceDTO,
-    resolvedWorkspaceId: string
+    resolvedWorkspaceId: string,
+    syncState?: DocumentMutationSyncState
   ) => {
     setWorkspaceId(resolvedWorkspaceId);
-    setDocuments((prev) => [doc, ...prev.filter((item) => item.id !== doc.id)]);
+    if (Array.isArray(syncState?.dataSources)) {
+      setDocuments(syncState.dataSources);
+    } else {
+      setDocuments((prev) => [doc, ...prev.filter((item) => item.id !== doc.id)]);
+    }
+    if (syncState?.workspace && hasSavedActiveWorkspace) {
+      setSavedWorkspace(syncState.workspace);
+    }
+    if (syncState?.latestJob !== undefined) {
+      setLatestJob(syncState.latestJob);
+    }
     clearFieldError("documents");
+    lastSyncedTsRef.current = notifyWorkspaceMutated();
+    if (viewMode === "completed") {
+      router.refresh();
+    }
   };
 
-  const handleDocumentRemoved = (docId: string) => {
-    setDocuments((prev) => prev.filter((item) => item.id !== docId));
+  const handleDocumentRemoved = (
+    docId: string,
+    syncState?: DocumentMutationSyncState
+  ) => {
+    if (Array.isArray(syncState?.dataSources)) {
+      setDocuments(syncState.dataSources);
+    } else {
+      setDocuments((prev) => prev.filter((item) => item.id !== docId));
+    }
+    if (syncState?.workspace !== undefined) {
+      setSavedWorkspace((prev) =>
+        prev ? syncState.workspace ?? { ...prev, aiAnalysis: null } : prev
+      );
+    } else {
+      setSavedWorkspace((prev) => (prev ? { ...prev, aiAnalysis: null } : prev));
+    }
+    setLatestJob(syncState?.latestJob ?? null);
+    lastSyncedTsRef.current = notifyWorkspaceMutated();
+    if (viewMode === "completed") {
+      router.refresh();
+    }
   };
 
   const routeToFirstError = (errors: Record<string, string>) => {
@@ -717,15 +920,35 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
 
     setSubmitError(null);
 
-    const hasNarrativeInput = Boolean(
-      businessStory.trim() ||
-        primaryGoal.trim() ||
-        parsedRevenue !== null ||
-        hasAnyItemizedCost ||
-        liveChannelSum > 0 ||
-        parsedCashOnHand !== null ||
-        parsedActiveCustomers !== null
-    );
+    const hasNarrativeInput = hasAnyGuidedWorkspaceInput({
+      monthlyRevenue: parsedRevenue,
+      monthlyExpenses: parsedExpenses,
+      targetMarginPct: parsedTargetMargin,
+      primaryGoal: primaryGoal.trim() || null,
+      businessStory: businessStory.trim() || null,
+      keyChallenges: keyChallenges.trim() || null,
+      detailedProfile: normalizeDetailedProfile({
+        cashOnHand: cashOnHandRaw,
+        monthlyRevenueTarget: monthlyRevenueTargetRaw,
+        topProductName,
+        topProductRevenue: topProductRevenueRaw,
+        costBreakdown: {
+          cogs: cogsRaw,
+          payroll: payrollRaw,
+          marketing: marketingRaw,
+          operations: operationsRaw,
+        },
+        recentPeriods: periodRows,
+        salesChannels: channelRows,
+        customerMetrics: {
+          activeCustomers: activeCustomersRaw,
+          newCustomersMonthly: newCustomersRaw,
+          monthlyOrders: monthlyOrdersRaw,
+          avgOrderValue: avgOrderValueRaw,
+          repeatCustomerPct: repeatCustomerPctRaw,
+        },
+      }),
+    });
     const computedMode: OnboardingMode =
       documents.length > 0 && hasNarrativeInput ? "hybrid" : selectedTab;
 
@@ -773,6 +996,7 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
 
     const clientCheck = validateOnboardingPayload(payload, {
       hasUploadedDocuments: documents.length > 0,
+      isExistingWorkspace: hasSavedActiveWorkspace || Boolean(workspaceId),
     });
 
     if (!clientCheck.ok) {
@@ -815,13 +1039,16 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
       if (result.profile) setProfile(result.profile);
       setWorkspaceId(result.workspace.id);
       setSavedWorkspace(result.workspace);
+      hydrateFormFieldsFromWorkspace(result.workspace);
       if (result.latestJob !== undefined) {
         setLatestJob(result.latestJob);
       }
       if (Array.isArray(result.dataSources)) {
         setDocuments(result.dataSources);
       }
+      lastSyncedTsRef.current = notifyWorkspaceMutated();
       setViewMode("completed");
+      router.refresh();
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setSubmitError(
@@ -1169,7 +1396,9 @@ export function OnboardingStudio({ initialState }: OnboardingStudioProps) {
                 initialAnalysis={savedWorkspace.aiAnalysis ?? null}
                 onAnalysisSynced={(updatedWs, updatedDocs) => {
                   if (updatedWs) setSavedWorkspace(updatedWs);
-                  if (updatedDocs.length > 0) setDocuments(updatedDocs);
+                  setDocuments(updatedDocs);
+                  lastSyncedTsRef.current = notifyWorkspaceMutated();
+                  router.refresh();
                 }}
               />
             </div>

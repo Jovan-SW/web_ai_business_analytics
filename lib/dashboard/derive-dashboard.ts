@@ -10,12 +10,28 @@ import {
   type WorkspaceDTO,
 } from "@/lib/onboarding/schema";
 import type {
+  CompletenessSummaryDTO,
+  DashboardDisplayMode,
+  DocumentDiagnosticsDTO,
   EnrichedAiAnalysisDTO,
   ExpenseBreakdownItemDTO,
   ExtractedMetricDTO,
   FinancialPeriodPointDTO,
   IngestionJobDTO,
+  LockedMetricDTO,
+  MetricConflictDTO,
+  MetricSourceType,
+  MetricUnitDTO,
+  UnmappedItemDTO,
+  VerificationWarningDTO,
+  VerifiedMetricDTO,
 } from "@/lib/onboarding/ai-types";
+import {
+  createEmptyMetricOverrides,
+  formatMetricValueCompact,
+  normalizeCanonicalKey,
+  reconcileMetricsWithOverrides,
+} from "./accounting-engine";
 
 export interface FinancialBarItem {
   id: string;
@@ -68,6 +84,34 @@ export interface CustomerUnitEconomics {
   hasAnyData: boolean;
 }
 
+export interface AdaptiveKpiTileItem {
+  id: string;
+  key: string;
+  label: string;
+  tip: string;
+  tone: "hero" | "mint" | "sand" | "amber";
+  value: number;
+  displayValue: string;
+  unit: MetricUnitDTO;
+  sourceType: MetricSourceType;
+  sourceReference: string;
+  evidenceQuote: string | null;
+  pageNumber: number | null;
+  periodLabel: string | null;
+  periodColumn: string | null;
+  rawValue: string | null;
+  formula: string | null;
+  needsReview: boolean;
+  isUnmappedSubstitution: boolean;
+  unmappedItemId?: string;
+  deltaValue?: number | null;
+  deltaSuffix?: string;
+  sublineText: string;
+  moreLabel: string;
+  targetView: "financials" | "insights" | "sources";
+  canClearOverride: boolean;
+}
+
 export interface DerivedDashboardData {
   businessName: string;
   ownerName: string;
@@ -80,7 +124,7 @@ export interface DerivedDashboardData {
   businessModel: string;
   teamSize: string | null;
 
-  // 100% grounded financial figures (strictly user input or AI-extracted — null when not provided)
+  // 100% grounded financial figures (strictly user input, mapped, verified doc, or deterministic derived)
   monthlyRevenue: number | null;
   monthlyExpenses: number | null;
   monthlyProfit: number | null;
@@ -102,6 +146,19 @@ export interface DerivedDashboardData {
   healthSummary: string;
   readinessScore: number;
   readinessCheckpoints: boolean[];
+
+  // Adaptive PDF-to-KPI Architecture fields
+  displayMode: DashboardDisplayMode;
+  documentDiagnostics: DocumentDiagnosticsDTO | null;
+  completeness: CompletenessSummaryDTO;
+  verifiedMetrics: VerifiedMetricDTO[];
+  metricsByKey: Record<string, VerifiedMetricDTO>;
+  unmappedItems: UnmappedItemDTO[];
+  lockedMetrics: LockedMetricDTO[];
+  verificationWarnings: VerificationWarningDTO[];
+  metricConflicts: MetricConflictDTO[];
+  adaptiveKpiTiles: AdaptiveKpiTileItem[];
+  overrideKeys: string[];
 
   // Grounded DISTINCT visual datasets (zero synthetic curves or estimated splits)
   detailedProfile: DetailedOnboardingProfile;
@@ -145,6 +202,9 @@ export function formatMoneyShort(value: number, currency: CurrencyCode): string 
   const abs = Math.abs(value);
   const spacer = currency === "IDR" || currency === "MYR" ? " " : "";
 
+  if (abs === 0) {
+    return `${sym}${spacer}0`;
+  }
   if (abs >= 1_000_000_000) {
     return `${sign}${sym}${spacer}${(abs / 1_000_000_000).toFixed(2).replace(/\.00$/, "")}B`;
   }
@@ -178,21 +238,35 @@ export function getInitials(name: string): string {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
-function findMetricMatch(
-  metrics: ExtractedMetricDTO[],
-  patterns: RegExp[]
-): ExtractedMetricDTO | null {
-  for (const rx of patterns) {
-    const match = metrics.find(
-      (m) =>
-        m.value !== null &&
-        Number.isFinite(m.value) &&
-        (rx.test(m.key.toLowerCase()) || rx.test(m.label.toLowerCase()))
-    );
-    if (match) return match;
-  }
-  return null;
+function isGuidedProfileCitation(sourceRef: string | null | undefined): boolean {
+  const lower = (sourceRef ?? "").trim().toLowerCase();
+  if (!lower) return true;
+  return (
+    lower.includes("guided") ||
+    lower.includes("onboarding") ||
+    lower.includes("business profile") ||
+    lower.includes("business workspace") ||
+    lower.includes("narrative") ||
+    lower.includes("computed") ||
+    lower.includes("manual input")
+  );
 }
+
+function isCitationBackedByActiveDocument(
+  sourceRef: string | null | undefined,
+  activeFileNamesLower: string[]
+): boolean {
+  if (activeFileNamesLower.length === 0) return false;
+  if (isGuidedProfileCitation(sourceRef)) return false;
+  const lower = (sourceRef ?? "").trim().toLowerCase();
+  return (
+    activeFileNamesLower.some((fileName) => lower.includes(fileName)) ||
+    lower === "uploaded report" ||
+    lower === "uploaded document"
+  );
+}
+
+const VALID_CURRENCIES_SET = new Set<CurrencyCode>(["IDR", "USD", "SGD", "MYR", "EUR"]);
 
 export function deriveDashboardData(params: {
   profile: UserProfileDTO;
@@ -204,42 +278,71 @@ export function deriveDashboardData(params: {
   const enriched: EnrichedAiAnalysisDTO | null =
     latestJob?.resultPayload ?? workspace.aiAnalysis ?? null;
 
+  const activeFileNamesLower = dataSources
+    .map((d) => (d.fileName ?? "").trim().toLowerCase())
+    .filter(Boolean);
+
   const industryMeta = getIndustryOption(workspace.industry);
   const detailedProfile = normalizeDetailedProfile(workspace.detailedProfile);
-  const extractedMetrics = enriched?.analysis.extractedMetrics ?? [];
-  const aiPeriodSeries = enriched?.analysis.periodSeries ?? [];
-  const aiExpenseBreakdown = enriched?.analysis.expenseBreakdown ?? [];
-  const baseline = enriched?.computedBaseline ?? null;
+  const cm = detailedProfile.customerMetrics;
+  const overrides = detailedProfile.metricOverrides ?? createEmptyMetricOverrides();
 
-  // Build onboarding itemized expense list strictly from what the user actually typed
+  const overrideKeys = Array.from(
+    new Set([
+      ...Object.keys(overrides.manualValues ?? {}),
+      ...Object.keys(overrides.mappedUnmappedItems ?? {}),
+      ...Object.keys(overrides.resolvedConflicts ?? {}),
+    ])
+  );
+
+  // Resolve display currency (use document currency when user uploaded a foreign-currency doc and entered no manual baseline)
+  const docCurrencyRaw = enriched?.documentDiagnostics?.currency?.toUpperCase() ?? "";
+  const effectiveCurrency: CurrencyCode =
+    workspace.monthlyRevenue === null &&
+    workspace.monthlyExpenses === null &&
+    VALID_CURRENCIES_SET.has(docCurrencyRaw as CurrencyCode)
+      ? (docCurrencyRaw as CurrencyCode)
+      : workspace.currency;
+
+  const aiPeriodSeries = (enriched?.analysis.periodSeries ?? []).filter((p) =>
+    isCitationBackedByActiveDocument(p.sourceReference, activeFileNamesLower)
+  );
+  const aiExpenseBreakdown = (enriched?.analysis.expenseBreakdown ?? []).filter((e) =>
+    isCitationBackedByActiveDocument(e.sourceReference, activeFileNamesLower)
+  );
+  const aiSalesChannels = (enriched?.analysis.salesChannels ?? []).filter((c) =>
+    isCitationBackedByActiveDocument(c.sourceReference, activeFileNamesLower)
+  );
+
+  // Build onboarding itemized expense list strictly from what the user actually typed (preserving explicit 0 only when entered)
   const onboardingExpenseItems: ExpenseBreakdownItemDTO[] = [
     {
       category: "COGS & Materials",
-      amount: detailedProfile.costBreakdown.cogs ?? 0,
+      amount: detailedProfile.costBreakdown.cogs,
       sourceReference: "Onboarding cost breakdown",
     },
     {
       category: "Team & Payroll",
-      amount: detailedProfile.costBreakdown.payroll ?? 0,
+      amount: detailedProfile.costBreakdown.payroll,
       sourceReference: "Onboarding cost breakdown",
     },
     {
       category: "Marketing & Ads",
-      amount: detailedProfile.costBreakdown.marketing ?? 0,
+      amount: detailedProfile.costBreakdown.marketing,
       sourceReference: "Onboarding cost breakdown",
     },
     {
       category: "Operations & Rent",
-      amount: detailedProfile.costBreakdown.operations ?? 0,
+      amount: detailedProfile.costBreakdown.operations,
       sourceReference: "Onboarding cost breakdown",
     },
-  ].filter((item) => item.amount > 0);
+  ]
+    .filter((item): item is { category: string; amount: number; sourceReference: string } => item.amount !== null && item.amount >= 0);
 
-  // Prefer AI-extracted document breakdown when present, otherwise exact user onboarding cost breakdown
   const expenseBreakdown: ExpenseBreakdownItemDTO[] =
-    aiExpenseBreakdown.length > 0 ? aiExpenseBreakdown : onboardingExpenseItems;
+    onboardingExpenseItems.length > 0 ? onboardingExpenseItems : aiExpenseBreakdown;
 
-  // Build real multi-period series (prefer uploaded multi-period statements, else exact user onboarding 3-month history)
+  // Build real multi-period series (user's explicit setup periods take priority over AI extractions)
   const onboardingPeriodSeries: FinancialPeriodPointDTO[] =
     detailedProfile.recentPeriods.map((p) => ({
       periodLabel: p.periodLabel,
@@ -252,103 +355,177 @@ export function deriveDashboardData(params: {
       sourceReference: "Onboarding history",
     }));
 
-  const periodSeries: FinancialPeriodPointDTO[] =
-    aiPeriodSeries.length >= 2
-      ? aiPeriodSeries
-      : onboardingPeriodSeries.length >= 2
-        ? onboardingPeriodSeries
-        : aiPeriodSeries.length > 0
-          ? aiPeriodSeries
-          : onboardingPeriodSeries;
+  const useOnboardingPeriods =
+    onboardingPeriodSeries.length >= 2 ||
+    (onboardingPeriodSeries.length > 0 && aiPeriodSeries.length < 2);
+
+  const periodSeries: FinancialPeriodPointDTO[] = useOnboardingPeriods
+    ? onboardingPeriodSeries
+    : aiPeriodSeries;
 
   const periodSeriesSource: "documents" | "onboarding" | "none" =
-    aiPeriodSeries.length >= 2
-      ? "documents"
-      : onboardingPeriodSeries.length >= 2
+    periodSeries.length === 0
+      ? "none"
+      : useOnboardingPeriods
         ? "onboarding"
-        : aiPeriodSeries.length > 0
-          ? "documents"
-          : onboardingPeriodSeries.length > 0
-            ? "onboarding"
-            : "none";
+        : "documents";
 
-  // 1. Resolve exact financial figures strictly from onboarding inputs or AI-extracted docs
-  const extractedRevMatch = findMetricMatch(extractedMetrics, [
-    /total_?gross_?revenue|gross_?revenue|total_?revenue|monthly_?revenue|net_?sales|gmv|mrr|revenue|omzet|pendapatan/,
-  ]);
-  const extractedExpMatch = findMetricMatch(extractedMetrics, [
-    /total_?operating_?expenses|total_?expenses|monthly_?expenses|operating_?expenses|opex|total_?cost|beban|pengeluaran/,
-  ]);
-  const extractedProfitMatch = findMetricMatch(extractedMetrics, [
-    /net_?operating_?profit|net_?profit|operating_?profit|monthly_?profit|laba_?bersih|profit/,
-  ]);
+  // 1. Collect verified document metrics (preferring Layer B `verifiedMetrics`, with backward-compatible fallback to `extractedMetrics`)
+  const rawDocVerified: VerifiedMetricDTO[] =
+    enriched?.verifiedMetrics && enriched.verifiedMetrics.length > 0
+      ? enriched.verifiedMetrics.filter(
+          (m) =>
+            m.sourceType === "deterministic_derived" ||
+            isGuidedProfileCitation(m.sourceReference) ||
+            isCitationBackedByActiveDocument(m.sourceReference, activeFileNamesLower)
+        )
+      : (enriched?.analysis.extractedMetrics ?? [])
+          .filter(
+            (m): m is ExtractedMetricDTO & { value: number } =>
+              m.value !== null &&
+              Number.isFinite(m.value) &&
+              (isGuidedProfileCitation(m.sourceReference) ||
+                isCitationBackedByActiveDocument(m.sourceReference, activeFileNamesLower))
+          )
+          .map((m) => ({
+            key: normalizeCanonicalKey(m.key),
+            label: m.label,
+            value: m.value,
+            rawValue: m.rawValue ?? null,
+            displayValue: m.displayValue,
+            unit: m.unit,
+            sourceType: m.sourceType ?? (isGuidedProfileCitation(m.sourceReference) ? "manual_input" : "verified_document"),
+            sourceReference: m.sourceReference,
+            evidenceQuote: m.evidenceQuote ?? null,
+            pageNumber: m.pageNumber ?? null,
+            periodLabel: m.period,
+            periodColumn: m.periodColumn ?? null,
+            confidence: m.confidence,
+            formula: m.formula ?? null,
+            needsReview: false,
+          }));
+
+  const activeUnmappedItems: UnmappedItemDTO[] = (enriched?.unmappedItems ?? []).filter((u) =>
+    isCitationBackedByActiveDocument(u.sourceReference, activeFileNamesLower)
+  );
+
+  // 2. Collect manual onboarding baseline inputs (strictly !== null so explicit 0 is preserved!)
+  const manualBaseline: Partial<Record<string, { value: number; sourceReference: string }>> = {};
 
   const channelRevenueSum = detailedProfile.salesChannels.reduce(
     (sum, c) => sum + c.monthlyRevenue,
     0
   );
+  const latestOnboardingRevPeriod = [...onboardingPeriodSeries]
+    .reverse()
+    .find((p) => p.revenue !== null);
+  const latestOnboardingExpPeriod = [...onboardingPeriodSeries]
+    .reverse()
+    .find((p) => p.expenses !== null);
 
-  let monthlyRevenue: number | null = null;
-  let revenueSourceLabel = "Not provided yet";
-  if (workspace.monthlyRevenue !== null && workspace.monthlyRevenue > 0) {
-    monthlyRevenue = workspace.monthlyRevenue;
-    revenueSourceLabel = "Onboarding baseline";
-  } else if (baseline?.monthlyRevenue !== null && baseline?.monthlyRevenue !== undefined && baseline.monthlyRevenue > 0) {
-    monthlyRevenue = baseline.monthlyRevenue;
-    revenueSourceLabel = "Computed from workspace";
-  } else if (extractedRevMatch?.value !== null && extractedRevMatch?.value !== undefined && extractedRevMatch.value > 0) {
-    monthlyRevenue = extractedRevMatch.value;
-    revenueSourceLabel = extractedRevMatch.sourceReference;
+  if (workspace.monthlyRevenue !== null) {
+    manualBaseline.revenue = {
+      value: workspace.monthlyRevenue,
+      sourceReference: "Onboarding baseline",
+    };
   } else if (channelRevenueSum > 0) {
-    monthlyRevenue = Math.round(channelRevenueSum);
-    revenueSourceLabel = "Sum of onboarding channels";
+    manualBaseline.revenue = {
+      value: Math.round(channelRevenueSum),
+      sourceReference: "Sum of onboarding channels",
+    };
+  } else if (latestOnboardingRevPeriod?.revenue !== null && latestOnboardingRevPeriod?.revenue !== undefined) {
+    manualBaseline.revenue = {
+      value: Math.round(latestOnboardingRevPeriod.revenue),
+      sourceReference: `Onboarding period (${latestOnboardingRevPeriod.periodLabel})`,
+    };
   }
 
-  let monthlyExpenses: number | null = null;
-  let expensesSourceLabel = "Not provided yet";
-  if (workspace.monthlyExpenses !== null && workspace.monthlyExpenses >= 0) {
-    monthlyExpenses = workspace.monthlyExpenses;
-    expensesSourceLabel = "Onboarding baseline";
-  } else if (baseline?.monthlyExpenses !== null && baseline?.monthlyExpenses !== undefined && baseline.monthlyExpenses >= 0) {
-    monthlyExpenses = baseline.monthlyExpenses;
-    expensesSourceLabel = "Computed from workspace";
-  } else if (extractedExpMatch?.value !== null && extractedExpMatch?.value !== undefined && extractedExpMatch.value >= 0) {
-    monthlyExpenses = extractedExpMatch.value;
-    expensesSourceLabel = extractedExpMatch.sourceReference;
-  } else if (expenseBreakdown.length > 0) {
-    monthlyExpenses = Math.round(
-      expenseBreakdown.reduce((sum, item) => sum + item.amount, 0)
-    );
-    expensesSourceLabel =
-      aiExpenseBreakdown.length > 0
-        ? "Sum of extracted expense items"
-        : "Sum of onboarding cost breakdown";
+  if (workspace.monthlyExpenses !== null) {
+    manualBaseline.total_expenses = {
+      value: workspace.monthlyExpenses,
+      sourceReference: "Onboarding baseline",
+    };
+  } else if (onboardingExpenseItems.length > 0) {
+    manualBaseline.total_expenses = {
+      value: Math.round(onboardingExpenseItems.reduce((s, i) => s + i.amount, 0)),
+      sourceReference: "Sum of onboarding cost breakdown",
+    };
+  } else if (latestOnboardingExpPeriod?.expenses !== null && latestOnboardingExpPeriod?.expenses !== undefined) {
+    manualBaseline.total_expenses = {
+      value: Math.round(latestOnboardingExpPeriod.expenses),
+      sourceReference: `Onboarding period (${latestOnboardingExpPeriod.periodLabel})`,
+    };
   }
 
-  const hasRealRevenue = monthlyRevenue !== null && monthlyRevenue > 0;
-  const hasRealExpenses = monthlyExpenses !== null && monthlyExpenses >= 0;
-
-  let monthlyProfit: number | null = null;
-  if (hasRealRevenue && hasRealExpenses && monthlyRevenue !== null && monthlyExpenses !== null) {
-    monthlyProfit = Math.round(monthlyRevenue - monthlyExpenses);
-  } else if (
-    extractedProfitMatch?.value !== null &&
-    extractedProfitMatch?.value !== undefined
-  ) {
-    monthlyProfit = Math.round(extractedProfitMatch.value);
+  if (detailedProfile.costBreakdown.cogs !== null) {
+    manualBaseline.cogs = { value: detailedProfile.costBreakdown.cogs, sourceReference: "Onboarding cost breakdown" };
+  }
+  if (detailedProfile.costBreakdown.payroll !== null) {
+    manualBaseline.payroll_expense = { value: detailedProfile.costBreakdown.payroll, sourceReference: "Onboarding cost breakdown" };
+  }
+  if (detailedProfile.costBreakdown.marketing !== null) {
+    manualBaseline.marketing_expense = { value: detailedProfile.costBreakdown.marketing, sourceReference: "Onboarding cost breakdown" };
+  }
+  if (detailedProfile.cashOnHand !== null) {
+    manualBaseline.cash_on_hand = { value: detailedProfile.cashOnHand, sourceReference: "Onboarding cash balance" };
+  }
+  if (detailedProfile.monthlyRevenueTarget !== null) {
+    manualBaseline.revenue_target = { value: detailedProfile.monthlyRevenueTarget, sourceReference: "Onboarding target" };
+  }
+  if (cm.activeCustomers !== null) {
+    manualBaseline.active_customers = { value: cm.activeCustomers, sourceReference: "Onboarding customer metrics" };
+  }
+  if (cm.newCustomersMonthly !== null) {
+    manualBaseline.new_customers = { value: cm.newCustomersMonthly, sourceReference: "Onboarding customer metrics" };
+  }
+  if (cm.monthlyOrders !== null) {
+    manualBaseline.orders_count = { value: cm.monthlyOrders, sourceReference: "Onboarding customer metrics" };
+  }
+  if (cm.avgOrderValue !== null) {
+    manualBaseline.avg_order_value = { value: cm.avgOrderValue, sourceReference: "Onboarding customer metrics" };
+  }
+  if (cm.repeatCustomerPct !== null) {
+    manualBaseline.repeat_customer_pct = { value: cm.repeatCustomerPct, sourceReference: "Onboarding customer metrics" };
   }
 
-  const hasRealFinancials = hasRealRevenue || hasRealExpenses || monthlyProfit !== null;
+  // 3. Reconcile ALL sources strictly in priority order:
+  //    manual_input > user_mapped_item > verified_document > deterministic_derived
+  const reconciled = reconcileMetricsWithOverrides({
+    currency: effectiveCurrency,
+    detectedPeriod: enriched?.documentDiagnostics?.detectedPeriod ?? null,
+    diagnostics: enriched?.documentDiagnostics ?? null,
+    documentVerifiedMetrics: rawDocVerified,
+    unmappedItems: activeUnmappedItems,
+    backendWarnings: enriched?.verificationWarnings ?? [],
+    backendConflicts: enriched?.metricConflicts ?? [],
+    backendLockedMetrics: enriched?.lockedMetrics ?? [],
+    expenseBreakdown,
+    manualBaseline,
+    overrides,
+    hasUploadedDocuments: dataSources.length > 0,
+  });
 
-  const netMarginPct =
-    hasRealRevenue && monthlyRevenue !== null && monthlyProfit !== null
-      ? Math.round((monthlyProfit / monthlyRevenue) * 1000) / 10
-      : null;
+  const m = reconciled.metricsByKey;
 
-  const expenseRatioPct =
-    hasRealRevenue && monthlyRevenue !== null && monthlyExpenses !== null
-      ? Math.round((monthlyExpenses / monthlyRevenue) * 1000) / 10
-      : null;
+  const monthlyRevenue = m.revenue !== undefined ? m.revenue.value : null;
+  const monthlyExpenses = m.total_expenses !== undefined ? m.total_expenses.value : null;
+  const monthlyProfit = m.net_profit !== undefined ? m.net_profit.value : null;
+  const revenueSourceLabel = m.revenue?.sourceReference ?? "Not provided yet";
+  const expensesSourceLabel = m.total_expenses?.sourceReference ?? "Not provided yet";
+
+  // Explicit 0 is VALID! Separate existence (`!== null`) from positive denominator guard (`> 0`)
+  const hasRealRevenue = monthlyRevenue !== null;
+  const hasPositiveRevenue = monthlyRevenue !== null && monthlyRevenue > 0;
+  const hasRealExpenses = monthlyExpenses !== null;
+  const hasRealFinancials =
+    monthlyRevenue !== null ||
+    monthlyExpenses !== null ||
+    monthlyProfit !== null ||
+    m.gross_profit !== undefined ||
+    m.operating_profit !== undefined;
+
+  const netMarginPct = m.net_margin_pct !== undefined ? m.net_margin_pct.value : null;
+  const expenseRatioPct = m.expense_ratio_pct !== undefined ? m.expense_ratio_pct.value : null;
 
   const targetMarginPct =
     workspace.targetMarginPct !== null && workspace.targetMarginPct !== undefined
@@ -356,7 +533,7 @@ export function deriveDashboardData(params: {
       : null;
 
   const targetProfit =
-    hasRealRevenue && monthlyRevenue !== null && targetMarginPct !== null
+    hasPositiveRevenue && monthlyRevenue !== null && targetMarginPct !== null
       ? Math.round((monthlyRevenue * targetMarginPct) / 100)
       : null;
 
@@ -366,43 +543,201 @@ export function deriveDashboardData(params: {
       : null;
 
   const profitGapToTarget =
-    monthlyProfit !== null && targetProfit !== null
-      ? monthlyProfit - targetProfit
-      : null;
+    monthlyProfit !== null && targetProfit !== null ? monthlyProfit - targetProfit : null;
 
-  // 2. Transparent Health & Readiness Score (derived strictly from actual completed inputs & real margin)
-  const cm = detailedProfile.customerMetrics;
+  // 4. Unified ExtractedMetrics list (drives Financials ledger & CSV export with full provenance)
+  const extractedMetrics: ExtractedMetricDTO[] = reconciled.orderedMetrics.map((rec) => ({
+    key: rec.key,
+    label: rec.label,
+    value: rec.value,
+    displayValue: rec.displayValue,
+    unit: rec.unit,
+    period: rec.periodLabel ?? rec.periodColumn,
+    sourceReference: rec.sourceReference,
+    confidence: rec.confidence,
+    sourceType: rec.sourceType,
+    evidenceQuote: rec.evidenceQuote,
+    pageNumber: rec.pageNumber,
+    periodColumn: rec.periodColumn,
+    rawValue: rec.rawValue,
+    formula: rec.formula,
+  }));
+
+  // 5. Build Adaptive Top KPI Tiles (ZERO empty/dash tiles! Smart substitution with verified/unmapped metrics)
+  const tileTones: readonly ("hero" | "mint" | "sand" | "amber")[] = [
+    "hero",
+    "mint",
+    "sand",
+    "amber",
+  ];
+  const adaptiveKpiTiles: AdaptiveKpiTileItem[] = [];
+  const usedTileKeys = new Set<string>();
+
+  const tilePriorityOrder = [
+    "revenue",
+    "net_profit",
+    "net_margin_pct",
+    "gross_margin_pct",
+    "gross_profit",
+    "operating_profit",
+    "operating_margin_pct",
+    "total_expenses",
+    "cogs",
+    "cogs_ratio_pct",
+    "ebitda",
+    "ebitda_margin_pct",
+    "revenue_growth_pct",
+    "cash_on_hand",
+    "cash_reserve_months",
+    "operating_cash_flow",
+    "current_ratio",
+    "debt_to_equity",
+    "total_assets",
+    "total_equity",
+    "avg_order_value",
+    "orders_count",
+    "active_customers",
+    "roas",
+  ];
+
+  for (const key of tilePriorityOrder) {
+    if (adaptiveKpiTiles.length >= 4) break;
+    const rec = m[key];
+    if (!rec) continue;
+    usedTileKeys.add(key);
+
+    let deltaValue: number | null = null;
+    let deltaSuffix = "%";
+    let sublineText = rec.sourceReference;
+
+    if (key === "revenue" && m.revenue_growth_pct !== undefined) {
+      deltaValue = m.revenue_growth_pct.value;
+      deltaSuffix = "% vs prior";
+      sublineText = rec.periodColumn ? `Col: ${rec.periodColumn}` : rec.sourceReference;
+    } else if (key === "net_profit" && netMarginPct !== null) {
+      deltaValue = netMarginPct;
+      deltaSuffix = "% margin";
+      sublineText = rec.sourceReference;
+    } else if (key === "net_margin_pct" && marginGapPct !== null && targetMarginPct !== null) {
+      deltaValue = marginGapPct;
+      deltaSuffix = " pt";
+      sublineText = `vs ${targetMarginPct}% target`;
+    } else if (key === "gross_profit" && m.gross_margin_pct !== undefined) {
+      deltaValue = m.gross_margin_pct.value;
+      deltaSuffix = "% gross";
+    } else if (key === "operating_profit" && m.operating_margin_pct !== undefined) {
+      deltaValue = m.operating_margin_pct.value;
+      deltaSuffix = "% op. margin";
+    } else if (rec.formula) {
+      sublineText = rec.formula;
+    }
+
+    adaptiveKpiTiles.push({
+      id: `tile-${rec.key}`,
+      key: rec.key,
+      label: rec.label,
+      tip: rec.formula ? `${rec.label} = ${rec.formula}` : rec.sourceReference,
+      tone: tileTones[adaptiveKpiTiles.length % tileTones.length],
+      value: rec.value,
+      displayValue: rec.displayValue,
+      unit: rec.unit,
+      sourceType: rec.sourceType,
+      sourceReference: rec.sourceReference,
+      evidenceQuote: rec.evidenceQuote,
+      pageNumber: rec.pageNumber,
+      periodLabel: rec.periodLabel,
+      periodColumn: rec.periodColumn,
+      rawValue: rec.rawValue,
+      formula: rec.formula,
+      needsReview: rec.needsReview,
+      isUnmappedSubstitution: false,
+      deltaValue,
+      deltaSuffix,
+      sublineText,
+      moreLabel: rec.evidenceQuote ? "Inspect source quote" : "Open financial ledger",
+      targetView: "financials",
+      canClearOverride: overrideKeys.includes(rec.key),
+    });
+  }
+
+  // Smart substitution: fill remaining top slots (up to 4) with verified unmapped items from the document
+  if (adaptiveKpiTiles.length < 4 && reconciled.remainingUnmapped.length > 0) {
+    for (const item of reconciled.remainingUnmapped) {
+      if (adaptiveKpiTiles.length >= 4) break;
+      adaptiveKpiTiles.push({
+        id: `tile-unm-${item.id}`,
+        key: item.id,
+        label: item.originalLabel,
+        tip: `Verified line item extracted from ${item.sourceReference}`,
+        tone: tileTones[adaptiveKpiTiles.length % tileTones.length],
+        value: item.value,
+        displayValue: formatMetricValueCompact(item.value, item.unit, effectiveCurrency),
+        unit: item.unit,
+        sourceType: "verified_document",
+        sourceReference: item.sourceReference,
+        evidenceQuote: item.evidenceQuote,
+        pageNumber: item.pageNumber,
+        periodLabel: enriched?.documentDiagnostics?.detectedPeriod ?? null,
+        periodColumn: item.periodColumn,
+        rawValue: item.rawValue,
+        formula: null,
+        needsReview: false,
+        isUnmappedSubstitution: true,
+        unmappedItemId: item.id,
+        sublineText: item.periodColumn
+          ? `Doc item · ${item.periodColumn}`
+          : "Verified document item",
+        moreLabel: "Inspect evidence quote",
+        targetView: "financials",
+        canClearOverride: false,
+      });
+    }
+  }
+
+  // 6. Health & Readiness Scores (strictly derived from real verified coverage & margin)
+  const cashOnHand = m.cash_on_hand !== undefined ? m.cash_on_hand.value : detailedProfile.cashOnHand;
+  const monthlyRevenueTarget =
+    m.revenue_target !== undefined ? m.revenue_target.value : detailedProfile.monthlyRevenueTarget;
+
+  const activeCustomers =
+    m.active_customers !== undefined ? m.active_customers.value : cm.activeCustomers;
+  const newCustomersMonthly =
+    m.new_customers !== undefined ? m.new_customers.value : cm.newCustomersMonthly;
+  const monthlyOrders =
+    m.orders_count !== undefined ? m.orders_count.value : cm.monthlyOrders;
+  const repeatCustomerPct =
+    m.repeat_customer_pct !== undefined ? m.repeat_customer_pct.value : cm.repeatCustomerPct;
+
   const hasCustomerInputs = Boolean(
-    cm.activeCustomers !== null ||
-      cm.newCustomersMonthly !== null ||
-      cm.monthlyOrders !== null ||
-      cm.avgOrderValue !== null ||
-      cm.repeatCustomerPct !== null
+    activeCustomers !== null ||
+      newCustomersMonthly !== null ||
+      monthlyOrders !== null ||
+      m.avg_order_value !== undefined ||
+      repeatCustomerPct !== null
   );
   const hasCashOrTargetInputs = Boolean(
-    detailedProfile.cashOnHand !== null ||
-      detailedProfile.monthlyRevenueTarget !== null ||
-      detailedProfile.topProductName
+    cashOnHand !== null || monthlyRevenueTarget !== null || detailedProfile.topProductName
   );
 
-  // 8 deterministic completion checkpoints (each maps 1-to-1 to the AI Readiness Equaliser bars)
   const readinessCheckpoints: boolean[] = [
     Boolean(workspace.businessName && workspace.businessName !== "Untitled Business"),
     hasRealRevenue,
     hasRealExpenses,
-    expenseBreakdown.length > 0,
-    periodSeries.length >= 2,
-    detailedProfile.salesChannels.length > 0,
+    expenseBreakdown.length > 0 || m.cogs !== undefined,
+    periodSeries.length >= 2 || Boolean(enriched?.documentDiagnostics?.hasComparisonPeriod),
+    detailedProfile.salesChannels.length > 0 || aiSalesChannels.length > 0,
     hasCustomerInputs,
     hasCashOrTargetInputs || dataSources.length > 0 || Boolean(workspace.primaryGoal),
   ];
   const completedCheckpointCount = readinessCheckpoints.filter(Boolean).length;
-  const computedReadiness = Math.round((completedCheckpointCount / readinessCheckpoints.length) * 100);
+  const computedReadiness = Math.round(
+    (completedCheckpointCount / readinessCheckpoints.length) * 100
+  );
 
   const readinessScore =
-    enriched?.analysis.readinessScore !== undefined
-      ? Math.max(enriched.analysis.readinessScore, computedReadiness)
-      : computedReadiness;
+    reconciled.displayMode === "invalid_document"
+      ? 0
+      : Math.max(reconciled.completeness.coveragePct, computedReadiness);
 
   const benchmarkTarget = targetMarginPct ?? 20;
   const marginRatioScore =
@@ -414,12 +749,16 @@ export function deriveDashboardData(params: {
       : readinessScore;
 
   const healthScore =
-    netMarginPct !== null
-      ? Math.round(marginRatioScore * 0.55 + readinessScore * 0.45)
-      : readinessScore;
+    reconciled.displayMode === "invalid_document"
+      ? 0
+      : netMarginPct !== null
+        ? Math.round(marginRatioScore * 0.55 + readinessScore * 0.45)
+        : readinessScore;
 
-  let healthHeadline = "Workspace ready for financial data";
-  if (netMarginPct !== null) {
+  let healthHeadline = "Verified metrics ready for analysis";
+  if (reconciled.displayMode === "invalid_document") {
+    healthHeadline = "Uploaded document lacks financial data";
+  } else if (netMarginPct !== null) {
     if (targetMarginPct !== null && netMarginPct >= targetMarginPct) {
       healthHeadline = "Net margin meets your target";
     } else if (targetMarginPct !== null && netMarginPct >= targetMarginPct * 0.7) {
@@ -429,22 +768,27 @@ export function deriveDashboardData(params: {
         targetMarginPct !== null
           ? "Profitable, margin below target"
           : "Operating profitably this period";
+    } else if (netMarginPct === 0) {
+      healthHeadline = "Break-even operating result";
     } else {
       healthHeadline = "Operating expenses exceed revenue";
     }
+  } else if (m.gross_margin_pct !== undefined) {
+    healthHeadline = `Gross margin verified at ${m.gross_margin_pct.value.toFixed(1)}%`;
   } else if (hasRealRevenue) {
-    healthHeadline = "Revenue recorded, expenses needed for margin";
-  } else if (dataSources.length > 0) {
-    healthHeadline = "Documents attached, ready for AI extraction";
+    healthHeadline = "Revenue verified — add costs to unlock profit";
+  } else if (reconciled.orderedMetrics.length > 0) {
+    healthHeadline = `${reconciled.orderedMetrics.length} verified document metric(s) active`;
   }
 
   const healthSummary =
     enriched?.analysis.businessSummary ||
     workspace.businessStory ||
-    `Configured for ${workspace.businessName} (${industryMeta.shortLabel}). Add your revenue and expenses or upload a financial report so Jovix can compute margin and cost diagnostics.`;
+    `Configured for ${workspace.businessName} (${industryMeta.shortLabel}).`;
 
-  // 3a. Distinct Operating Cost Pillars for Boxy Bar Chart (strictly real itemized costs + profit)
+  // 7. Distinct Operating Cost Pillars & Core Financial Bars (preserving explicit 0!)
   const costPillarBars: FinancialBarItem[] = expenseBreakdown
+    .filter((item) => item.amount >= 0)
     .slice(0, 6)
     .map((item, idx) => ({
       id: `cost-${idx}-${item.category.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
@@ -455,12 +799,40 @@ export function deriveDashboardData(params: {
           : item.category,
       value: Math.round(item.amount),
       shareOfRevenuePct:
-        hasRealRevenue && monthlyRevenue !== null
+        hasPositiveRevenue && monthlyRevenue !== null
           ? Math.round((item.amount / monthlyRevenue) * 1000) / 10
           : null,
       tone: idx === 0 ? "primary" : "warn",
       detail: item.sourceReference,
     }));
+
+  if (costPillarBars.length === 0 && (m.cogs !== undefined || m.operating_expenses !== undefined)) {
+    if (m.cogs !== undefined) {
+      costPillarBars.push({
+        id: "cost-cogs",
+        label: "COGS",
+        shortLabel: "COGS",
+        value: Math.round(m.cogs.value),
+        shareOfRevenuePct: m.cogs_ratio_pct?.value ?? null,
+        tone: "primary",
+        detail: m.cogs.sourceReference,
+      });
+    }
+    if (m.operating_expenses !== undefined) {
+      costPillarBars.push({
+        id: "cost-opex",
+        label: "Operating Expenses",
+        shortLabel: "OpEx",
+        value: Math.round(m.operating_expenses.value),
+        shareOfRevenuePct:
+          hasPositiveRevenue && monthlyRevenue !== null
+            ? Math.round((m.operating_expenses.value / monthlyRevenue) * 1000) / 10
+            : null,
+        tone: "warn",
+        detail: m.operating_expenses.sourceReference,
+      });
+    }
+  }
 
   if (costPillarBars.length > 0 && monthlyProfit !== null) {
     costPillarBars.push({
@@ -477,23 +849,33 @@ export function deriveDashboardData(params: {
     });
   }
 
-  // 3b. Real Core Financial Bars (strictly user's actual numbers — zero invented months)
   const financialBars: FinancialBarItem[] = [];
-  if (hasRealRevenue && monthlyRevenue !== null) {
+  if (monthlyRevenue !== null) {
     financialBars.push({
       id: "revenue",
       label: "Revenue",
       shortLabel: "Revenue",
       value: monthlyRevenue,
-      shareOfRevenuePct: 100,
+      shareOfRevenuePct: hasPositiveRevenue ? 100 : null,
       tone: "primary",
       detail: revenueSourceLabel,
     });
   }
-  if (hasRealExpenses && monthlyExpenses !== null) {
+  if (m.gross_profit !== undefined && monthlyRevenue !== null) {
+    financialBars.push({
+      id: "gross_profit",
+      label: "Gross Profit",
+      shortLabel: "Gross",
+      value: m.gross_profit.value,
+      shareOfRevenuePct: m.gross_margin_pct?.value ?? null,
+      tone: "up",
+      detail: m.gross_profit.sourceReference,
+    });
+  }
+  if (monthlyExpenses !== null) {
     financialBars.push({
       id: "expenses",
-      label: "Expenses",
+      label: "Total Expenses",
       shortLabel: "Expenses",
       value: monthlyExpenses,
       shareOfRevenuePct: expenseRatioPct,
@@ -512,7 +894,7 @@ export function deriveDashboardData(params: {
       detail:
         netMarginPct !== null
           ? `${netMarginPct.toFixed(1)}% of revenue`
-          : "Extracted profit",
+          : m.net_profit?.sourceReference ?? "Computed profit",
     });
   }
   if (targetProfit !== null && targetMarginPct !== null) {
@@ -527,37 +909,54 @@ export function deriveDashboardData(params: {
     });
   }
 
-  // Real currency figures extracted by AI from uploaded files (for deep financial inspection)
-  const extractedCurrencyBars: FinancialBarItem[] = extractedMetrics
-    .filter(
-      (m): m is ExtractedMetricDTO & { value: number } =>
-        m.unit === "currency" && m.value !== null && Number.isFinite(m.value) && m.value > 0
-    )
-    .slice(0, 8)
-    .map((m, idx) => ({
-      id: `${m.key}-${idx}`,
-      label: m.label,
-      shortLabel: m.label.length > 12 ? `${m.label.slice(0, 11)}…` : m.label,
-      value: m.value,
-      shareOfRevenuePct:
-        hasRealRevenue && monthlyRevenue !== null
-          ? Math.round((m.value / monthlyRevenue) * 1000) / 10
-          : null,
-      tone: idx === 0 ? "primary" : idx % 2 === 1 ? "warn" : "up",
-      detail: m.sourceReference,
-    }));
+  const extractedCurrencyBars: FinancialBarItem[] = [
+    ...reconciled.orderedMetrics
+      .filter((rec) => rec.unit === "currency" && rec.value !== 0)
+      .map((rec, idx) => ({
+        id: `${rec.key}-${idx}`,
+        label: rec.label,
+        shortLabel: rec.label.length > 12 ? `${rec.label.slice(0, 11)}…` : rec.label,
+        value: rec.value,
+        shareOfRevenuePct:
+          hasPositiveRevenue && monthlyRevenue !== null
+            ? Math.round((rec.value / monthlyRevenue) * 1000) / 10
+            : null,
+        tone: (idx === 0 ? "primary" : idx % 2 === 1 ? "warn" : "up") as FinancialBarItem["tone"],
+        detail: rec.sourceReference,
+      })),
+    ...reconciled.remainingUnmapped
+      .filter((u) => u.unit === "currency" && u.value !== 0)
+      .map((u, idx) => ({
+        id: `unm-${u.id}-${idx}`,
+        label: u.originalLabel,
+        shortLabel: u.originalLabel.length > 12 ? `${u.originalLabel.slice(0, 11)}…` : u.originalLabel,
+        value: u.value,
+        shareOfRevenuePct:
+          hasPositiveRevenue && monthlyRevenue !== null
+            ? Math.round((u.value / monthlyRevenue) * 1000) / 10
+            : null,
+        tone: "warn" as const,
+        detail: u.sourceReference,
+      })),
+  ].slice(0, 8);
 
-  // 4. Real Allocation Donut (ZERO fake 42% estimated splits!)
+  // 8. Real Allocation Donut
   let allocationTitle = "Revenue split";
   let allocationSegments: AllocationSegment[] = [];
 
-  if (expenseBreakdown.length > 0) {
+  if (expenseBreakdown.filter((e) => e.amount > 0).length > 0) {
     allocationTitle = "Cost & profit breakdown";
-    const sortedCosts = [...expenseBreakdown].sort((a, b) => b.amount - a.amount);
+    const sortedCosts = [...expenseBreakdown]
+      .filter((e) => e.amount > 0)
+      .sort((a, b) => b.amount - a.amount);
+    const itemizedSum = sortedCosts.reduce((sum, item) => sum + item.amount, 0);
+    const unallocatedExpenses =
+      monthlyExpenses !== null && monthlyExpenses > itemizedSum
+        ? Math.round(monthlyExpenses - itemizedSum)
+        : 0;
     const topCosts = sortedCosts.slice(0, 3);
-    const otherSum = sortedCosts
-      .slice(3)
-      .reduce((sum, item) => sum + item.amount, 0);
+    const otherSum =
+      sortedCosts.slice(3).reduce((sum, item) => sum + item.amount, 0) + unallocatedExpenses;
 
     allocationSegments = topCosts.map((c) => ({
       label: c.category,
@@ -568,7 +967,10 @@ export function deriveDashboardData(params: {
       allocationSegments.push({
         label: "Other expenses",
         value: Math.round(otherSum),
-        detail: `${sortedCosts.length - 3} additional categories`,
+        detail:
+          unallocatedExpenses > 0
+            ? "Remaining operating expenses"
+            : `${sortedCosts.length - 3} additional categories`,
       });
     }
     if (monthlyProfit !== null && monthlyProfit > 0) {
@@ -576,14 +978,30 @@ export function deriveDashboardData(params: {
         label: "Net profit",
         value: monthlyProfit,
         detail:
-          netMarginPct !== null
-            ? `${netMarginPct.toFixed(1)}% net margin`
-            : "Retained operating profit",
+          netMarginPct !== null ? `${netMarginPct.toFixed(1)}% net margin` : "Retained profit",
+      });
+    }
+  } else if (m.cogs !== undefined && m.operating_expenses !== undefined && m.cogs.value + m.operating_expenses.value > 0) {
+    allocationTitle = "P&L cost structure";
+    if (m.cogs.value > 0) {
+      allocationSegments.push({ label: "COGS", value: Math.round(m.cogs.value), detail: m.cogs.sourceReference });
+    }
+    if (m.operating_expenses.value > 0) {
+      allocationSegments.push({
+        label: "Operating expenses",
+        value: Math.round(m.operating_expenses.value),
+        detail: m.operating_expenses.sourceReference,
+      });
+    }
+    if (monthlyProfit !== null && monthlyProfit > 0) {
+      allocationSegments.push({
+        label: "Net profit",
+        value: Math.round(monthlyProfit),
+        detail: netMarginPct !== null ? `${netMarginPct.toFixed(1)}% net margin` : "Net profit",
       });
     }
   } else if (
-    hasRealRevenue &&
-    hasRealExpenses &&
+    hasPositiveRevenue &&
     monthlyRevenue !== null &&
     monthlyExpenses !== null &&
     monthlyProfit !== null
@@ -603,71 +1021,87 @@ export function deriveDashboardData(params: {
           label: "Net profit",
           value: monthlyProfit,
           detail:
-            netMarginPct !== null
-              ? `${netMarginPct.toFixed(1)}% net margin`
-              : "Revenue minus expenses",
+            netMarginPct !== null ? `${netMarginPct.toFixed(1)}% net margin` : "Revenue minus expenses",
         },
       ].filter((s) => s.value > 0);
     } else {
       allocationTitle = "Expense coverage";
       allocationSegments = [
-        {
-          label: "Revenue covered",
-          value: monthlyRevenue,
-          detail: revenueSourceLabel,
-        },
-        {
-          label: "Operating deficit",
-          value: Math.abs(monthlyProfit),
-          detail: "Expenses above monthly revenue",
-        },
+        { label: "Revenue covered", value: monthlyRevenue, detail: revenueSourceLabel },
+        { label: "Operating deficit", value: Math.abs(monthlyProfit), detail: "Expenses above revenue" },
       ].filter((s) => s.value > 0);
     }
-  } else if (extractedCurrencyBars.length >= 2) {
-    allocationTitle = "Extracted currency items";
-    allocationSegments = extractedCurrencyBars.slice(0, 4).map((b) => ({
-      label: b.label,
-      value: b.value,
-      detail: b.detail,
-    }));
+  } else if (m.total_liabilities !== undefined && m.total_equity !== undefined && (m.total_liabilities.value > 0 || m.total_equity.value > 0)) {
+    allocationTitle = "Capital structure";
+    if (m.total_liabilities.value > 0) {
+      allocationSegments.push({
+        label: "Total Liabilities",
+        value: Math.round(m.total_liabilities.value),
+        detail: m.total_liabilities.sourceReference,
+      });
+    }
+    if (m.total_equity.value > 0) {
+      allocationSegments.push({
+        label: "Total Equity",
+        value: Math.round(m.total_equity.value),
+        detail: m.total_equity.sourceReference,
+      });
+    }
+  } else if (extractedCurrencyBars.filter((b) => b.value > 0).length >= 2) {
+    allocationTitle = "Verified currency items";
+    allocationSegments = extractedCurrencyBars
+      .filter((b) => b.value > 0)
+      .slice(0, 4)
+      .map((b) => ({
+        label: b.label,
+        value: b.value,
+        detail: b.detail,
+      }));
   }
 
   const allocationTotal = allocationSegments.reduce((sum, s) => sum + s.value, 0);
 
-  // 4b. Real Sales Channel Streams for Neural Impulse Beam Hub (100% user onboarding channels)
-  const salesChannelTotal = detailedProfile.salesChannels.reduce(
-    (sum, c) => sum + c.monthlyRevenue,
-    0
-  );
-  const channelDenominator =
-    salesChannelTotal > 0 ? salesChannelTotal : monthlyRevenue ?? 0;
+  // 9. Sales Channel Streams (onboarding channels OR verified document channels)
+  const rawChannelSource =
+    detailedProfile.salesChannels.length > 0
+      ? detailedProfile.salesChannels.map((c) => ({
+          name: c.name,
+          value: c.monthlyRevenue,
+          source: "Onboarding sales channel",
+        }))
+      : aiSalesChannels.map((c) => ({
+          name: c.channelName,
+          value: c.revenue,
+          source: c.sourceReference,
+        }));
 
-  const salesChannelStreams: SalesChannelStream[] = detailedProfile.salesChannels.map(
-    (ch, idx) => ({
-      id: `channel-${idx}-${ch.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
-      name: ch.name,
-      value: Math.round(ch.monthlyRevenue),
-      sharePct:
-        channelDenominator > 0
-          ? Math.round((ch.monthlyRevenue / channelDenominator) * 1000) / 10
-          : 0,
-      source: "Onboarding sales channel",
-    })
-  );
+  const salesChannelTotal = rawChannelSource.reduce((sum, c) => sum + c.value, 0);
+  const channelDenominator = salesChannelTotal > 0 ? salesChannelTotal : monthlyRevenue ?? 0;
 
-  // 4c. Real Cash Position, Operating Reserve / Runway & Revenue Target Tracker
-  const cashOnHand = detailedProfile.cashOnHand;
+  const salesChannelStreams: SalesChannelStream[] = rawChannelSource.map((ch, idx) => ({
+    id: `channel-${idx}-${ch.name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`,
+    name: ch.name,
+    value: Math.round(ch.value),
+    sharePct:
+      channelDenominator > 0
+        ? Math.round((ch.value / channelDenominator) * 1000) / 10
+        : 0,
+    source: ch.source,
+  }));
+
+  // 10. Cash Reserve & Revenue Target (unified from onboarding + verified document metrics)
   const isDeficitBurn = monthlyProfit !== null && monthlyProfit < 0;
   const cashReserveMonths =
-    cashOnHand !== null && monthlyExpenses !== null && monthlyExpenses > 0
-      ? Math.round((cashOnHand / monthlyExpenses) * 10) / 10
-      : null;
+    m.cash_reserve_months !== undefined
+      ? Math.round(m.cash_reserve_months.value * 10) / 10
+      : cashOnHand !== null && monthlyExpenses !== null && monthlyExpenses > 0
+        ? Math.round((cashOnHand / monthlyExpenses) * 10) / 10
+        : null;
   const runwayMonths =
     cashOnHand !== null && isDeficitBurn && monthlyProfit !== null
       ? Math.round((cashOnHand / Math.abs(monthlyProfit)) * 10) / 10
       : cashReserveMonths;
 
-  const monthlyRevenueTarget = detailedProfile.monthlyRevenueTarget;
   const revenueTargetPct =
     hasRealRevenue &&
     monthlyRevenue !== null &&
@@ -683,10 +1117,10 @@ export function deriveDashboardData(params: {
   const topProductName = detailedProfile.topProductName;
   const topProductRevenue = detailedProfile.topProductRevenue;
   const topProductSharePct =
-    hasRealRevenue &&
+    hasPositiveRevenue &&
     monthlyRevenue !== null &&
     topProductRevenue !== null &&
-    topProductRevenue > 0
+    topProductRevenue >= 0
       ? Math.round((topProductRevenue / monthlyRevenue) * 1000) / 10
       : null;
 
@@ -709,66 +1143,38 @@ export function deriveDashboardData(params: {
     ),
   };
 
-  // 4d. Real Customer & Unit Economics (strictly deterministic math from user's own numbers)
-  let resolvedAov: number | null = cm.avgOrderValue;
-  let aovSource: string | null =
-    cm.avgOrderValue !== null ? "Onboarding input" : null;
-  if (
-    resolvedAov === null &&
-    hasRealRevenue &&
-    monthlyRevenue !== null &&
-    cm.monthlyOrders !== null &&
-    cm.monthlyOrders > 0
-  ) {
-    resolvedAov = Math.round(monthlyRevenue / cm.monthlyOrders);
-    aovSource = "Computed (Revenue ÷ Orders)";
-  }
-
+  // 11. Customer & Unit Economics (unified from onboarding + verified document metrics)
+  const resolvedAov = m.avg_order_value !== undefined ? m.avg_order_value.value : cm.avgOrderValue;
+  const aovSource = m.avg_order_value?.sourceReference ?? (cm.avgOrderValue !== null ? "Onboarding input" : null);
   const revenuePerCustomer =
-    hasRealRevenue &&
-    monthlyRevenue !== null &&
-    cm.activeCustomers !== null &&
-    cm.activeCustomers > 0
-      ? Math.round(monthlyRevenue / cm.activeCustomers)
-      : null;
-
+    m.revenue_per_customer !== undefined ? m.revenue_per_customer.value : null;
   const ordersPerCustomer =
-    cm.monthlyOrders !== null &&
-    cm.activeCustomers !== null &&
-    cm.activeCustomers > 0
-      ? Math.round((cm.monthlyOrders / cm.activeCustomers) * 10) / 10
+    monthlyOrders !== null && activeCustomers !== null && activeCustomers > 0
+      ? Math.round((monthlyOrders / activeCustomers) * 10) / 10
       : null;
-
-  const marketingSpend = detailedProfile.costBreakdown.marketing;
-  const estimatedCac =
-    marketingSpend !== null &&
-    marketingSpend > 0 &&
-    cm.newCustomersMonthly !== null &&
-    cm.newCustomersMonthly > 0
-      ? Math.round(marketingSpend / cm.newCustomersMonthly)
-      : null;
+  const estimatedCac = m.cac !== undefined ? m.cac.value : null;
 
   const customerEconomics: CustomerUnitEconomics = {
-    activeCustomers: cm.activeCustomers,
-    newCustomersMonthly: cm.newCustomersMonthly,
-    monthlyOrders: cm.monthlyOrders,
-    repeatCustomerPct: cm.repeatCustomerPct,
+    activeCustomers,
+    newCustomersMonthly,
+    monthlyOrders,
+    repeatCustomerPct,
     avgOrderValue: resolvedAov,
     aovSource,
     revenuePerCustomer,
     ordersPerCustomer,
     estimatedCac,
     hasAnyData: Boolean(
-      cm.activeCustomers !== null ||
-        cm.newCustomersMonthly !== null ||
-        cm.monthlyOrders !== null ||
+      activeCustomers !== null ||
+        newCustomersMonthly !== null ||
+        monthlyOrders !== null ||
         resolvedAov !== null ||
-        cm.repeatCustomerPct !== null ||
+        repeatCustomerPct !== null ||
         estimatedCac !== null
     ),
   };
 
-  // 5. Merge AI-refined KPIs or industry starter KPIs
+  // 12. KPI Dictionary
   const kpiDictionary: StarterKpi[] =
     enriched?.analysis.recommendedKpis && enriched.analysis.recommendedKpis.length > 0
       ? enriched.analysis.recommendedKpis
@@ -784,8 +1190,8 @@ export function deriveDashboardData(params: {
     ownerInitials: getInitials(ownerName),
     industryLabel: industryMeta.label,
     detectedBusinessType: enriched?.analysis.detectedBusinessType || industryMeta.shortLabel,
-    currency: workspace.currency,
-    currencySymbol: getCurrencySymbol(workspace.currency),
+    currency: effectiveCurrency,
+    currencySymbol: getCurrencySymbol(effectiveCurrency),
     reportingCadence: workspace.reportingCadence,
     businessModel: workspace.businessModel,
     teamSize: workspace.teamSize,
@@ -808,6 +1214,17 @@ export function deriveDashboardData(params: {
     healthSummary,
     readinessScore,
     readinessCheckpoints,
+    displayMode: reconciled.displayMode,
+    documentDiagnostics: enriched?.documentDiagnostics ?? null,
+    completeness: reconciled.completeness,
+    verifiedMetrics: reconciled.orderedMetrics,
+    metricsByKey: reconciled.metricsByKey,
+    unmappedItems: reconciled.remainingUnmapped,
+    lockedMetrics: reconciled.lockedMetrics,
+    verificationWarnings: reconciled.warnings,
+    metricConflicts: reconciled.unresolvedConflicts,
+    adaptiveKpiTiles,
+    overrideKeys,
     detailedProfile,
     periodSeries,
     periodSeriesSource,

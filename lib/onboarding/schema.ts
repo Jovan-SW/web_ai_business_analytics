@@ -1,4 +1,10 @@
-import type { EnrichedAiAnalysisDTO } from "./ai-types";
+import type {
+  EnrichedAiAnalysisDTO,
+  ManualMetricOverrideDTO,
+  ResolvedConflictOverrideDTO,
+  UserMappedMetricDTO,
+  WorkspaceMetricOverrides,
+} from "./ai-types";
 
 export type IndustryId =
   | "fnb"
@@ -275,6 +281,7 @@ export interface DetailedOnboardingProfile {
   recentPeriods: OnboardingPeriodEntry[];
   salesChannels: OnboardingSalesChannel[];
   customerMetrics: OnboardingCustomerMetrics;
+  metricOverrides?: WorkspaceMetricOverrides;
 }
 
 export function createEmptyDetailedProfile(): DetailedOnboardingProfile {
@@ -297,6 +304,11 @@ export function createEmptyDetailedProfile(): DetailedOnboardingProfile {
       monthlyOrders: null,
       avgOrderValue: null,
       repeatCustomerPct: null,
+    },
+    metricOverrides: {
+      manualValues: {},
+      mappedUnmappedItems: {},
+      resolvedConflicts: {},
     },
   };
 }
@@ -480,6 +492,81 @@ export function normalizeDetailedProfile(raw: unknown): DetailedOnboardingProfil
     repeatCustomerPct: parseOptionalPercent(rawCustomers.repeatCustomerPct).value,
   };
 
+  const rawOverrides =
+    nested.metricOverrides && typeof nested.metricOverrides === "object"
+      ? (nested.metricOverrides as Record<string, unknown>)
+      : {};
+
+  const manualValues: Record<string, ManualMetricOverrideDTO> = {};
+  if (rawOverrides.manualValues && typeof rawOverrides.manualValues === "object") {
+    for (const [k, v] of Object.entries(rawOverrides.manualValues as Record<string, unknown>)) {
+      if (!v || typeof v !== "object") continue;
+      const entry = v as Record<string, unknown>;
+      const num = typeof entry.value === "number" ? entry.value : Number(entry.value);
+      const safeKey = k.trim().toLowerCase().slice(0, 64);
+      if (!safeKey || !Number.isFinite(num)) continue;
+      manualValues[safeKey] = {
+        value: Math.round(num * 100) / 100,
+        periodLabel: trimOptionalText(entry.periodLabel, 48),
+        updatedAt: trimOptionalText(entry.updatedAt, 48) ?? "",
+        note: trimOptionalText(entry.note, 180),
+      };
+    }
+  }
+
+  const mappedUnmappedItems: Record<string, UserMappedMetricDTO> = {};
+  if (rawOverrides.mappedUnmappedItems && typeof rawOverrides.mappedUnmappedItems === "object") {
+    for (const [k, v] of Object.entries(
+      rawOverrides.mappedUnmappedItems as Record<string, unknown>
+    )) {
+      if (!v || typeof v !== "object") continue;
+      const entry = v as Record<string, unknown>;
+      const num = typeof entry.value === "number" ? entry.value : Number(entry.value);
+      const safeKey = k.trim().toLowerCase().slice(0, 64);
+      const unmappedId = trimOptionalText(entry.unmappedId, 64);
+      const originalLabel = trimOptionalText(entry.originalLabel, 120);
+      if (!safeKey || !unmappedId || !originalLabel || !Number.isFinite(num)) continue;
+      mappedUnmappedItems[safeKey] = {
+        unmappedId,
+        originalLabel,
+        value: Math.round(num * 100) / 100,
+        rawValue: trimOptionalText(entry.rawValue, 64) ?? String(num),
+        sourceReference: trimOptionalText(entry.sourceReference, 160) ?? "Uploaded document",
+        evidenceQuote: trimOptionalText(entry.evidenceQuote, 280),
+        pageNumber:
+          typeof entry.pageNumber === "number" && Number.isInteger(entry.pageNumber) && entry.pageNumber >= 1
+            ? entry.pageNumber
+            : null,
+        periodColumn: trimOptionalText(entry.periodColumn, 64),
+        updatedAt: trimOptionalText(entry.updatedAt, 48) ?? "",
+      };
+    }
+  }
+
+  const resolvedConflicts: Record<string, ResolvedConflictOverrideDTO> = {};
+  if (rawOverrides.resolvedConflicts && typeof rawOverrides.resolvedConflicts === "object") {
+    for (const [k, v] of Object.entries(
+      rawOverrides.resolvedConflicts as Record<string, unknown>
+    )) {
+      if (!v || typeof v !== "object") continue;
+      const entry = v as Record<string, unknown>;
+      const num = typeof entry.value === "number" ? entry.value : Number(entry.value);
+      const safeKey = k.trim().toLowerCase().slice(0, 64);
+      if (!safeKey || !Number.isFinite(num)) continue;
+      resolvedConflicts[safeKey] = {
+        value: Math.round(num * 100) / 100,
+        sourceReference: trimOptionalText(entry.sourceReference, 160) ?? "Selected source",
+        evidenceQuote: trimOptionalText(entry.evidenceQuote, 280),
+        pageNumber:
+          typeof entry.pageNumber === "number" && Number.isInteger(entry.pageNumber) && entry.pageNumber >= 1
+            ? entry.pageNumber
+            : null,
+        periodColumn: trimOptionalText(entry.periodColumn, 64),
+        updatedAt: trimOptionalText(entry.updatedAt, 48) ?? "",
+      };
+    }
+  }
+
   return {
     cashOnHand,
     monthlyRevenueTarget,
@@ -489,13 +576,26 @@ export function normalizeDetailedProfile(raw: unknown): DetailedOnboardingProfil
     recentPeriods,
     salesChannels,
     customerMetrics,
+    metricOverrides: {
+      manualValues,
+      mappedUnmappedItems,
+      resolvedConflicts,
+    },
   };
 }
 
 export function hasDetailedProfileData(profile: DetailedOnboardingProfile | null | undefined): boolean {
   if (!profile) return false;
+  const ov = profile.metricOverrides;
+  const hasOverrides = Boolean(
+    ov &&
+      (Object.keys(ov.manualValues ?? {}).length > 0 ||
+        Object.keys(ov.mappedUnmappedItems ?? {}).length > 0 ||
+        Object.keys(ov.resolvedConflicts ?? {}).length > 0)
+  );
   return Boolean(
-    profile.cashOnHand !== null ||
+    hasOverrides ||
+      profile.cashOnHand !== null ||
       profile.monthlyRevenueTarget !== null ||
       profile.topProductName ||
       profile.topProductRevenue !== null ||
@@ -513,9 +613,32 @@ export function hasDetailedProfileData(profile: DetailedOnboardingProfile | null
   );
 }
 
+export function hasAnyGuidedWorkspaceInput(input: {
+  monthlyRevenue: number | null;
+  monthlyExpenses: number | null;
+  targetMarginPct: number | null;
+  primaryGoal: string | null;
+  businessStory: string | null;
+  keyChallenges: string | null;
+  detailedProfile: DetailedOnboardingProfile | null | undefined;
+}): boolean {
+  return Boolean(
+    input.businessStory ||
+      input.keyChallenges ||
+      input.primaryGoal ||
+      input.monthlyRevenue !== null ||
+      input.monthlyExpenses !== null ||
+      input.targetMarginPct !== null ||
+      hasDetailedProfileData(input.detailedProfile)
+  );
+}
+
 export function validateOnboardingPayload(
   raw: unknown,
-  options?: { hasUploadedDocuments?: boolean }
+  options?: {
+    hasUploadedDocuments?: boolean;
+    isExistingWorkspace?: boolean;
+  }
 ): ValidationResult<OnboardingPayload> | ValidationFailure {
   if (!raw || typeof raw !== "object") {
     return {
@@ -714,16 +837,26 @@ export function validateOnboardingPayload(
     }
   }
 
+  const hasGuidedInput = hasAnyGuidedWorkspaceInput({
+    monthlyRevenue: rev.value,
+    monthlyExpenses: exp.value,
+    targetMarginPct: margin.value,
+    primaryGoal,
+    businessStory,
+    keyChallenges,
+    detailedProfile,
+  });
+
   if (onboardingMode === "document" && !options?.hasUploadedDocuments) {
     fieldErrors.documents = "Upload at least one PDF, CSV, or Excel file, or switch to the guided form.";
   }
 
   if (
     onboardingMode === "guided" &&
-    !businessStory &&
-    rev.value === null &&
-    !primaryGoal &&
-    !hasDetailedProfileData(detailedProfile)
+    !hasGuidedInput &&
+    !options?.hasUploadedDocuments &&
+    !options?.isExistingWorkspace &&
+    !draftWorkspaceId
   ) {
     fieldErrors.businessStory =
       "Share a short overview of your business, or add your monthly numbers so Jovix can tailor your dashboard.";

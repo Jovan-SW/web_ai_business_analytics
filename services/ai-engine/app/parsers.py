@@ -2,22 +2,80 @@ from __future__ import annotations
 
 import csv
 import io
-import math
 import re
 from dataclasses import dataclass, field
 from typing import Literal
 
 from openpyxl import load_workbook
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
 
+from .accounting import parse_accounting_number
 from .schemas import ComputedBaseline, WorkspaceContextInput
 
-MAX_PDF_PAGES = 25
+MAX_PDF_PAGES_FULL_MULTIMODAL = 8
+MAX_PDF_PAGES_TRIAGED = 10
+MAX_PDF_PAGES_SCAN = 120
 MAX_TEXT_CHARS_PER_DOC = 18_000
-MAX_SAMPLE_ROWS = 12
-SCANNED_PDF_MIN_CHARS = 60
+MAX_SAMPLE_ROWS = 15
+SCANNED_PDF_MIN_CHARS_PER_PAGE = 40
+MAX_MULTIMODAL_PDF_BYTES = 12 * 1024 * 1024
 
-_NUMERIC_STRIP_RE = re.compile(r"[^\d.\-]")
+# Multilingual financial / KPI table page scoring keywords (EN + ID + accounting terms)
+_HIGH_SIGNAL_FINANCIAL_PATTERNS: list[tuple[int, re.Pattern[str]]] = [
+    (
+        10,
+        re.compile(
+            r"(?i)\b(income\s+statement|statement\s+of\s+(?:profit|operations|comprehensive\s+income)|"
+            r"profit\s*(?:&|and)\s*loss|p\s*&\s*l|laporan\s+laba\s+rugi|laba\s+rugi\s+komprehensif)\b"
+        ),
+    ),
+    (
+        9,
+        re.compile(
+            r"(?i)\b(balance\s+sheet|statement\s+of\s+financial\s+position|laporan\s+posisi\s+keuangan|neraca)\b"
+        ),
+    ),
+    (
+        8,
+        re.compile(
+            r"(?i)\b(cash\s+flow|statement\s+of\s+cash\s+flows|laporan\s+arus\s+kas|arus\s+kas)\b"
+        ),
+    ),
+    (
+        8,
+        re.compile(
+            r"(?i)\b(financial\s+highlights|key\s+financial|ikhtisar\s+keuangan|ringkasan\s+keuangan|"
+            r"executive\s+summary|sales\s+summary|monthly\s+report|laporan\s+penjualan)\b"
+        ),
+    ),
+    (
+        5,
+        re.compile(
+            r"(?i)\b(revenue|net\s+sales|gross\s+profit|operating\s+profit|net\s+income|net\s+profit|"
+            r"ebitda|cogs|cost\s+of\s+(?:sales|goods|revenue)|operating\s+expenses|"
+            r"pendapatan|penjualan|laba\s+kotor|laba\s+usaha|laba\s+bersih|beban\s+pokok|hpp|beban\s+usaha|omzet)\b"
+        ),
+    ),
+    (
+        4,
+        re.compile(
+            r"(?i)\b(total\s+assets|total\s+liabilities|total\s+equity|cash\s+and\s+cash\s+equivalents|"
+            r"total\s+aset|jumlah\s+aset|liabilitas|ekuitas|kas\s+dan\s+setara\s+kas)\b"
+        ),
+    ),
+    (
+        3,
+        re.compile(
+            r"(?i)\b(in\s+(?:thousands|millions|billions)|dalam\s+(?:ribuan|jutaan|miliar)|"
+            r"rp\.?\s*juta|idr|usd|margin|orders|customers|transactions)\b"
+        ),
+    ),
+]
+_NUMERIC_TOKEN_RE = re.compile(r"\(?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?\)?|\d+[.,]\d+%?")
+
+
+class DocumentParseError(ValueError):
+    """Raised when an uploaded document is password-locked or structurally unreadable."""
 
 
 @dataclass
@@ -30,34 +88,14 @@ class ParsedDocument:
     page_or_row_info: str
     needs_multimodal_pdf: bool = False
     raw_pdf_bytes: bytes | None = None
+    total_pages: int = 0
+    selected_pages: list[int] = field(default_factory=list)  # 1-indexed original PDF page numbers
+    is_scanned_pdf: bool = False
     notes: list[str] = field(default_factory=list)
 
 
 def _try_parse_number(raw: object) -> float | None:
-    if isinstance(raw, bool) or raw is None:
-        return None
-    if isinstance(raw, (int, float)):
-        return float(raw) if math.isfinite(float(raw)) else None
-    text = str(raw).strip()
-    if not text:
-        return None
-    # Handle Indonesian/European thousands dots vs decimals conservatively:
-    # Remove currency prefixes & spaces first
-    cleaned = text.replace("Rp", "").replace("IDR", "").replace("$", "").replace("€", "").strip()
-    if cleaned.count(",") == 1 and cleaned.count(".") == 0 and len(cleaned.split(",")[1]) <= 2:
-        cleaned = cleaned.replace(",", ".")
-    elif cleaned.count(".") > 1 and "," not in cleaned:
-        cleaned = cleaned.replace(".", "")
-    else:
-        cleaned = cleaned.replace(",", "")
-    cleaned = _NUMERIC_STRIP_RE.sub("", cleaned)
-    if cleaned in {"", "-", ".", "-."}:
-        return None
-    try:
-        val = float(cleaned)
-        return val if math.isfinite(val) else None
-    except ValueError:
-        return None
+    return parse_accounting_number(raw).value
 
 
 def _summarize_tabular_rows(headers: list[str], rows: list[list[object]]) -> tuple[str, str]:
@@ -75,7 +113,6 @@ def _summarize_tabular_rows(headers: list[str], rows: list[list[object]]) -> tup
         ]
         sample_lines.append(" | ".join(cells))
 
-    # Deterministic column numeric aggregation in Python
     col_stats_lines: list[str] = []
     for col_idx, header in enumerate(clean_headers[:25]):
         nums: list[float] = []
@@ -134,7 +171,7 @@ def parse_csv_bytes(data: bytes, file_name: str, period_label: str | None) -> Pa
 
 def parse_xlsx_bytes(data: bytes, file_name: str, period_label: str | None) -> ParsedDocument:
     wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    sheet_names = wb.sheetnames[:4]
+    sheet_names = wb.sheetnames[:6]
     text_sections: list[str] = []
     stat_sections: list[str] = []
     total_rows = 0
@@ -174,78 +211,218 @@ def parse_xlsx_bytes(data: bytes, file_name: str, period_label: str | None) -> P
     )
 
 
+def _score_pdf_page_financial_relevance(page_text: str, page_index: int) -> float:
+    """
+    Deterministic page-triage scorer for long PDFs:
+    Ranks pages containing financial statements, KPI tables, and numeric rows highest
+    while demoting pure prose/legal boilerplate pages.
+    """
+    if not page_text.strip():
+        return 0.0
+
+    score = 0.0
+    for weight, pattern in _HIGH_SIGNAL_FINANCIAL_PATTERNS:
+        matches = pattern.findall(page_text)
+        if matches:
+            score += weight * min(len(matches), 3)
+
+    num_tokens = _NUMERIC_TOKEN_RE.findall(page_text)
+    if len(num_tokens) >= 6:
+        score += min(len(num_tokens), 40) * 0.45
+
+    # Small boost for early executive summary / highlights pages (pages 1-4)
+    if page_index < 4 and score > 0:
+        score += 2.0
+
+    # Slight penalty for Table of Contents pages (lots of "..." leaders)
+    if page_text.count("...") >= 5 or page_text.count(". . .") >= 4:
+        score *= 0.45
+
+    return round(score, 2)
+
+
+def slice_pdf_pages(raw_pdf_bytes: bytes, one_indexed_pages: list[int]) -> bytes:
+    """Builds a compact sub-PDF containing only the selected 1-indexed pages (preserving exact visual layout)."""
+    reader = PdfReader(io.BytesIO(raw_pdf_bytes))
+    if reader.is_encrypted:
+        reader.decrypt("")
+    writer = PdfWriter()
+    total = len(reader.pages)
+    for page_num in one_indexed_pages:
+        idx = page_num - 1
+        if 0 <= idx < total:
+            writer.add_page(reader.pages[idx])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def select_relevant_pdf_pages(
+    reader: PdfReader,
+    max_pages: int = MAX_PDF_PAGES_TRIAGED,
+) -> tuple[list[int], list[tuple[int, str]], bool]:
+    """
+    Stage-1 PDF page triage:
+    - Inspects up to MAX_PDF_PAGES_SCAN pages to detect scanned vs digital pages and rank financial tables.
+    - For compact PDFs (<= MAX_PDF_PAGES_FULL_MULTIMODAL), selects all pages.
+    - For long PDFs, selects top financial/table pages (in original page order) + page 1 for title/period context.
+    Returns (selected_1_indexed_pages, page_text_pairs, is_scanned_pdf).
+    """
+    total_pages = len(reader.pages)
+    scan_limit = min(total_pages, MAX_PDF_PAGES_SCAN)
+
+    page_texts: list[tuple[int, str]] = []
+    non_ws_total = 0
+    for idx in range(scan_limit):
+        try:
+            text = (reader.pages[idx].extract_text() or "").strip()
+        except Exception:
+            text = ""
+        non_ws_total += len("".join(text.split()))
+        page_texts.append((idx + 1, text))
+
+    avg_chars = non_ws_total / max(1, scan_limit)
+    is_scanned = avg_chars < SCANNED_PDF_MIN_CHARS_PER_PAGE
+
+    if total_pages <= MAX_PDF_PAGES_FULL_MULTIMODAL:
+        return list(range(1, total_pages + 1)), page_texts, is_scanned
+
+    if is_scanned:
+        # Scanned long PDF: take first max_pages so multimodal vision inspects cover + opening statements
+        selected = list(range(1, min(total_pages, max_pages) + 1))
+        return selected, page_texts, True
+
+    scored = [
+        (page_num, _score_pdf_page_financial_relevance(text, page_num - 1))
+        for page_num, text in page_texts
+    ]
+    positive = [item for item in scored if item[1] > 0]
+
+    if not positive:
+        # No financial keywords found at all -> still send first few pages so Gemini can classify non-financial honestly
+        selected = list(range(1, min(total_pages, 5) + 1))
+        return selected, page_texts, False
+
+    # Always keep page 1 for document title/entity/period context, plus top financial table pages
+    top_scored = sorted(positive, key=lambda x: (-x[1], x[0]))[: max_pages - 1]
+    chosen_set = {1} | {page_num for page_num, _ in top_scored}
+    selected = sorted(chosen_set)[:max_pages]
+    return selected, page_texts, False
+
+
 def parse_pdf_bytes(data: bytes, file_name: str, period_label: str | None) -> ParsedDocument:
     """
-    Python-first PDF extraction (0 LLM tokens for digital PDFs).
-    Automatically detects scanned/image-only PDFs and flags them for Gemini multimodal reading.
+    Multimodal-first PDF preparation with Stage-1 page triage:
+    - Handles owner-encrypted public PDFs (empty user password) cleanly.
+    - Keeps exact visual table layout & row-column relationships intact by attaching the PDF
+      (or focused financial sub-PDF for long documents) directly to Gemini multimodal input.
+    - Preserves original 1-indexed page numbers so citations & evidence checks remain exact.
     """
-    reader = PdfReader(io.BytesIO(data))
-    total_pages = len(reader.pages)
-    pages_to_read = min(total_pages, MAX_PDF_PAGES)
-
-    page_chunks: list[str] = []
-    non_ws_chars = 0
-
-    for idx in range(pages_to_read):
-        page_text = (reader.pages[idx].extract_text() or "").strip()
-        if page_text:
-            non_ws_chars += len("".join(page_text.split()))
-            page_chunks.append(f"[Page {idx + 1}]\n{page_text}")
-
-    # Optional structured table extraction via pdfplumber for financial PDFs
-    table_chunks: list[str] = []
-    try:
-        import pdfplumber  # Lazy import keeps startup light
-
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for idx, page in enumerate(pdf.pages[: min(pages_to_read, 10)]):
-                tables = page.extract_tables() or []
-                for t_idx, table in enumerate(tables[:3]):
-                    cleaned_rows = [
-                        " | ".join((cell or "").replace("\n", " ").strip()[:60] for cell in row)
-                        for row in table[:20]
-                        if row and any((cell or "").strip() for cell in row)
-                    ]
-                    if cleaned_rows:
-                        table_chunks.append(
-                            f"[Table Page {idx + 1}.{t_idx + 1}]\n" + "\n".join(cleaned_rows)
-                        )
-    except Exception:
-        # Fallback gracefully to pypdf text if pdfplumber encounters exotic PDF encoding
-        pass
-
     notes: list[str] = []
-    if total_pages > MAX_PDF_PAGES:
-        notes.append(f"{file_name}: Read first {MAX_PDF_PAGES} of {total_pages} pages.")
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            decrypt_res = reader.decrypt("")
+            if not decrypt_res:
+                raise DocumentParseError(
+                    f"{file_name} is password-protected. Remove the password and upload again."
+                )
+            notes.append(f"{file_name}: Unlocked owner-permission encrypted PDF cleanly.")
+        total_pages = len(reader.pages)
+    except DocumentParseError:
+        raise
+    except Exception as exc:
+        # Exotic PDF xref/structure that pypdf rejects can often still be read directly by Gemini multimodal
+        if len(data) <= MAX_MULTIMODAL_PDF_BYTES and data[:5] == b"%PDF-":
+            notes.append(
+                f"{file_name}: Local PDF pre-scan skipped ({type(exc).__name__}); sent directly to Gemini multimodal reader."
+            )
+            return ParsedDocument(
+                file_name=file_name,
+                source_type="pdf",
+                period_label=period_label,
+                extracted_text="",
+                numeric_summary="Attached PDF directly to Gemini multimodal reader.",
+                page_or_row_info="multimodal PDF (direct)",
+                needs_multimodal_pdf=True,
+                raw_pdf_bytes=data,
+                total_pages=0,
+                selected_pages=[],
+                is_scanned_pdf=False,
+                notes=notes,
+            )
+        raise DocumentParseError(
+            f"{file_name} could not be opened as a valid PDF. Try re-exporting or uploading a fresh copy."
+        ) from exc
 
-    if non_ws_chars < SCANNED_PDF_MIN_CHARS:
-        notes.append(
-            f"{file_name}: Detected scanned/image PDF ({non_ws_chars} selectable chars); routed to Gemini multimodal vision."
-        )
+    if total_pages == 0:
         return ParsedDocument(
             file_name=file_name,
             source_type="pdf",
             period_label=period_label,
             extracted_text="",
-            numeric_summary="Scanned PDF routed directly to Gemini multimodal reader.",
-            page_or_row_info=f"{total_pages} page(s) (scanned)",
-            needs_multimodal_pdf=True,
-            raw_pdf_bytes=data,
-            notes=notes,
+            numeric_summary="Empty PDF file (0 pages).",
+            page_or_row_info="0 pages",
+            needs_multimodal_pdf=False,
+            total_pages=0,
+            selected_pages=[],
+            notes=[f"{file_name}: PDF contains 0 pages."],
         )
 
-    combined = "\n\n".join(page_chunks)
-    if table_chunks:
-        combined = f"{combined}\n\n--- EXTRACTED TABLES ---\n" + "\n\n".join(table_chunks)
+    selected_pages, page_texts, is_scanned = select_relevant_pdf_pages(reader)
+    text_by_page = {p_num: txt for p_num, txt in page_texts}
 
+    # Build compact focused PDF bytes when document is long so Gemini focuses strictly on financial pages
+    pdf_payload_bytes: bytes | None = None
+    if len(selected_pages) == total_pages and len(data) <= MAX_MULTIMODAL_PDF_BYTES:
+        pdf_payload_bytes = data
+    else:
+        try:
+            sliced = slice_pdf_pages(data, selected_pages)
+            if len(sliced) <= MAX_MULTIMODAL_PDF_BYTES:
+                pdf_payload_bytes = sliced
+            else:
+                # Trim page count if binary PDF is exceptionally image-heavy
+                pdf_payload_bytes = slice_pdf_pages(data, selected_pages[:5])
+                selected_pages = selected_pages[:5]
+        except Exception:
+            if len(data) <= MAX_MULTIMODAL_PDF_BYTES:
+                pdf_payload_bytes = data
+                selected_pages = list(range(1, min(total_pages, MAX_PDF_PAGES_FULL_MULTIMODAL) + 1))
+
+    # Build concise supplemental text index (used as backup / page map reference — multimodal PDF is primary)
+    page_chunks: list[str] = []
+    for p_num in selected_pages:
+        txt = (text_by_page.get(p_num) or "").strip()
+        if txt:
+            page_chunks.append(f"[Original Page {p_num}]\n{txt[:2500]}")
+
+    if total_pages > len(selected_pages):
+        notes.append(
+            f"{file_name}: Stage-1 page triage selected {len(selected_pages)} financial/summary page(s) "
+            f"out of {total_pages} total pages: {selected_pages}."
+        )
+    if is_scanned:
+        notes.append(
+            f"{file_name}: Detected scanned/image PDF; routed to Gemini multimodal vision."
+        )
+
+    page_mode = "scanned multimodal" if is_scanned else "multimodal PDF"
     return ParsedDocument(
         file_name=file_name,
         source_type="pdf",
         period_label=period_label,
-        extracted_text=combined[:MAX_TEXT_CHARS_PER_DOC],
-        numeric_summary=f"Extracted digital text & {len(table_chunks)} table(s) locally in Python.",
-        page_or_row_info=f"{pages_to_read}/{total_pages} page(s) (digital text)",
-        needs_multimodal_pdf=False,
+        extracted_text="\n\n".join(page_chunks)[:MAX_TEXT_CHARS_PER_DOC],
+        numeric_summary=(
+            f"Attached {len(selected_pages)}/{total_pages} page(s) as multimodal PDF "
+            f"(original pages: {', '.join(str(p) for p in selected_pages)})."
+        ),
+        page_or_row_info=f"{len(selected_pages)}/{total_pages} page(s) ({page_mode})",
+        needs_multimodal_pdf=pdf_payload_bytes is not None,
+        raw_pdf_bytes=pdf_payload_bytes,
+        total_pages=total_pages,
+        selected_pages=selected_pages,
+        is_scanned_pdf=is_scanned,
         notes=notes,
     )
 

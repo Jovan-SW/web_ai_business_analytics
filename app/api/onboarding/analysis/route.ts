@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import { getOnboardingState } from "@/lib/neon/user-sync";
@@ -5,6 +6,10 @@ import {
   getLatestIngestionJob,
   startWorkspaceAiAnalysis,
 } from "@/lib/neon/ai-jobs";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+} as const;
 
 /**
  * GET /api/onboarding/analysis
@@ -15,7 +20,7 @@ export async function GET() {
   if (!sessionUser) {
     return NextResponse.json(
       { error: "Authentication required." },
-      { status: 401 }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -32,13 +37,13 @@ export async function GET() {
         dataSources: state.dataSources,
         job,
       },
-      { status: 200 }
+      { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
     console.error("[api/onboarding/analysis] GET failed", error);
     return NextResponse.json(
       { error: "Unable to load AI analysis status." },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }
@@ -83,7 +88,10 @@ export async function POST(request: Request) {
       "reanalyze"
     );
 
-    return NextResponse.json({ job }, { status: 202 });
+    revalidatePath("/dashboard");
+    revalidatePath("/onboarding");
+
+    return NextResponse.json({ job }, { status: 202, headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("[api/onboarding/analysis] POST failed", error);
     return NextResponse.json(

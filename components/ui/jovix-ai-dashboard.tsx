@@ -42,20 +42,43 @@ import {
 import { authClient } from "@/lib/neon/auth-client";
 import {
   deriveDashboardData,
+  formatIntDeterministic,
   formatMoneyFull,
   formatMoneyShort,
   formatPercent,
+  type AdaptiveKpiTileItem,
 } from "@/lib/dashboard/derive-dashboard";
 import {
   isActiveJobStatus,
   type IngestionJobDTO,
+  type MetricConflictCandidateDTO,
+  type MetricSourceType,
+  type UnmappedItemDTO,
+  type VerifiedMetricDTO,
 } from "@/lib/onboarding/ai-types";
+import {
+  DocumentSummaryModeView,
+  InvalidDocumentDiagnosticCard,
+  LockedMetricsQuickActionPanel,
+  MetricProvenanceDetails,
+  SourceBadge,
+  VerificationWarningBanner,
+  VerifiedHighlightsCard,
+} from "@/components/dashboard/AdaptiveDashboardBlocks";
 import type {
   DataSourceDTO,
   UserProfileDTO,
   WorkspaceDTO,
 } from "@/lib/onboarding/schema";
-import { DocumentUploadPanel } from "@/components/onboarding/DocumentUploadPanel";
+import {
+  notifyWorkspaceMutated,
+  readLastWorkspaceMutationTs,
+  subscribeWorkspaceMutations,
+} from "@/lib/onboarding/workspace-sync";
+import {
+  DocumentUploadPanel,
+  type DocumentMutationSyncState,
+} from "@/components/onboarding/DocumentUploadPanel";
 import { JOVIX_DASHBOARD_STYLE } from "./jovix-ai-dashboard-styles";
 import {
   AllocationDonut,
@@ -157,6 +180,9 @@ export function JovixAiDashboard({
   const router = useRouter();
 
   // Workspace live state
+  const [profileState, setProfileState] = useState<UserProfileDTO>(
+    initialState.profile
+  );
   const [workspace, setWorkspace] = useState<WorkspaceDTO>(
     initialState.workspace
   );
@@ -166,6 +192,85 @@ export function JovixAiDashboard({
   const [latestJob, setLatestJob] = useState<IngestionJobDTO | null>(
     initialState.latestJob
   );
+  const [pollTimedOut, setPollTimedOut] = useState(false);
+  const lastSyncedTsRef = useRef<number>(
+    Number.isFinite(Date.parse(initialState.workspace.updatedAt))
+      ? Date.parse(initialState.workspace.updatedAt)
+      : 0
+  );
+  const isResyncingRef = useRef<boolean>(false);
+
+  // Sync local React state immediately whenever Server Component initialState refreshes
+  const initialStateSignature = `${initialState.workspace.id}:${initialState.workspace.updatedAt}:${initialState.dataSources.map((d) => d.id).join(",")}:${initialState.latestJob?.id ?? "none"}:${initialState.latestJob?.status ?? "none"}:${initialState.latestJob?.updatedAt ?? "0"}`;
+  const prevInitialSigRef = useRef<string>(initialStateSignature);
+
+  useEffect(() => {
+    if (prevInitialSigRef.current === initialStateSignature) return;
+    prevInitialSigRef.current = initialStateSignature;
+    setProfileState(initialState.profile);
+    setWorkspace(initialState.workspace);
+    setDataSources(initialState.dataSources);
+    setLatestJob(initialState.latestJob);
+    setPollTimedOut(false);
+    const parsedTs = Date.parse(initialState.workspace.updatedAt);
+    lastSyncedTsRef.current = Math.max(
+      Date.now(),
+      Number.isFinite(parsedTs) ? parsedTs : 0
+    );
+  }, [
+    initialStateSignature,
+    initialState.profile,
+    initialState.workspace,
+    initialState.dataSources,
+    initialState.latestJob,
+  ]);
+
+  // Real-time workspace pull for BFCache restores, multi-tab edits, or prefetched Router Cache hits
+  const resyncWorkspaceFromServer = useCallback(async () => {
+    if (isResyncingRef.current) return;
+    isResyncingRef.current = true;
+    try {
+      const res = await fetch("/api/onboarding", {
+        method: "GET",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const fresh = (await res.json()) as {
+        profile?: UserProfileDTO;
+        workspace?: WorkspaceDTO | null;
+        dataSources?: DataSourceDTO[];
+        latestJob?: IngestionJobDTO | null;
+      };
+      if (fresh.profile) setProfileState(fresh.profile);
+      if (fresh.workspace) {
+        setWorkspace(fresh.workspace);
+      }
+      if (Array.isArray(fresh.dataSources)) {
+        setDataSources(fresh.dataSources);
+      }
+      if (fresh.latestJob !== undefined) {
+        setLatestJob(fresh.latestJob);
+        setPollTimedOut(false);
+      }
+      lastSyncedTsRef.current = Date.now();
+    } catch {
+      // Ignore transient network hiccups during background sync
+    } finally {
+      isResyncingRef.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (readLastWorkspaceMutationTs() > lastSyncedTsRef.current) {
+      void resyncWorkspaceFromServer();
+    }
+    return subscribeWorkspaceMutations(
+      () => lastSyncedTsRef.current,
+      () => {
+        void resyncWorkspaceFromServer();
+      }
+    );
+  }, [resyncWorkspaceFromServer]);
 
   // Navigation & visual preferences
   const [view, setView] = useState<DashboardView>("overview");
@@ -210,11 +315,25 @@ export function JovixAiDashboard({
   const [selectedSource, setSelectedSource] = useState<DataSourceDTO | null>(
     null
   );
+  const [selectedProvenance, setSelectedProvenance] = useState<{
+    key: string;
+    label: string;
+    displayValue: string;
+    rawValue: string | null;
+    sourceType: MetricSourceType;
+    sourceReference: string;
+    evidenceQuote: string | null;
+    pageNumber: number | null;
+    periodLabel: string | null;
+    periodColumn: string | null;
+    formula: string | null;
+    needsReview: boolean;
+  } | null>(null);
+  const [isSavingMetricOverride, setIsSavingMetricOverride] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [exported, setExported] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isTriggeringAi, setIsTriggeringAi] = useState(false);
-  const [pollTimedOut, setPollTimedOut] = useState(false);
   const [removingDocId, setRemovingDocId] = useState<string | null>(null);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
@@ -297,6 +416,9 @@ export function JovixAiDashboard({
             timerId = window.setTimeout(poll, POLL_INTERVAL_MS);
           }
         } else if (data.job?.status === "ready_preview") {
+          lastSyncedTsRef.current = Date.now();
+          notifyWorkspaceMutated();
+          router.refresh();
           showToast("AI analysis refreshed your dashboard metrics");
         }
       } catch {
@@ -315,23 +437,38 @@ export function JovixAiDashboard({
       cancelled = true;
       if (timerId) window.clearTimeout(timerId);
     };
-  }, [activePolling, showToast]);
+  }, [activePolling, router, showToast]);
 
   // 100% grounded derived dashboard model (zero synthetic figures)
   const derived = useMemo(
     () =>
       deriveDashboardData({
-        profile: initialState.profile,
+        profile: profileState,
         workspace,
         dataSources,
         latestJob,
       }),
-    [initialState.profile, workspace, dataSources, latestJob]
+    [profileState, workspace, dataSources, latestJob]
   );
 
   const enrichedAnalysis =
     latestJob?.resultPayload ?? workspace.aiAnalysis ?? null;
-  const documentSummaries = enrichedAnalysis?.analysis.documentSummaries ?? [];
+  const activeFileNameSet = useMemo(
+    () =>
+      new Set(
+        dataSources
+          .map((d) => (d.fileName ?? "").trim().toLowerCase())
+          .filter(Boolean)
+      ),
+    [dataSources]
+  );
+  const documentSummaries = useMemo(
+    () =>
+      (enrichedAnalysis?.analysis.documentSummaries ?? []).filter((doc) =>
+        activeFileNameSet.has(doc.fileName.trim().toLowerCase())
+      ),
+    [enrichedAnalysis, activeFileNameSet]
+  );
 
   // Trigger AI re-analysis via Next.js BFF -> FastAPI Gemini engine
   const handleRunAiAnalysis = async () => {
@@ -371,14 +508,30 @@ export function JovixAiDashboard({
         `/api/onboarding/upload?id=${encodeURIComponent(doc.id)}`,
         { method: "DELETE" }
       );
+      const data = (await res.json().catch(() => null)) as {
+        workspace?: WorkspaceDTO | null;
+        dataSources?: DataSourceDTO[];
+        latestJob?: IngestionJobDTO | null;
+        error?: string;
+      } | null;
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as {
-          error?: string;
-        } | null;
         showToast(data?.error || "Unable to remove document");
         return;
       }
-      setDataSources((prev) => prev.filter((d) => d.id !== doc.id));
+      if (Array.isArray(data?.dataSources)) {
+        setDataSources(data.dataSources);
+      } else {
+        setDataSources((prev) => prev.filter((d) => d.id !== doc.id));
+      }
+      if (data?.workspace) {
+        setWorkspace(data.workspace);
+      } else {
+        setWorkspace((prev) => ({ ...prev, aiAnalysis: null }));
+      }
+      setLatestJob(data?.latestJob ?? null);
+      setPollTimedOut(false);
+      lastSyncedTsRef.current = notifyWorkspaceMutated();
+      router.refresh();
       if (selectedSource?.id === doc.id) setSelectedSource(null);
       showToast(`Removed ${doc.fileName || "document"}`);
     } catch {
@@ -387,6 +540,151 @@ export function JovixAiDashboard({
       setRemovingDocId(null);
     }
   };
+
+  // Persist micro-manual inputs, 1-click unmapped mappings, conflict resolutions, or override clears
+  const applyMetricOverrideRequest = useCallback(
+    async (payload: Record<string, unknown>, successToast: string): Promise<boolean> => {
+      if (isSavingMetricOverride) return false;
+      setIsSavingMetricOverride(true);
+      try {
+        const res = await fetch("/api/dashboard/metrics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspaceId: workspace.id,
+            ...payload,
+          }),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          profile?: UserProfileDTO;
+          workspace?: WorkspaceDTO | null;
+          dataSources?: DataSourceDTO[];
+          latestJob?: IngestionJobDTO | null;
+          error?: string;
+        } | null;
+
+        if (!res.ok) {
+          showToast(data?.error || "Could not save metric update");
+          return false;
+        }
+        if (data?.profile) setProfileState(data.profile);
+        if (data?.workspace) setWorkspace(data.workspace);
+        if (Array.isArray(data?.dataSources)) setDataSources(data.dataSources);
+        if (data?.latestJob !== undefined) setLatestJob(data.latestJob);
+        lastSyncedTsRef.current = notifyWorkspaceMutated();
+        router.refresh();
+        showToast(successToast);
+        return true;
+      } catch {
+        showToast("Network error saving metric update");
+        return false;
+      } finally {
+        setIsSavingMetricOverride(false);
+      }
+    },
+    [isSavingMetricOverride, workspace.id, router, showToast]
+  );
+
+  const handleSaveManualInputs = useCallback(
+    async (entries: Array<{ metricKey: string; value: string }>): Promise<boolean> => {
+      return applyMetricOverrideRequest(
+        {
+          action: "set_manual",
+          entries: entries.map((e) => ({
+            metricKey: e.metricKey,
+            value: e.value,
+            periodLabel: derived.documentDiagnostics?.detectedPeriod ?? null,
+          })),
+        },
+        "Saved manual input and recalculated KPIs"
+      );
+    },
+    [applyMetricOverrideRequest, derived.documentDiagnostics?.detectedPeriod]
+  );
+
+  const handleMapUnmappedItem = useCallback(
+    async (targetKey: string, item: UnmappedItemDTO): Promise<void> => {
+      await applyMetricOverrideRequest(
+        {
+          action: "map_unmapped",
+          metricKey: targetKey,
+          unmappedId: item.id,
+          originalLabel: item.originalLabel,
+          value: item.value,
+          rawValue: item.rawValue,
+          sourceReference: item.sourceReference,
+          evidenceQuote: item.evidenceQuote,
+          pageNumber: item.pageNumber,
+          periodColumn: item.periodColumn,
+        },
+        `Mapped "${item.originalLabel}" and unlocked dependent KPIs`
+      );
+    },
+    [applyMetricOverrideRequest]
+  );
+
+  const handleResolveConflict = useCallback(
+    async (metricKey: string, candidate: MetricConflictCandidateDTO): Promise<void> => {
+      await applyMetricOverrideRequest(
+        {
+          action: "resolve_conflict",
+          metricKey,
+          value: candidate.value,
+          sourceReference: candidate.sourceReference,
+          evidenceQuote: candidate.evidenceQuote,
+          pageNumber: candidate.pageNumber,
+          periodColumn: candidate.periodColumn,
+        },
+        `Selected ${candidate.displayValue} as authoritative source`
+      );
+    },
+    [applyMetricOverrideRequest]
+  );
+
+  const handleClearMetricOverride = useCallback(
+    async (metricKey: string): Promise<void> => {
+      const ok = await applyMetricOverrideRequest(
+        { action: "clear_override", metricKey },
+        "Removed override and restored document value"
+      );
+      if (ok) setSelectedProvenance(null);
+    },
+    [applyMetricOverrideRequest]
+  );
+
+  const openProvenanceFromTile = useCallback((tile: AdaptiveKpiTileItem) => {
+    setSelectedProvenance({
+      key: tile.key,
+      label: tile.label,
+      displayValue: tile.displayValue,
+      rawValue: tile.rawValue,
+      sourceType: tile.sourceType,
+      sourceReference: tile.sourceReference,
+      evidenceQuote: tile.evidenceQuote,
+      pageNumber: tile.pageNumber,
+      periodLabel: tile.periodLabel,
+      periodColumn: tile.periodColumn,
+      formula: tile.formula,
+      needsReview: tile.needsReview,
+    });
+  }, []);
+
+  const openProvenanceFromMetric = useCallback((rec: VerifiedMetricDTO) => {
+    setSelectedProvenance({
+      key: rec.key,
+      label: rec.label,
+      displayValue: rec.displayValue,
+      rawValue: rec.rawValue,
+      sourceType: rec.sourceType,
+      sourceReference: rec.sourceReference,
+      evidenceQuote: rec.evidenceQuote,
+      pageNumber: rec.pageNumber,
+      periodLabel: rec.periodLabel,
+      periodColumn: rec.periodColumn,
+      formula: rec.formula,
+      needsReview: rec.needsReview,
+    });
+  }, []);
 
   // Grounded CSV Export (strictly real figures — zero invented rows)
   const handleExportCsv = () => {
@@ -1075,19 +1373,34 @@ export function JovixAiDashboard({
           </AnimatePresence>
 
           {/* ═════════════════════════════════════════════════════════════════
-              VIEW 1: OVERVIEW (Executive Snapshot — 4 KPI Tiles + Health Gauge + Real P&L Chart + Context + Allocation)
+              VIEW 1: OVERVIEW (Adaptive Display Mode · Zero Empty Cards · Source Provenance)
               ═════════════════════════════════════════════════════════════════ */}
           {view === "overview" && (
             <div className="flex flex-col gap-4">
-              {/* Compact Action Toolbar */}
+              {/* Compact Action Toolbar + Honest Completeness & Period Context */}
               <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <p className="jv-muted text-[15px]">
-                  Executive summary for{" "}
-                  <strong className="text-[var(--jv-text)]">
-                    {derived.businessName}
-                  </strong>
-                  .
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="jv-muted text-[15px]">
+                    Executive summary for{" "}
+                    <strong className="text-[var(--jv-text)]">
+                      {derived.businessName}
+                    </strong>
+                    .
+                  </p>
+                  {derived.documentDiagnostics?.detectedPeriod && (
+                    <span className="rounded-full border border-[var(--jv-line-2)] bg-[var(--jv-surface-2)] px-2.5 py-0.5 text-[12px] font-semibold">
+                      {derived.documentDiagnostics.detectedPeriod}
+                      {derived.documentDiagnostics.selectedPeriodColumn
+                        ? ` · ${derived.documentDiagnostics.selectedPeriodColumn}`
+                        : ""}
+                    </span>
+                  )}
+                  {derived.displayMode !== "invalid_document" && (
+                    <span className="rounded-full bg-[var(--jv-primary-soft)] px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-[var(--jv-primary-ink)]">
+                      {derived.completeness.verifiedCoreCount}/{derived.completeness.totalCoreCount} core KPIs ({derived.completeness.coveragePct}%)
+                    </span>
+                  )}
+                </div>
                 <div className="flex w-full gap-2 sm:w-auto">
                   <button
                     type="button"
@@ -1128,369 +1441,486 @@ export function JovixAiDashboard({
                 </div>
               </div>
 
-              <div className="@container">
-                <div className="grid grid-cols-12 gap-4 max-sm:gap-3">
-                  {/* 4 Solid Signature KPI Tiles */}
-                  <section
-                    aria-label="Key business metrics"
-                    className="col-span-12 grid grid-cols-2 gap-4 max-sm:gap-2.5 @[780px]:grid-cols-4"
-                  >
-                    <KpiTile
-                      i={0}
-                      tone="hero"
-                      label="Monthly Revenue"
-                      tip="Exact monthly revenue from your onboarding baseline or uploaded financial statement."
-                      value={derived.monthlyRevenue}
-                      format={(n) => formatMoneyShort(n, derived.currency)}
-                      subline={
-                        derived.hasRealRevenue ? (
-                          <span>{derived.revenueSourceLabel}</span>
-                        ) : (
-                          <span>Add revenue in setup</span>
-                        )
-                      }
-                      moreLabel="Open financial statement"
-                      onMore={() => setView("financials")}
-                    >
-                      <MiniBars values={revenueMiniBars} delay={0.32} />
-                    </KpiTile>
+              {/* Verification & Consistency Warning Banner (Scale mismatch, accounting variance, multi-source conflicts) */}
+              <VerificationWarningBanner
+                warnings={derived.verificationWarnings}
+                conflicts={derived.metricConflicts}
+                completeness={derived.completeness}
+                diagnostics={derived.documentDiagnostics}
+                onResolveConflict={handleResolveConflict}
+                onReviewClick={() => setView("financials")}
+                isSaving={isSavingMetricOverride}
+              />
 
-                    <KpiTile
-                      i={1}
-                      tone="mint"
-                      label="Est. Monthly Profit"
-                      tip="Exact monthly revenue minus monthly operating expenses."
-                      value={derived.monthlyProfit}
-                      format={(n) => formatMoneyShort(n, derived.currency)}
-                      subline={
-                        derived.netMarginPct !== null ? (
-                          <DeltaPill
-                            value={derived.netMarginPct}
-                            suffix="% margin"
-                          />
-                        ) : (
-                          <span>
-                            {derived.hasRealRevenue
-                              ? "Add expenses to compute"
-                              : "Awaiting financial data"}
-                          </span>
-                        )
-                      }
-                      moreLabel="Inspect P&L breakdown"
-                      onMore={() => setView("financials")}
-                    >
-                      <MiniSpark
-                        values={realProfitPoints}
-                        ratioPct={derived.netMarginPct}
-                        delay={0.36}
-                      />
-                    </KpiTile>
+              {/* MODE 1: INVALID DOCUMENT GATE (blocks empty dashboard) */}
+              {derived.displayMode === "invalid_document" && (
+                <InvalidDocumentDiagnosticCard
+                  diagnostics={derived.documentDiagnostics}
+                  businessName={derived.businessName}
+                  onUploadClick={() => setUploadSheetOpen(true)}
+                  onQuickManualSave={handleSaveManualInputs}
+                  isSaving={isSavingMetricOverride}
+                />
+              )}
 
-                    <KpiTile
-                      i={2}
-                      tone="sand"
-                      label="Net Margin"
-                      tip="Actual net operating margin compared against the target margin you set during onboarding."
-                      value={derived.netMarginPct}
-                      format={(n) => formatPercent(n, 1)}
-                      subline={
-                        derived.marginGapPct !== null &&
-                        derived.targetMarginPct !== null ? (
-                          <>
-                            <DeltaPill
-                              value={derived.marginGapPct}
-                              suffix=" pt"
-                              labelPrefix="vs target"
-                            />
-                            <span className="max-sm:hidden">
-                              vs {derived.targetMarginPct}% target
-                            </span>
-                          </>
-                        ) : derived.targetMarginPct !== null ? (
-                          <span>Target {derived.targetMarginPct}%</span>
-                        ) : derived.netMarginPct !== null ? (
-                          <span>No target margin set</span>
-                        ) : (
-                          <span>Add revenue &amp; expenses</span>
-                        )
-                      }
-                      moreLabel="Margin diagnostics"
-                      onMore={() => setView("financials")}
-                    >
-                      <MiniRing share={marginTargetShare} delay={0.4} />
-                    </KpiTile>
+              {/* MODE 2: PROPORTIONAL DOCUMENT SUMMARY MODE (valid doc, sparse core KPIs) */}
+              {derived.displayMode === "document_summary" && (
+                <>
+                  <DocumentSummaryModeView
+                    businessName={derived.businessName}
+                    diagnostics={derived.documentDiagnostics}
+                    completeness={derived.completeness}
+                    adaptiveTiles={derived.adaptiveKpiTiles}
+                    unmappedItems={derived.unmappedItems}
+                    currency={derived.currency}
+                    onInspectTile={openProvenanceFromTile}
+                    onMapUnmapped={handleMapUnmappedItem}
+                    onUploadClick={() => setUploadSheetOpen(true)}
+                    isSaving={isSavingMetricOverride}
+                  />
+                  <LockedMetricsQuickActionPanel
+                    lockedMetrics={derived.lockedMetrics}
+                    unmappedItems={derived.unmappedItems}
+                    completeness={derived.completeness}
+                    diagnostics={derived.documentDiagnostics}
+                    currency={derived.currency}
+                    onSaveManualInputs={handleSaveManualInputs}
+                    onMapUnmapped={handleMapUnmappedItem}
+                    onUploadComplementary={() => setUploadSheetOpen(true)}
+                    isSaving={isSavingMetricOverride}
+                  />
+                </>
+              )}
 
-                    <KpiTile
-                      i={3}
-                      tone="amber"
-                      label="AI Readiness"
-                      tip="Completeness score of your uploaded documents and business context for executive AI decision support."
-                      value={derived.readinessScore}
-                      format={(n) => `${Math.round(n)}/100`}
-                      subline={
-                        <>
-                          <span className="font-semibold">
-                            {derived.documentCount}{" "}
-                            {derived.documentCount === 1 ? "doc" : "docs"}
-                          </span>
-                          <span className="max-sm:hidden">
-                            · {derived.extractedMetrics.length} metrics
-                          </span>
-                        </>
-                      }
-                      moreLabel="Explore AI insights"
-                      onMore={() => setView("insights")}
-                    >
-                      <Equaliser
-                        score={derived.readinessScore}
-                        checkpoints={derived.readinessCheckpoints}
-                        delay={0.44}
-                      />
-                    </KpiTile>
-                  </section>
+              {/* MODE 3: ADAPTIVE FULL DASHBOARD (ZERO EMPTY CARDS IN MAIN GRID!) */}
+              {derived.displayMode === "full_dashboard" && (() => {
+                const hasFinancialBarData =
+                  derived.costPillarBars.length >= 2 ||
+                  derived.financialBars.length > 0 ||
+                  derived.extractedCurrencyBars.length >= 2;
+                const hasLineChartData =
+                  derived.periodSeries.length >= 2 ||
+                  derived.extractedCurrencyBars.length >= 2;
+                const hasAllocationData =
+                  derived.allocationSegments.length > 0 && derived.allocationTotal > 0;
+                const hasChannelStreams = derived.salesChannelStreams.length > 0;
+                const hasCashData = derived.cashAndTarget.hasAnyData;
+                const hasCustomerData = derived.customerEconomics.hasAnyData;
+                const extraVerifiedForHighlights = derived.verifiedMetrics.filter(
+                  (vm) => !derived.adaptiveKpiTiles.some((t) => t.key === vm.key)
+                );
+                const showVerifiedHighlightsCard =
+                  extraVerifiedForHighlights.length > 0 || derived.unmappedItems.length > 0;
 
-                  {/* Executive Health Score Gauge (Dark Forest Card) */}
-                  <Land
-                    i={1}
-                    label="Executive health score"
-                    className="jv-forest col-span-12 flex flex-col p-5 max-sm:p-4 @[700px]:grid @[700px]:grid-cols-2 @[700px]:items-center @[700px]:gap-x-6 @[1100px]:col-span-4 @[1100px]:flex"
-                  >
-                    <header className="mb-3 flex min-h-8 items-center justify-between @[700px]:col-span-2">
-                      <h2 className="text-[17px] font-bold">
-                        Business health score
-                      </h2>
-                    </header>
+                const tileCount = derived.adaptiveKpiTiles.length;
+                const tileGridClass =
+                  tileCount <= 1
+                    ? "grid-cols-1"
+                    : tileCount === 2
+                      ? "grid-cols-1 sm:grid-cols-2"
+                      : tileCount === 3
+                        ? "grid-cols-1 sm:grid-cols-3"
+                        : "grid-cols-2 @[780px]:grid-cols-4";
 
-                    <PerformanceGauge
-                      score={derived.healthScore}
-                      badgeText={
-                        derived.marginGapPct !== null
-                          ? `${derived.marginGapPct >= 0 ? "+" : ""}${derived.marginGapPct.toFixed(1)} pt`
-                          : derived.netMarginPct !== null
-                            ? `${derived.netMarginPct.toFixed(1)}%`
-                            : `${derived.readinessScore}%`
-                      }
-                      positive={
-                        derived.marginGapPct !== null
-                          ? derived.marginGapPct >= 0
-                          : derived.netMarginPct !== null
-                            ? derived.netMarginPct >= 0
-                            : derived.readinessScore >= 60
-                      }
-                    />
-
-                    <div className="flex flex-col @[1100px]:contents">
-                      <div className="mt-4 grid gap-1.5">
-                        <h3 className="text-[16px] font-bold">
-                          {derived.healthHeadline}
-                        </h3>
-                        <p className="jv-muted line-clamp-3 text-[14px] leading-relaxed">
-                          {derived.healthSummary}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setView("insights")}
-                        className="jv-link-action mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] hover:decoration-current max-sm:mt-4 max-sm:min-h-[44px] max-sm:w-full max-sm:justify-between max-sm:border-t max-sm:border-white/12 max-sm:pt-3 max-sm:no-underline"
-                      >
-                        Open AI Insights
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </Land>
-
-                  {/* Grounded Real Financial Boxy Bar Chart (Operating Cost Pillars & P&L Breakdown) */}
-                  <Land
-                    i={2}
-                    label="Operating cost and profit pillars"
-                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-8"
-                  >
-                    <RealFinancialChart
-                      costPillarBars={derived.costPillarBars}
-                      financialBars={derived.financialBars}
-                      periodSeries={derived.periodSeries}
-                      extractedCurrencyBars={derived.extractedCurrencyBars}
-                      targetProfit={derived.targetProfit}
-                      currency={derived.currency}
-                      defaultMode={
-                        derived.costPillarBars.length >= 2 ? "costs" : "core"
-                      }
-                      onUploadClick={() => setUploadSheetOpen(true)}
-                    />
-                  </Land>
-
-                  {/* Modern Interactive Multi-Period Trend Line Chart (col-span-7) */}
-                  <Land
-                    i={3}
-                    label="Multi-period trend line chart"
-                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
-                  >
-                    <RealFinancialLineChart
-                      periodSeries={derived.periodSeries}
-                      periodSeriesSource={derived.periodSeriesSource}
-                      extractedCurrencyBars={derived.extractedCurrencyBars}
-                      currency={derived.currency}
-                      onUploadClick={() => setUploadSheetOpen(true)}
-                    />
-                  </Land>
-
-                  {/* Real Allocation Donut (col-span-5) */}
-                  <Land
-                    i={4}
-                    label="Financial allocation"
-                    className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-5"
-                  >
-                    <AllocationDonut
-                      title={derived.allocationTitle}
-                      total={derived.allocationTotal}
-                      segments={derived.allocationSegments}
-                      currency={derived.currency}
-                    />
-                  </Land>
-
-                  {/* Neural Impulse Beam Sales Channel Convergence Hub (col-span-7, 100% real user data) */}
-                  <Land
-                    i={5}
-                    label="Sales channels neural convergence"
-                    className="jv-forest col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
-                  >
-                    <NeuralDataFlowCard
-                      businessName={derived.businessName}
-                      detectedBusinessType={derived.detectedBusinessType}
-                      currency={derived.currency}
-                      healthScore={derived.healthScore}
-                      readinessScore={derived.readinessScore}
-                      monthlyRevenue={derived.monthlyRevenue}
-                      monthlyProfit={derived.monthlyProfit}
-                      netMarginPct={derived.netMarginPct}
-                      salesChannelStreams={derived.salesChannelStreams}
-                      salesChannelTotal={derived.salesChannelTotal}
-                      topProductName={derived.cashAndTarget.topProductName}
-                      documentCount={derived.documentCount}
-                      latestFileName={dataSources[0]?.fileName ?? null}
-                      extractedMetricCount={derived.extractedMetrics.length}
-                      insightCount={derived.initialInsights.length}
-                      kpiCount={derived.kpiDictionary.length}
-                      cashOnHand={derived.cashAndTarget.cashOnHand}
-                      onNavigate={(target) => setView(target)}
-                    />
-                  </Land>
-
-                  {/* Business Context & Top AI Signals (col-span-5) */}
-                  <Land
-                    i={6}
-                    label="Business context and signals"
-                    className="jv-pane jv-ov-priorities col-span-12 flex flex-col justify-between gap-4 p-5 max-sm:p-4 @[1100px]:col-span-5"
-                  >
-                    <div>
-                      <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="jv-ov-heading text-[17px] font-bold">
-                          Your business priorities &amp; signals
-                        </h2>
-                        <button
-                          type="button"
-                          onClick={() => setView("insights")}
-                          className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+                return (
+                  <div className="@container">
+                    <div className="grid grid-cols-12 gap-4 max-sm:gap-3">
+                      {/* Adaptive Verified KPI Tiles (ZERO empty/dash tiles; smart substitution + source provenance) */}
+                      {tileCount > 0 && (
+                        <section
+                          aria-label="Verified key business metrics"
+                          className={`col-span-12 grid gap-4 max-sm:gap-2.5 ${tileGridClass}`}
                         >
-                          All AI insights
-                        </button>
-                      </header>
-
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @[1100px]:grid-cols-1 @[1280px]:grid-cols-2">
-                        <div className="jv-surface-card jv-ov-goal-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-                          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-                          <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
-                          <p className="jv-faint flex items-center gap-1.5 text-[13px] font-semibold">
-                            <Target
-                              size={14}
-                              className="jv-card-badge jv-target-ic"
-                              aria-hidden="true"
-                            />
-                            Primary goal
-                          </p>
-                          <p className="mt-1.5 text-[15px] font-semibold leading-snug">
-                            {derived.primaryGoal ||
-                              "No primary goal recorded yet. Add one in workspace setup."}
-                          </p>
-                        </div>
-
-                        <div className="jv-surface-card jv-ov-challenge-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-                          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-                          <span aria-hidden="true" className="jv-fx-layer jv-top-laser jv-top-laser-warm" />
-                          <p className="jv-faint text-[13px] font-semibold">
-                            Key challenge
-                          </p>
-                          <p className="mt-1.5 line-clamp-3 text-[14.5px] leading-relaxed">
-                            {derived.keyChallenges ||
-                              derived.businessStory ||
-                              "Add your operational challenges or story in setup for sharper AI guidance."}
-                          </p>
-                        </div>
-                      </div>
-
-                      {derived.initialInsights.length > 0 && (
-                        <ul className="m-0 mt-3 grid list-none gap-2 p-0">
-                          {derived.initialInsights.slice(0, 2).map((sig, i) => (
-                            <li
-                              key={i}
-                              className="jv-surface-card jv-ov-signal-row flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3.5 py-3 text-[14.5px] leading-relaxed"
+                          {derived.adaptiveKpiTiles.map((tile, idx) => (
+                            <KpiTile
+                              key={tile.id}
+                              i={idx}
+                              tone={tile.tone}
+                              label={tile.label}
+                              tip={tile.tip}
+                              value={tile.value}
+                              format={(n) =>
+                                tile.unit === "currency"
+                                  ? formatMoneyShort(n, derived.currency)
+                                  : tile.unit === "percent"
+                                    ? formatPercent(n, 1)
+                                    : tile.unit === "ratio"
+                                      ? `${n.toFixed(2)}x`
+                                      : formatIntDeterministic(n)
+                              }
+                              subline={
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  <SourceBadge
+                                    sourceType={tile.sourceType}
+                                    needsReview={tile.needsReview}
+                                    compact
+                                  />
+                                  {tile.deltaValue !== null && tile.deltaValue !== undefined ? (
+                                    <DeltaPill
+                                      value={tile.deltaValue}
+                                      suffix={tile.deltaSuffix ?? "%"}
+                                    />
+                                  ) : (
+                                    <span className="truncate">{tile.sublineText}</span>
+                                  )}
+                                </span>
+                              }
+                              moreLabel={tile.moreLabel}
+                              onMore={() => openProvenanceFromTile(tile)}
                             >
-                              <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-                              <Sparkles
-                                size={15}
-                                className="jv-card-badge jv-ov-spark mt-1 shrink-0 text-[var(--jv-primary-ink)]"
-                                aria-hidden="true"
-                              />
-                              <span>{sig}</span>
-                            </li>
+                              {tile.key === "revenue" ? (
+                                <MiniBars values={revenueMiniBars} delay={0.32} />
+                              ) : tile.key === "net_profit" || tile.key === "gross_profit" ? (
+                                <MiniSpark
+                                  values={realProfitPoints}
+                                  ratioPct={derived.netMarginPct ?? derived.metricsByKey.gross_margin_pct?.value ?? null}
+                                  delay={0.36}
+                                />
+                              ) : tile.unit === "percent" ? (
+                                <MiniRing
+                                  share={
+                                    tile.key === "net_margin_pct"
+                                      ? marginTargetShare
+                                      : Math.max(0, Math.min(1, Math.abs(tile.value) / 100))
+                                  }
+                                  delay={0.4}
+                                />
+                              ) : (
+                                <Equaliser
+                                  score={derived.completeness.coveragePct}
+                                  checkpoints={derived.readinessCheckpoints}
+                                  delay={0.44}
+                                />
+                              )}
+                            </KpiTile>
                           ))}
-                        </ul>
+                        </section>
+                      )}
+
+                      {/* Executive Health Score Gauge (Dark Forest Card) */}
+                      <Land
+                        i={1}
+                        label="Executive health score"
+                        className={`jv-forest col-span-12 flex flex-col p-5 max-sm:p-4 @[700px]:grid @[700px]:grid-cols-2 @[700px]:items-center @[700px]:gap-x-6 ${
+                          hasFinancialBarData || showVerifiedHighlightsCard
+                            ? "@[1100px]:col-span-4 @[1100px]:flex"
+                            : "@[1100px]:col-span-12"
+                        }`}
+                      >
+                        <header className="mb-3 flex min-h-8 items-center justify-between @[700px]:col-span-2">
+                          <h2 className="text-[17px] font-bold">
+                            Business health score
+                          </h2>
+                        </header>
+
+                        <PerformanceGauge
+                          score={derived.healthScore}
+                          badgeText={
+                            derived.marginGapPct !== null
+                              ? `${derived.marginGapPct >= 0 ? "+" : ""}${derived.marginGapPct.toFixed(1)} pt`
+                              : derived.netMarginPct !== null
+                                ? `${derived.netMarginPct.toFixed(1)}%`
+                                : `${derived.completeness.coveragePct}%`
+                          }
+                          positive={
+                            derived.marginGapPct !== null
+                              ? derived.marginGapPct >= 0
+                              : derived.netMarginPct !== null
+                                ? derived.netMarginPct >= 0
+                                : derived.completeness.coveragePct >= 50
+                          }
+                        />
+
+                        <div className="flex flex-col @[1100px]:contents">
+                          <div className="mt-4 grid gap-1.5">
+                            <h3 className="text-[16px] font-bold">
+                              {derived.healthHeadline}
+                            </h3>
+                            <p className="jv-muted line-clamp-3 text-[14px] leading-relaxed">
+                              {derived.healthSummary}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setView("insights")}
+                            className="jv-link-action mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] hover:decoration-current max-sm:mt-4 max-sm:min-h-[44px] max-sm:w-full max-sm:justify-between max-sm:border-t max-sm:border-white/12 max-sm:pt-3 max-sm:no-underline"
+                          >
+                            Open AI Insights
+                            <ArrowRight size={14} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </Land>
+
+                      {/* Real Financial Boxy Bar Chart (ONLY rendered when real data exists; otherwise smartly substituted) */}
+                      {hasFinancialBarData ? (
+                        <Land
+                          i={2}
+                          label="Operating cost and profit pillars"
+                          className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-8"
+                        >
+                          <RealFinancialChart
+                            costPillarBars={derived.costPillarBars}
+                            financialBars={derived.financialBars}
+                            periodSeries={derived.periodSeries}
+                            extractedCurrencyBars={derived.extractedCurrencyBars}
+                            targetProfit={derived.targetProfit}
+                            currency={derived.currency}
+                            defaultMode={
+                              derived.costPillarBars.length >= 2
+                                ? "costs"
+                                : derived.financialBars.length > 0
+                                  ? "core"
+                                  : "extracted"
+                            }
+                            onUploadClick={() => setUploadSheetOpen(true)}
+                          />
+                        </Land>
+                      ) : showVerifiedHighlightsCard ? (
+                        <Land
+                          i={2}
+                          label="Verified document highlights"
+                          className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-8"
+                        >
+                          <VerifiedHighlightsCard
+                            metrics={extraVerifiedForHighlights.length > 0 ? extraVerifiedForHighlights : derived.verifiedMetrics}
+                            unmappedItems={derived.unmappedItems}
+                            diagnostics={derived.documentDiagnostics}
+                            currency={derived.currency}
+                            onInspectMetric={openProvenanceFromMetric}
+                            onMapUnmapped={handleMapUnmappedItem}
+                            isSaving={isSavingMetricOverride}
+                          />
+                        </Land>
+                      ) : null}
+
+                      {/* Multi-Period Trend Line Chart (ONLY when 2+ real periods or 2+ verified currency figures exist) */}
+                      {hasLineChartData && (
+                        <Land
+                          i={3}
+                          label="Multi-period trend line chart"
+                          className={`jv-pane col-span-12 p-5 max-sm:p-4 ${
+                            hasAllocationData ? "@[1100px]:col-span-7" : "@[1100px]:col-span-12"
+                          }`}
+                        >
+                          <RealFinancialLineChart
+                            periodSeries={derived.periodSeries}
+                            periodSeriesSource={derived.periodSeriesSource}
+                            extractedCurrencyBars={derived.extractedCurrencyBars}
+                            currency={derived.currency}
+                            onUploadClick={() => setUploadSheetOpen(true)}
+                          />
+                        </Land>
+                      )}
+
+                      {/* Real Allocation Donut (ONLY when real segments exist) */}
+                      {hasAllocationData && (
+                        <Land
+                          i={4}
+                          label="Financial allocation"
+                          className={`jv-pane col-span-12 p-5 max-sm:p-4 ${
+                            hasLineChartData ? "@[1100px]:col-span-5" : "@[1100px]:col-span-12"
+                          }`}
+                        >
+                          <AllocationDonut
+                            title={derived.allocationTitle}
+                            total={derived.allocationTotal}
+                            segments={derived.allocationSegments}
+                            currency={derived.currency}
+                          />
+                        </Land>
+                      )}
+
+                      {/* Sales Channels Neural Convergence (ONLY when real channels exist) OR Verified Document Highlights Substitution */}
+                      {hasChannelStreams ? (
+                        <Land
+                          i={5}
+                          label="Sales channels neural convergence"
+                          className="jv-forest col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                        >
+                          <NeuralDataFlowCard
+                            businessName={derived.businessName}
+                            detectedBusinessType={derived.detectedBusinessType}
+                            currency={derived.currency}
+                            healthScore={derived.healthScore}
+                            readinessScore={derived.readinessScore}
+                            monthlyRevenue={derived.monthlyRevenue}
+                            monthlyProfit={derived.monthlyProfit}
+                            netMarginPct={derived.netMarginPct}
+                            salesChannelStreams={derived.salesChannelStreams}
+                            salesChannelTotal={derived.salesChannelTotal}
+                            topProductName={derived.cashAndTarget.topProductName}
+                            documentCount={derived.documentCount}
+                            latestFileName={dataSources[0]?.fileName ?? null}
+                            extractedMetricCount={derived.extractedMetrics.length}
+                            insightCount={derived.initialInsights.length}
+                            kpiCount={derived.kpiDictionary.length}
+                            cashOnHand={derived.cashAndTarget.cashOnHand}
+                            onNavigate={(target) => setView(target)}
+                          />
+                        </Land>
+                      ) : hasFinancialBarData && showVerifiedHighlightsCard ? (
+                        <Land
+                          i={5}
+                          label="Verified extra document metrics"
+                          className="jv-pane col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-7"
+                        >
+                          <VerifiedHighlightsCard
+                            metrics={extraVerifiedForHighlights}
+                            unmappedItems={derived.unmappedItems}
+                            diagnostics={derived.documentDiagnostics}
+                            currency={derived.currency}
+                            onInspectMetric={openProvenanceFromMetric}
+                            onMapUnmapped={handleMapUnmappedItem}
+                            isSaving={isSavingMetricOverride}
+                          />
+                        </Land>
+                      ) : null}
+
+                      {/* Business Context & Top AI Signals (only paired nicely; never leaves orphan holes) */}
+                      <Land
+                        i={6}
+                        label="Business context and signals"
+                        className={`jv-pane jv-ov-priorities col-span-12 flex flex-col justify-between gap-4 p-5 max-sm:p-4 ${
+                          hasChannelStreams || (hasFinancialBarData && showVerifiedHighlightsCard)
+                            ? "@[1100px]:col-span-5"
+                            : "@[1100px]:col-span-12"
+                        }`}
+                      >
+                        <div>
+                          <header className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="jv-ov-heading text-[17px] font-bold">
+                              Grounded business signals
+                            </h2>
+                            <button
+                              type="button"
+                              onClick={() => setView("insights")}
+                              className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+                            >
+                              All AI insights
+                            </button>
+                          </header>
+
+                          {(derived.primaryGoal || derived.keyChallenges) && (
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @[1100px]:grid-cols-1 @[1280px]:grid-cols-2">
+                              {derived.primaryGoal && (
+                                <div className="jv-surface-card jv-ov-goal-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                                  <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+                                  <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+                                  <p className="jv-faint flex items-center gap-1.5 text-[13px] font-semibold">
+                                    <Target
+                                      size={14}
+                                      className="jv-card-badge jv-target-ic"
+                                      aria-hidden="true"
+                                    />
+                                    Primary goal
+                                  </p>
+                                  <p className="mt-1.5 text-[15px] font-semibold leading-snug">
+                                    {derived.primaryGoal}
+                                  </p>
+                                </div>
+                              )}
+
+                              {derived.keyChallenges && (
+                                <div className="jv-surface-card jv-ov-challenge-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+                                  <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+                                  <span aria-hidden="true" className="jv-fx-layer jv-top-laser jv-top-laser-warm" />
+                                  <p className="jv-faint text-[13px] font-semibold">
+                                    Key challenge
+                                  </p>
+                                  <p className="mt-1.5 line-clamp-3 text-[14.5px] leading-relaxed">
+                                    {derived.keyChallenges}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {derived.initialInsights.length > 0 && (
+                            <ul className="m-0 mt-3 grid list-none gap-2 p-0">
+                              {derived.initialInsights.slice(0, 3).map((sig, i) => (
+                                <li
+                                  key={i}
+                                  className="jv-surface-card jv-ov-signal-row flex items-start gap-2.5 rounded-xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-3.5 py-3 text-[14.5px] leading-relaxed"
+                                >
+                                  <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+                                  <Sparkles
+                                    size={15}
+                                    className="jv-card-badge jv-ov-spark mt-1 shrink-0 text-[var(--jv-primary-ink)]"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{sig}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--jv-line)] pt-3 max-sm:flex-col max-sm:items-start max-sm:gap-2.5">
+                          <span className="jv-faint text-[13px]">
+                            {derived.industryLabel} ·{" "}
+                            {derived.businessModel.toUpperCase()}
+                            {derived.teamSize ? ` · ${derived.teamSize} people` : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setView("financials")}
+                            className="jv-link-action inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--jv-primary-ink)] hover:underline max-sm:min-h-[40px] max-sm:w-full max-sm:justify-between"
+                          >
+                            Inspect verified ledger
+                            <ArrowRight size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </Land>
+
+                      {/* Cash Reserve & Revenue Target Card — ONLY rendered when real cash/target/product data exists! */}
+                      {hasCashData && (
+                        <Land
+                          i={7}
+                          label="Cash reserve and revenue goal"
+                          className={`jv-pane jv-ov-cash col-span-12 p-5 max-sm:p-4 ${
+                            hasCustomerData ? "@[1100px]:col-span-6" : "@[1100px]:col-span-12"
+                          }`}
+                        >
+                          <CashRunwayTargetCard
+                            summary={derived.cashAndTarget}
+                            monthlyRevenue={derived.monthlyRevenue}
+                            currency={derived.currency}
+                          />
+                        </Land>
+                      )}
+
+                      {/* Customer & Unit Economics Card — ONLY rendered when real customer/order metrics exist! */}
+                      {hasCustomerData && (
+                        <Land
+                          i={8}
+                          label="Customer and unit economics"
+                          className={`jv-pane jv-ov-economics col-span-12 p-5 max-sm:p-4 ${
+                            hasCashData ? "@[1100px]:col-span-6" : "@[1100px]:col-span-12"
+                          }`}
+                        >
+                          <CustomerEconomicsCard
+                            economics={derived.customerEconomics}
+                            currency={derived.currency}
+                          />
+                        </Land>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--jv-line)] pt-3 max-sm:flex-col max-sm:items-start max-sm:gap-2.5">
-                      <span className="jv-faint text-[13px]">
-                        {derived.industryLabel} ·{" "}
-                        {derived.businessModel.toUpperCase()}
-                        {derived.teamSize ? ` · ${derived.teamSize} people` : ""}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setView("financials")}
-                        className="jv-link-action inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--jv-primary-ink)] hover:underline max-sm:min-h-[40px] max-sm:w-full max-sm:justify-between"
-                      >
-                        View full P&amp;L statement
-                        <ArrowRight size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </Land>
-
-                  {/* Cash Reserve, Revenue Target & Flagship Offer Card (col-span-6) */}
-                  <Land
-                    i={7}
-                    label="Cash reserve and revenue goal"
-                    className="jv-pane jv-ov-cash col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6"
-                  >
-                    <CashRunwayTargetCard
-                      summary={derived.cashAndTarget}
-                      monthlyRevenue={derived.monthlyRevenue}
+                    {/* Consolidated Locked KPIs Quick-Action Panel (OUTSIDE Main Grid) */}
+                    <LockedMetricsQuickActionPanel
+                      lockedMetrics={derived.lockedMetrics}
+                      unmappedItems={derived.unmappedItems}
+                      completeness={derived.completeness}
+                      diagnostics={derived.documentDiagnostics}
                       currency={derived.currency}
+                      onSaveManualInputs={handleSaveManualInputs}
+                      onMapUnmapped={handleMapUnmappedItem}
+                      onUploadComplementary={() => setUploadSheetOpen(true)}
+                      isSaving={isSavingMetricOverride}
                     />
-                  </Land>
-
-                  {/* Customer, Orders & Unit Economics Card (col-span-6) */}
-                  <Land
-                    i={8}
-                    label="Customer and unit economics"
-                    className="jv-pane jv-ov-economics col-span-12 p-5 max-sm:p-4 @[1100px]:col-span-6"
-                  >
-                    <CustomerEconomicsCard
-                      economics={derived.customerEconomics}
-                      currency={derived.currency}
-                    />
-                  </Land>
-                </div>
-              </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -2077,67 +2507,85 @@ export function JovixAiDashboard({
                   </motion.div>
                 </motion.section>
 
-                {/* Side-by-Side Grounded Boxy Bar Chart (Cost Pillars) + Modern Line Chart (Period Trend) */}
-                <motion.section
-                  aria-label="Detailed financial comparison bar chart"
-                  data-jv-hover="true"
-                  initial={{
-                    opacity: 0,
-                    y: 24,
-                    clipPath: "inset(0 0 12% 0 round 22px)",
-                  }}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    clipPath: "inset(0 0 0% 0 round 22px)",
-                  }}
-                  transition={{ duration: 0.66, delay: 0.22, ease: EXPO }}
-                  className="jv-pane jv-fin-card jv-fin-chart p-5 sm:p-6 lg:col-span-6 max-sm:p-4"
-                >
-                  <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
-                  <RealFinancialChart
-                    costPillarBars={derived.costPillarBars}
-                    financialBars={derived.financialBars}
-                    periodSeries={derived.periodSeries}
-                    extractedCurrencyBars={derived.extractedCurrencyBars}
-                    targetProfit={derived.targetProfit}
-                    currency={derived.currency}
-                    defaultMode={
-                      derived.costPillarBars.length >= 2
-                        ? "costs"
-                        : derived.extractedCurrencyBars.length >= 2
-                          ? "extracted"
-                          : "core"
-                    }
-                    onUploadClick={() => setUploadSheetOpen(true)}
-                  />
-                </motion.section>
+                {/* Adaptive Boxy Bar Chart + Modern Line Chart (only rendered when grounded data exists — zero empty cards) */}
+                {(derived.costPillarBars.length >= 2 ||
+                  derived.financialBars.length > 0 ||
+                  derived.extractedCurrencyBars.length >= 2) && (
+                  <motion.section
+                    aria-label="Detailed financial comparison bar chart"
+                    data-jv-hover="true"
+                    initial={{
+                      opacity: 0,
+                      y: 24,
+                      clipPath: "inset(0 0 12% 0 round 22px)",
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      clipPath: "inset(0 0 0% 0 round 22px)",
+                    }}
+                    transition={{ duration: 0.66, delay: 0.22, ease: EXPO }}
+                    className={`jv-pane jv-fin-card jv-fin-chart p-5 sm:p-6 max-sm:p-4 ${
+                      derived.periodSeries.length >= 2 ||
+                      derived.extractedCurrencyBars.length >= 2
+                        ? "lg:col-span-6"
+                        : "lg:col-span-12"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+                    <RealFinancialChart
+                      costPillarBars={derived.costPillarBars}
+                      financialBars={derived.financialBars}
+                      periodSeries={derived.periodSeries}
+                      extractedCurrencyBars={derived.extractedCurrencyBars}
+                      targetProfit={derived.targetProfit}
+                      currency={derived.currency}
+                      defaultMode={
+                        derived.costPillarBars.length >= 2
+                          ? "costs"
+                          : derived.extractedCurrencyBars.length >= 2
+                            ? "extracted"
+                            : "core"
+                      }
+                      onUploadClick={() => setUploadSheetOpen(true)}
+                    />
+                  </motion.section>
+                )}
 
-                <motion.section
-                  aria-label="Detailed financial trajectory line chart"
-                  data-jv-hover="true"
-                  initial={{
-                    opacity: 0,
-                    y: 24,
-                    clipPath: "inset(0 0 12% 0 round 22px)",
-                  }}
-                  animate={{
-                    opacity: 1,
-                    y: 0,
-                    clipPath: "inset(0 0 0% 0 round 22px)",
-                  }}
-                  transition={{ duration: 0.66, delay: 0.3, ease: EXPO }}
-                  className="jv-pane jv-fin-card jv-fin-chart p-5 sm:p-6 lg:col-span-6 max-sm:p-4"
-                >
-                  <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
-                  <RealFinancialLineChart
-                    periodSeries={derived.periodSeries}
-                    periodSeriesSource={derived.periodSeriesSource}
-                    extractedCurrencyBars={derived.extractedCurrencyBars}
-                    currency={derived.currency}
-                    onUploadClick={() => setUploadSheetOpen(true)}
-                  />
-                </motion.section>
+                {(derived.periodSeries.length >= 2 ||
+                  derived.extractedCurrencyBars.length >= 2) && (
+                  <motion.section
+                    aria-label="Detailed financial trajectory line chart"
+                    data-jv-hover="true"
+                    initial={{
+                      opacity: 0,
+                      y: 24,
+                      clipPath: "inset(0 0 12% 0 round 22px)",
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      clipPath: "inset(0 0 0% 0 round 22px)",
+                    }}
+                    transition={{ duration: 0.66, delay: 0.3, ease: EXPO }}
+                    className={`jv-pane jv-fin-card jv-fin-chart p-5 sm:p-6 max-sm:p-4 ${
+                      derived.costPillarBars.length >= 2 ||
+                      derived.financialBars.length > 0 ||
+                      derived.extractedCurrencyBars.length >= 2
+                        ? "lg:col-span-6"
+                        : "lg:col-span-12"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+                    <RealFinancialLineChart
+                      periodSeries={derived.periodSeries}
+                      periodSeriesSource={derived.periodSeriesSource}
+                      extractedCurrencyBars={derived.extractedCurrencyBars}
+                      currency={derived.currency}
+                      onUploadClick={() => setUploadSheetOpen(true)}
+                    />
+                  </motion.section>
+                )}
 
                 {/* Verified Metrics & Document Citations Table (col-span-12) */}
                 <motion.section
@@ -2220,32 +2668,74 @@ export function JovixAiDashboard({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[var(--jv-line)]">
-                            {filteredMetrics.map((m, idx) => (
-                              <motion.tr
-                                key={`${m.key}-${m.sourceReference}`}
-                                initial={{ opacity: 0, x: -12 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                transition={{
-                                  duration: 0.4,
-                                  delay: 0.42 + Math.min(idx, 10) * 0.035,
-                                  ease: EXPO,
-                                }}
-                                className="jv-row jv-fin-tr"
-                              >
-                                <td data-label="Metric" className="py-3.5 pr-4 font-semibold">
-                                  {m.label}
-                                </td>
-                                <td data-label="Period" className="jv-muted py-3.5 pr-4">
-                                  {m.period || "—"}
-                                </td>
-                                <td data-label="Source" className="jv-faint py-3.5 pr-4 text-[13px]">
-                                  {m.sourceReference}
-                                </td>
-                                <td data-label="Value" className="py-3.5 text-right font-mono text-[15.5px] font-bold">
-                                  {m.displayValue}
-                                </td>
-                              </motion.tr>
-                            ))}
+                            {filteredMetrics.map((m, idx) => {
+                              const verifiedRec = derived.metricsByKey[m.key];
+                              return (
+                                <motion.tr
+                                  key={`${m.key}-${m.sourceReference}`}
+                                  initial={{ opacity: 0, x: -12 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  transition={{
+                                    duration: 0.4,
+                                    delay: 0.42 + Math.min(idx, 10) * 0.035,
+                                    ease: EXPO,
+                                  }}
+                                  onClick={() => {
+                                    if (verifiedRec) {
+                                      openProvenanceFromMetric(verifiedRec);
+                                    } else {
+                                      setSelectedProvenance({
+                                        key: m.key,
+                                        label: m.label,
+                                        displayValue: m.displayValue,
+                                        rawValue: m.rawValue ?? null,
+                                        sourceType: m.sourceType ?? "verified_document",
+                                        sourceReference: m.sourceReference,
+                                        evidenceQuote: m.evidenceQuote ?? null,
+                                        pageNumber: m.pageNumber ?? null,
+                                        periodLabel: m.period,
+                                        periodColumn: m.periodColumn ?? null,
+                                        formula: m.formula ?? null,
+                                        needsReview: false,
+                                      });
+                                    }
+                                  }}
+                                  className="jv-row jv-fin-tr cursor-pointer"
+                                >
+                                  <td data-label="Metric" className="py-3.5 pr-4 font-semibold">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span>{m.label}</span>
+                                      {m.sourceType && (
+                                        <SourceBadge
+                                          sourceType={m.sourceType}
+                                          needsReview={Boolean(verifiedRec?.needsReview)}
+                                          compact
+                                        />
+                                      )}
+                                    </div>
+                                    {m.evidenceQuote && (
+                                      <p className="jv-faint mt-1 line-clamp-1 font-mono text-[11.5px] font-normal">
+                                        &ldquo;{m.evidenceQuote}&rdquo;
+                                      </p>
+                                    )}
+                                    {!m.evidenceQuote && m.formula && (
+                                      <p className="jv-faint mt-0.5 font-mono text-[11.5px] font-normal">
+                                        = {m.formula}
+                                      </p>
+                                    )}
+                                  </td>
+                                  <td data-label="Period" className="jv-muted py-3.5 pr-4">
+                                    {m.periodColumn || m.period || "—"}
+                                  </td>
+                                  <td data-label="Source" className="jv-faint py-3.5 pr-4 text-[13px]">
+                                    {m.sourceReference}
+                                  </td>
+                                  <td data-label="Value" className="py-3.5 text-right font-mono text-[15.5px] font-bold">
+                                    {m.displayValue}
+                                  </td>
+                                </motion.tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -3093,15 +3583,49 @@ export function JovixAiDashboard({
                 workspaceId={workspace.id}
                 documents={dataSources}
                 compact
-                onUploaded={(doc) => {
-                  setDataSources((prev) => [
-                    doc,
-                    ...prev.filter((d) => d.id !== doc.id),
-                  ]);
+                defaultPeriodLabel={derived.documentDiagnostics?.detectedPeriod ?? null}
+                onUploaded={(
+                  doc: DataSourceDTO,
+                  _resolvedWorkspaceId: string,
+                  syncState?: DocumentMutationSyncState
+                ) => {
+                  if (Array.isArray(syncState?.dataSources)) {
+                    setDataSources(syncState.dataSources);
+                  } else {
+                    setDataSources((prev) => [
+                      doc,
+                      ...prev.filter((d) => d.id !== doc.id),
+                    ]);
+                  }
+                  if (syncState?.workspace) {
+                    setWorkspace(syncState.workspace);
+                  }
+                  if (syncState?.latestJob !== undefined) {
+                    setLatestJob(syncState.latestJob);
+                    setPollTimedOut(false);
+                  }
+                  lastSyncedTsRef.current = notifyWorkspaceMutated();
+                  router.refresh();
                   showToast(`Uploaded ${doc.fileName || "document"}`);
                 }}
-                onRemoved={(docId) => {
-                  setDataSources((prev) => prev.filter((d) => d.id !== docId));
+                onRemoved={(
+                  docId: string,
+                  syncState?: DocumentMutationSyncState
+                ) => {
+                  if (Array.isArray(syncState?.dataSources)) {
+                    setDataSources(syncState.dataSources);
+                  } else {
+                    setDataSources((prev) => prev.filter((d) => d.id !== docId));
+                  }
+                  if (syncState?.workspace) {
+                    setWorkspace(syncState.workspace);
+                  } else {
+                    setWorkspace((prev) => ({ ...prev, aiAnalysis: null }));
+                  }
+                  setLatestJob(syncState?.latestJob ?? null);
+                  setPollTimedOut(false);
+                  lastSyncedTsRef.current = notifyWorkspaceMutated();
+                  router.refresh();
                   showToast("Document removed");
                 }}
               />
@@ -3250,6 +3774,23 @@ export function JovixAiDashboard({
                 </button>
               </div>
             </div>
+          )}
+        </Sheet>
+
+        {/* Slide-over Sheet: Metric Provenance & Verbatim Evidence */}
+        <Sheet
+          open={selectedProvenance !== null}
+          onClose={() => setSelectedProvenance(null)}
+          title={selectedProvenance?.label || "Metric Provenance"}
+          subtitle="Source priority, verbatim evidence quote, and calculation trail"
+        >
+          {selectedProvenance && (
+            <MetricProvenanceDetails
+              metric={selectedProvenance}
+              canClearOverride={derived.overrideKeys.includes(selectedProvenance.key)}
+              onClearOverride={handleClearMetricOverride}
+              isSaving={isSavingMetricOverride}
+            />
           )}
         </Sheet>
 

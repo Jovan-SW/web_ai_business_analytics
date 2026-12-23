@@ -70,6 +70,6 @@ def get_settings() -> Settings:
         next_app_callback_url=os.getenv("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000").strip(),
         allowed_storage_host=allowed_host,
         max_download_bytes=_parse_int("MAX_DOWNLOAD_BYTES", 10 * 1024 * 1024, 1024, 25 * 1024 * 1024),
-        ai_request_timeout_seconds=_parse_int("AI_REQUEST_TIMEOUT_SECONDS", 45, 5, 120),
+        ai_request_timeout_seconds=_parse_int("AI_REQUEST_TIMEOUT_SECONDS", 65, 5, 120),
         callback_timeout_seconds=_parse_int("CALLBACK_TIMEOUT_SECONDS", 15, 3, 60),
     )

@@ -16,15 +16,28 @@ import {
   ALLOWED_UPLOAD_EXTENSIONS,
   MAX_UPLOAD_BYTES,
   type DataSourceDTO,
+  type WorkspaceDTO,
 } from "@/lib/onboarding/schema";
+import type { IngestionJobDTO } from "@/lib/onboarding/ai-types";
+
+export interface DocumentMutationSyncState {
+  workspace?: WorkspaceDTO | null;
+  dataSources?: DataSourceDTO[];
+  latestJob?: IngestionJobDTO | null;
+}
 
 interface DocumentUploadPanelProps {
   workspaceId: string | null;
   documents: DataSourceDTO[];
-  onUploaded: (doc: DataSourceDTO, resolvedWorkspaceId: string) => void;
-  onRemoved: (docId: string) => void;
+  onUploaded: (
+    doc: DataSourceDTO,
+    resolvedWorkspaceId: string,
+    syncState?: DocumentMutationSyncState
+  ) => void;
+  onRemoved: (docId: string, syncState?: DocumentMutationSyncState) => void;
   errorMessage?: string | null;
   compact?: boolean;
+  defaultPeriodLabel?: string | null;
 }
 
 function formatFileSize(bytes: number | null): string {
@@ -57,9 +70,10 @@ export function DocumentUploadPanel({
   onRemoved,
   errorMessage,
   compact = false,
+  defaultPeriodLabel = null,
 }: DocumentUploadPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [periodLabel, setPeriodLabel] = useState("");
+  const [periodLabel, setPeriodLabel] = useState(defaultPeriodLabel ?? "");
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -106,6 +120,9 @@ export function DocumentUploadPanel({
       const data = (await response.json().catch(() => null)) as {
         dataSource?: DataSourceDTO;
         workspaceId?: string;
+        workspace?: WorkspaceDTO | null;
+        dataSources?: DataSourceDTO[];
+        latestJob?: IngestionJobDTO | null;
         error?: string;
       } | null;
 
@@ -116,7 +133,11 @@ export function DocumentUploadPanel({
         return;
       }
 
-      onUploaded(data.dataSource, data.workspaceId);
+      onUploaded(data.dataSource, data.workspaceId, {
+        workspace: data.workspace,
+        dataSources: data.dataSources,
+        latestJob: data.latestJob,
+      });
     } catch {
       setLocalError("Network error while uploading. Check your connection and retry.");
     } finally {
@@ -140,12 +161,21 @@ export function DocumentUploadPanel({
       const res = await fetch(`/api/onboarding/upload?id=${encodeURIComponent(docId)}`, {
         method: "DELETE",
       });
+      const data = (await res.json().catch(() => null)) as {
+        workspace?: WorkspaceDTO | null;
+        dataSources?: DataSourceDTO[];
+        latestJob?: IngestionJobDTO | null;
+        error?: string;
+      } | null;
       if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
         setLocalError(data?.error || "Unable to remove document right now.");
         return;
       }
-      onRemoved(docId);
+      onRemoved(docId, {
+        workspace: data?.workspace,
+        dataSources: data?.dataSources,
+        latestJob: data?.latestJob,
+      });
     } catch {
       setLocalError("Network error while removing document.");
     } finally {
