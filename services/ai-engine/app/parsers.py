@@ -335,14 +335,14 @@ def parse_pdf_bytes(data: bytes, file_name: str, period_label: str | None) -> Pa
         # Exotic PDF xref/structure that pypdf rejects can often still be read directly by Gemini multimodal
         if len(data) <= MAX_MULTIMODAL_PDF_BYTES and data[:5] == b"%PDF-":
             notes.append(
-                f"{file_name}: Local PDF pre-scan skipped ({type(exc).__name__}); sent directly to Gemini multimodal reader."
+                f"{file_name}: Local PDF pre-scan skipped ({type(exc).__name__}); sent directly to Jovix AI document reader."
             )
             return ParsedDocument(
                 file_name=file_name,
                 source_type="pdf",
                 period_label=period_label,
                 extracted_text="",
-                numeric_summary="Attached PDF directly to Gemini multimodal reader.",
+                numeric_summary="Attached PDF directly to Jovix AI document reader.",
                 page_or_row_info="multimodal PDF (direct)",
                 needs_multimodal_pdf=True,
                 raw_pdf_bytes=data,
@@ -404,7 +404,7 @@ def parse_pdf_bytes(data: bytes, file_name: str, period_label: str | None) -> Pa
         )
     if is_scanned:
         notes.append(
-            f"{file_name}: Detected scanned/image PDF; routed to Gemini multimodal vision."
+            f"{file_name}: Detected scanned/image PDF; routed to Jovix AI vision reader."
         )
 
     page_mode = "scanned multimodal" if is_scanned else "multimodal PDF"

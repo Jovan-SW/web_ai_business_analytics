@@ -579,7 +579,7 @@ class GeminiProvider:
 
         if saw_quota:
             raise LlmQuotaExhaustedError(
-                "Gemini API quota is temporarily reached. Please wait a minute and retry."
+                "AI service is temporarily busy. Please wait a minute and retry."
             ) from last_error
 
         if saw_timeout:

@@ -45,26 +45,26 @@ import {
 
 export const SOURCE_TYPE_META: Record<
   MetricSourceType,
-  { label: string; badgeClass: string; desc: string }
+  { label: string; textClass: string; desc: string }
 > = {
   manual_input: {
     label: "Manual",
-    badgeClass: "bg-[var(--jv-primary-soft)] text-[var(--jv-primary-ink)] border-[var(--jv-primary)]/30",
+    textClass: "text-[var(--jv-primary-ink)]",
     desc: "Priority 1 — Direct user manual input",
   },
   user_mapped_item: {
     label: "Mapped",
-    badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#D97706]/30",
+    textClass: "text-[#92400E]",
     desc: "Priority 2 — Mapped from verified document line item",
   },
   verified_document: {
     label: "Document",
-    badgeClass: "bg-[var(--jv-surface-2)] text-[var(--jv-text)] border-[var(--jv-line-2)]",
+    textClass: "text-[var(--jv-faint)]",
     desc: "Priority 3 — Extracted with verified text evidence",
   },
   deterministic_derived: {
     label: "Derived",
-    badgeClass: "bg-[var(--jv-up-soft)] text-[var(--jv-up)] border-[var(--jv-up)]/25",
+    textClass: "text-[var(--jv-up)]",
     desc: "Priority 4 — Computed deterministically in backend",
   },
 };
@@ -80,12 +80,12 @@ export function SourceBadge({
 }) {
   const meta = SOURCE_TYPE_META[sourceType];
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-2">
       <span
         title={meta.desc}
-        className={`inline-flex items-center gap-1 rounded-full border font-semibold ${
-          compact ? "px-2 py-0.5 text-[10.5px]" : "px-2.5 py-0.5 text-[11px]"
-        } ${meta.badgeClass}`}
+        className={`inline-flex items-center gap-1 font-semibold tracking-wide uppercase ${
+          compact ? "text-[10.5px]" : "text-[11px]"
+        } ${meta.textClass}`}
       >
         {sourceType === "deterministic_derived" ? (
           <Calculator size={10} aria-hidden="true" />
@@ -101,7 +101,7 @@ export function SourceBadge({
       {needsReview && (
         <span
           title="Flagged by accounting consistency check — click to review"
-          className="inline-flex items-center gap-0.5 rounded-full border border-[var(--jv-warn)]/40 bg-[var(--jv-warn-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--jv-warn)]"
+          className="inline-flex items-center gap-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[var(--jv-warn)]"
         >
           <AlertTriangle size={10} aria-hidden="true" />
           Review
@@ -155,26 +155,27 @@ export function InvalidDocumentDiagnosticCard({
     <section
       role="alert"
       aria-label="Invalid document diagnostic"
+      data-jv-3d="wide"
       className="jv-pane border-2 border-[var(--jv-warn)]/35 p-6 sm:p-8"
     >
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
+          <span className="jv-z3 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
             <FileWarning size={24} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[var(--jv-warn-soft)] px-2.5 py-0.5 text-[11.5px] font-bold uppercase tracking-wider text-[var(--jv-warn)]">
+            <div className="jv-z1 flex flex-wrap items-center gap-2">
+              <span className="text-[11.5px] font-bold uppercase tracking-[0.1em] text-[var(--jv-warn)]">
                 Document Rejected Before Dashboard
               </span>
               <span className="jv-faint text-xs font-semibold capitalize">
-                Classified as: {docTypeLabel}
+                · {docTypeLabel}
               </span>
             </div>
-            <h2 className="mt-2 text-[22px] font-bold tracking-[-0.02em]">
+            <h2 className="jv-z2 jv-z2-title mt-2 text-[22px] font-bold tracking-[-0.02em]">
               No verifiable financial figures found for {businessName}
             </h2>
-            <p className="jv-muted mt-2 max-w-2xl text-[15px] leading-relaxed">
+            <p className="jv-muted jv-z1 mt-2 max-w-2xl text-[15px] leading-relaxed">
               {reason}
             </p>
             {diagnostics && diagnostics.completenessWarnings.length > 0 && (
@@ -298,20 +299,21 @@ export function VerificationWarningBanner({
     <section
       role="status"
       aria-label="Verification warnings"
-      className="rounded-2xl border border-[var(--jv-warn)]/40 bg-[var(--jv-warn-soft)]/75 p-4 text-[var(--jv-text)]"
+      data-jv-3d="wide"
+      className="jv-pane jv-warn-glass rounded-2xl border border-[var(--jv-warn)]/40 bg-[var(--jv-warn-soft)]/75 p-4 text-[var(--jv-text)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn)]/15 text-[var(--jv-warn)]">
+          <span className="jv-z3 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn)]/15 text-[var(--jv-warn)]">
             <ShieldAlert size={18} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="text-[14px] font-bold">
+            <p className="jv-z2 text-[14px] font-bold">
               {conflicts.length > 0
                 ? `${conflicts.length} metric conflict(s) & ${actionableWarnings.length} verification notice(s) need review`
                 : `${actionableWarnings.length} accounting verification notice(s) detected`}
             </p>
-            <p className="jv-muted text-[12.5px]">
+            <p className="jv-muted jv-z1 text-[12.5px]">
               Numbers are preserved verbatim without silent edits.
               {diagnostics?.scaleEvidence
                 ? ` Detected scale: ${diagnostics.scaleEvidence} (×${formatIntDeterministic(diagnostics.scaleFactor)}).`
@@ -377,19 +379,20 @@ export function VerificationWarningBanner({
                     key={`${conflict.metricKey}-${idx}`}
                     type="button"
                     disabled={isSaving}
+                    data-jv-3d="sub"
                     onClick={() => void onResolveConflict(conflict.metricKey, cand)}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[var(--jv-line-2)] bg-[var(--jv-surface-2)] p-3 text-left transition-colors hover:border-[var(--jv-primary)]"
+                    className="jv-surface-card flex items-start justify-between gap-3 rounded-xl border border-[var(--jv-line-2)] bg-[var(--jv-surface-2)] p-3 text-left transition-colors hover:border-[var(--jv-primary)]"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-[15px] font-bold">{cand.displayValue}</p>
-                      <p className="jv-faint mt-0.5 truncate text-[12px]">{cand.sourceReference}</p>
+                      <p className="jv-z4 font-mono text-[15px] font-bold">{cand.displayValue}</p>
+                      <p className="jv-faint jv-z1 mt-0.5 truncate text-[12px]">{cand.sourceReference}</p>
                       {cand.evidenceQuote && (
                         <p className="jv-muted mt-1 line-clamp-2 font-mono text-[11px]">
                           &ldquo;{cand.evidenceQuote}&rdquo;
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 rounded-full bg-[var(--jv-primary-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--jv-primary-ink)]">
+                    <span className="shrink-0 text-[11.5px] font-bold text-[var(--jv-primary-ink)]">
                       Use this
                     </span>
                   </button>
@@ -429,20 +432,20 @@ export function VerifiedHighlightsCard({
     <div className="flex h-full flex-col justify-between gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
             Verified Document Metrics &amp; Line Items
           </h2>
-          <p className="jv-faint text-[13px]">
+          <p className="jv-faint jv-z1 text-[13px]">
             {diagnostics?.detectedPeriod
-              ? `Period: ${diagnostics.detectedPeriod}${diagnostics.selectedPeriodColumn ? ` · Column "${diagnostics.selectedPeriodColumn}"` : ""}`
+              ? `Period: ${diagnostics.detectedPeriod}${
+                  diagnostics.selectedPeriodColumn &&
+                  diagnostics.selectedPeriodColumn !== diagnostics.detectedPeriod
+                    ? ` · Column "${diagnostics.selectedPeriodColumn}"`
+                    : ""
+                }`
               : "Every figure below is backed by verbatim text evidence or deterministic backend math"}
           </p>
         </div>
-        {diagnostics?.scaleFactor && diagnostics.scaleFactor > 1 && (
-          <span className="rounded-full border border-[var(--jv-line-2)] bg-[var(--jv-surface-2)] px-2.5 py-1 font-mono text-[11.5px] font-semibold">
-            Scale ×{formatIntDeterministic(diagnostics.scaleFactor)}
-          </span>
-        )}
       </header>
 
       <div className="space-y-3">
@@ -452,17 +455,22 @@ export function VerifiedHighlightsCard({
               <button
                 key={rec.key}
                 type="button"
+                data-jv-3d="sub"
                 onClick={() => onInspectMetric(rec)}
-                className="jv-surface-card flex items-start justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5 text-left transition-colors hover:border-[var(--jv-primary)]"
+                className="jv-surface-card flex flex-col justify-between rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5 text-left transition-colors hover:border-[var(--jv-primary)]"
               >
-                <div className="min-w-0">
-                  <p className="jv-faint truncate text-[12.5px] font-semibold">{rec.label}</p>
-                  <p className="mt-1 font-mono text-[19px] font-bold leading-tight">
-                    {rec.displayValue}
-                  </p>
-                  <p className="jv-faint mt-1 truncate text-[11.5px]">{rec.sourceReference}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="jv-faint jv-z2 truncate text-[12.5px] font-semibold">{rec.label}</p>
+                  {rec.needsReview && (
+                    <span className="jv-z3 shrink-0 text-[11px] font-bold text-[var(--jv-warn)]">
+                      Review
+                    </span>
+                  )}
                 </div>
-                <SourceBadge sourceType={rec.sourceType} needsReview={rec.needsReview} compact />
+                <p className="jv-z4 mt-1 font-mono text-[19px] font-bold leading-tight">
+                  {rec.displayValue}
+                </p>
+                <p className="jv-faint jv-z1 mt-1 truncate text-[11.5px]">{rec.sourceReference}</p>
               </button>
             ))}
           </div>
@@ -555,24 +563,25 @@ export function DocumentSummaryModeView({
   return (
     <section
       aria-label="Document summary mode"
+      data-jv-3d="wide"
       className="jv-pane p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--jv-line)] pb-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--jv-primary-soft)] px-2.5 py-0.5 text-[11.5px] font-bold text-[var(--jv-primary-ink)]">
+          <div className="jv-z1 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-[0.1em] text-[var(--jv-primary-ink)]">
               <Sparkles size={12} aria-hidden="true" />
-              Proportional Document Summary Mode
+              Document Summary
             </span>
             <span className="jv-faint text-xs font-semibold capitalize">
-              {docTypeLabel}
+              · {docTypeLabel}
               {diagnostics?.detectedPeriod ? ` · ${diagnostics.detectedPeriod}` : ""}
             </span>
           </div>
-          <h2 className="mt-2 text-[20px] font-bold">
+          <h2 className="jv-z2 jv-z2-title mt-2 text-[20px] font-bold">
             Partial financial snapshot verified for {businessName}
           </h2>
-          <p className="jv-muted mt-1 max-w-2xl text-[14px] leading-relaxed">
+          <p className="jv-muted jv-z1 mt-1 max-w-2xl text-[14px] leading-relaxed">
             Your document is valid, with{" "}
             <strong>
               {completeness.verifiedCoreCount} of {completeness.totalCoreCount}
@@ -581,7 +590,7 @@ export function DocumentSummaryModeView({
           </p>
         </div>
 
-        <button type="button" onClick={onUploadClick} className="jv-btn jv-btn-ink shrink-0">
+        <button type="button" onClick={onUploadClick} className="jv-btn jv-btn-ink jv-z3 shrink-0">
           <UploadCloud size={15} aria-hidden="true" />
           Upload complementary report
         </button>
@@ -593,17 +602,20 @@ export function DocumentSummaryModeView({
             <button
               key={tile.id}
               type="button"
+              data-jv-3d="sub"
               onClick={() => onInspectTile(tile)}
               className="jv-surface-card flex flex-col justify-between rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4 text-left transition-colors hover:border-[var(--jv-primary)]"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="jv-faint truncate text-[13px] font-semibold">{tile.label}</p>
-                <SourceBadge sourceType={tile.sourceType} needsReview={tile.needsReview} compact />
+                <p className="jv-faint jv-z2 truncate text-[13px] font-semibold">{tile.label}</p>
+                <span className="jv-z3">
+                  <SourceBadge sourceType={tile.sourceType} needsReview={tile.needsReview} compact />
+                </span>
               </div>
-              <p className="mt-2 font-mono text-[24px] font-bold leading-tight">
+              <p className="jv-z4 mt-2 font-mono text-[24px] font-bold leading-tight">
                 {tile.displayValue}
               </p>
-              <p className="jv-faint mt-2 truncate text-[12px]">{tile.sublineText}</p>
+              <p className="jv-faint jv-z1 mt-2 truncate text-[12px]">{tile.sublineText}</p>
             </button>
           ))}
         </div>
@@ -685,23 +697,24 @@ export function LockedMetricsQuickActionPanel({
   return (
     <section
       aria-label="Locked KPIs and quick completion actions"
+      data-jv-3d="wide"
       className="jv-pane mt-2 p-5 sm:p-6"
     >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-well)] text-[var(--jv-primary-ink)]">
+          <span className="jv-z3 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-well)] text-[var(--jv-primary-ink)]">
             <Lock size={17} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16.5px] font-bold">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h2 className="jv-z2 jv-z2-title text-[16.5px] font-bold">
                 Unavailable KPIs ({lockedMetrics.length})
               </h2>
-              <span className="rounded-full bg-[var(--jv-primary-soft)] px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-[var(--jv-primary-ink)]">
-                {completeness.coveragePct}% core coverage
+              <span className="jv-faint jv-z3 font-mono text-[12px] font-semibold">
+                {completeness.verifiedCoreCount}/{completeness.totalCoreCount} active
               </span>
             </div>
-            <p className="jv-faint mt-0.5 text-[13px]">
+            <p className="jv-faint jv-z1 mt-0.5 text-[13px]">
               Consolidated outside the main grid so you never see empty cards — unlock any metric via 1-click mapping, micro-input, or a complementary report.
             </p>
           </div>
@@ -742,17 +755,18 @@ export function LockedMetricsQuickActionPanel({
             return (
               <div
                 key={lm.key}
-                className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+                data-jv-3d="sub"
+                className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[14.5px] font-bold">{lm.label}</p>
-                      <span className="jv-faint text-[11.5px] uppercase tracking-wider">
+                      <p className="jv-z2 text-[14.5px] font-bold">{lm.label}</p>
+                      <span className="jv-faint jv-z1 text-[11.5px] uppercase tracking-wider">
                         {lm.unit}
                       </span>
                     </div>
-                    <p className="jv-muted mt-1 text-[13px] leading-relaxed">
+                    <p className="jv-muted jv-z1 mt-1 text-[13px] leading-relaxed">
                       {lm.missingReason}
                     </p>
                   </div>
@@ -892,40 +906,57 @@ export function MetricProvenanceDetails({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
+      <div
+        data-jv-3d="sub"
+        className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+      >
         <div className="flex items-center justify-between gap-2">
-          <p className="jv-faint text-xs font-semibold uppercase tracking-wider">
+          <p className="jv-faint jv-z2 text-xs font-semibold uppercase tracking-wider">
             Verified Figure
           </p>
-          <SourceBadge sourceType={metric.sourceType} needsReview={metric.needsReview} />
+          <span className="jv-z3">
+            <SourceBadge sourceType={metric.sourceType} needsReview={metric.needsReview} />
+          </span>
         </div>
-        <p className="mt-2 font-mono text-[28px] font-bold leading-tight">
+        <p className="jv-z4 mt-2 font-mono text-[28px] font-bold leading-tight">
           {metric.displayValue}
         </p>
-        <p className="jv-muted mt-1 text-xs">{sourceMeta.desc}</p>
+        <p className="jv-muted jv-z1 mt-1 text-xs">{sourceMeta.desc}</p>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
-          <dt className="jv-faint text-xs">Source</dt>
-          <dd className="m-0 mt-1 font-semibold break-words">{metric.sourceReference}</dd>
+        <div
+          data-jv-3d="sub"
+          className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+        >
+          <dt className="jv-faint jv-z1 text-xs">Source</dt>
+          <dd className="jv-z2 m-0 mt-1 font-semibold break-words">{metric.sourceReference}</dd>
         </div>
-        <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
-          <dt className="jv-faint text-xs">Period / Column</dt>
-          <dd className="m-0 mt-1 font-semibold">
+        <div
+          data-jv-3d="sub"
+          className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+        >
+          <dt className="jv-faint jv-z1 text-xs">Period / Column</dt>
+          <dd className="jv-z2 m-0 mt-1 font-semibold">
             {metric.periodColumn || metric.periodLabel || "Active period"}
           </dd>
         </div>
         {metric.pageNumber !== null && (
-          <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
-            <dt className="jv-faint text-xs">PDF Page</dt>
-            <dd className="m-0 mt-1 font-mono font-bold">Page {metric.pageNumber}</dd>
+          <div
+            data-jv-3d="sub"
+            className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+          >
+            <dt className="jv-faint jv-z1 text-xs">PDF Page</dt>
+            <dd className="jv-z3 m-0 mt-1 font-mono font-bold">Page {metric.pageNumber}</dd>
           </div>
         )}
         {metric.rawValue !== null && (
-          <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
-            <dt className="jv-faint text-xs">Raw Verbatim String</dt>
-            <dd className="m-0 mt-1 font-mono font-bold">{metric.rawValue}</dd>
+          <div
+            data-jv-3d="sub"
+            className="jv-surface-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5"
+          >
+            <dt className="jv-faint jv-z1 text-xs">Raw Verbatim String</dt>
+            <dd className="jv-z3 m-0 mt-1 font-mono font-bold">{metric.rawValue}</dd>
           </div>
         )}
       </dl>

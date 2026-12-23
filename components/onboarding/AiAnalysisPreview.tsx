@@ -15,7 +15,6 @@ import {
   type IngestionJobDTO,
 } from "@/lib/onboarding/ai-types";
 import type { DataSourceDTO, WorkspaceDTO } from "@/lib/onboarding/schema";
-import { formatIntDeterministic } from "@/lib/dashboard/derive-dashboard";
 
 interface AiAnalysisPreviewProps {
   workspaceId: string;
@@ -29,6 +28,18 @@ interface AiAnalysisPreviewProps {
 
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_ATTEMPTS = 45;
+
+function sanitizeStatusCopy(raw: string | null | undefined, fallback: string): string {
+  const text = (raw ?? "").trim();
+  if (!text) return fallback;
+  return text
+    .replace(/\bwith\s+gemini\s+multimodal\b/gi, "from your documents")
+    .replace(/\bwith\s+gemini\s+ai\b/gi, "with Jovix AI")
+    .replace(/\bgemini\s+(?:free\s+tier|api)\b/gi, "AI service")
+    .replace(/\bgemini\b/gi, "Jovix AI")
+    .replace(/\bpython\s+fastapi\b/gi, "Jovix AI")
+    .replace(/\bpython\s+ai\s+engine\b/gi, "Jovix AI engine");
+}
 
 export function AiAnalysisPreview({
   workspaceId,
@@ -206,7 +217,10 @@ export function AiAnalysisPreview({
                 aria-hidden="true"
               />
               <p className="text-sm font-bold text-[#18221E]">
-                {job.statusMessage || "Reading your business documents and profile..."}
+                {sanitizeStatusCopy(
+                  job.statusMessage,
+                  "Reading your business documents and profile..."
+                )}
               </p>
             </div>
             <span className="font-mono text-xs font-bold text-[#134E4A] tabular-nums">
@@ -220,7 +234,7 @@ export function AiAnalysisPreview({
             />
           </div>
           <p className="mt-2.5 text-xs text-[#18221E]/65">
-            Python FastAPI is extracting numbers deterministically and synthesizing your business profile with Gemini AI.
+            Jovix AI is extracting figures and verifying your business profile.
           </p>
         </div>
       )}
@@ -241,7 +255,7 @@ export function AiAnalysisPreview({
                 AI analysis is taking longer than expected
               </p>
               <p className="mt-1 text-[13.5px] leading-relaxed text-[#92400E]/85">
-                Ensure the Python FastAPI server is running, then click Re-analyze with AI to try again.
+                This analysis is taking longer than expected. Click Re-analyze with AI to try again.
               </p>
             </div>
           </div>
@@ -264,8 +278,10 @@ export function AiAnalysisPreview({
                 {job.statusMessage || "AI reading did not complete"}
               </p>
               <p className="mt-1 text-[13.5px] leading-relaxed text-[#9A3412]/85">
-                {job.errorMessage ||
-                  "Make sure the Python FastAPI service is running, then click Re-analyze with AI."}
+                {sanitizeStatusCopy(
+                  job.errorMessage,
+                  "We could not complete the analysis right now. Click Re-analyze with AI to try again."
+                )}
               </p>
             </div>
           </div>
@@ -275,7 +291,7 @@ export function AiAnalysisPreview({
       {/* EMPTY / NOT ANALYZED YET */}
       {!active && !analysis && job?.status !== "failed" && (
         <div className="mt-5 rounded-2xl border border-[#18221E]/10 bg-[#F7F5F0]/70 p-5 text-sm text-[#18221E]/75">
-          Click <strong>Re-analyze with AI</strong> to let Python FastAPI and Gemini read your uploaded documents and business description.
+          Click <strong>Re-analyze with AI</strong> to let Jovix AI read your uploaded documents and business description.
         </div>
       )}
 
@@ -325,25 +341,13 @@ export function AiAnalysisPreview({
               </div>
             )}
 
-          {/* Executive Summary + Readiness Score + Document Diagnostics Pills */}
+          {/* Executive Summary + Readiness Score */}
           <div className="rounded-2xl border border-[#134E4A]/18 bg-[#F7F5F0]/85 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  {analysis.analysis.detectedBusinessType}
-                </span>
-                {analysis.documentDiagnostics?.detectedPeriod && (
-                  <span className="rounded-full border border-[#134E4A]/20 bg-white px-2.5 py-0.5 text-[12px] font-semibold text-[#141D1A]">
-                    Period: {analysis.documentDiagnostics.detectedPeriod}
-                  </span>
-                )}
-                {analysis.documentDiagnostics && analysis.documentDiagnostics.scaleFactor > 1 && (
-                  <span className="rounded-full border border-[#134E4A]/20 bg-white px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#134E4A]">
-                    Scale ×{formatIntDeterministic(analysis.documentDiagnostics.scaleFactor)}
-                  </span>
-                )}
-              </div>
+              <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-wide text-[#134E4A]">
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {analysis.analysis.detectedBusinessType}
+              </span>
               <span className="onb-num text-[14px] font-extrabold text-[#134E4A]">
                 {analysis.completeness
                   ? `Core Coverage: ${analysis.completeness.verifiedCoreCount}/${analysis.completeness.totalCoreCount} (${analysis.completeness.coveragePct}%)`
@@ -367,20 +371,9 @@ export function AiAnalysisPreview({
                     key={`${metric.key}-${idx}`}
                     className="onb-stat-card rounded-2xl border border-[#141D1A]/10 bg-white p-4.5 shadow-2xs"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-[13.5px] font-semibold text-[#141D1A]/68">
-                        {metric.label}
-                      </p>
-                      {metric.sourceType && (
-                        <span className="shrink-0 rounded-full border border-[#134E4A]/15 bg-[#F7F5F0] px-2 py-0.5 text-[10.5px] font-bold uppercase text-[#134E4A]">
-                          {metric.sourceType === "deterministic_derived"
-                            ? "Derived"
-                            : metric.sourceType === "manual_input"
-                              ? "Manual"
-                              : "Verified"}
-                        </span>
-                      )}
-                    </div>
+                    <p className="truncate text-[13.5px] font-semibold text-[#141D1A]/68">
+                      {metric.label}
+                    </p>
                     <p className="onb-num mt-1.5 text-[20px] font-extrabold text-[#141D1A]">
                       {metric.displayValue}
                     </p>

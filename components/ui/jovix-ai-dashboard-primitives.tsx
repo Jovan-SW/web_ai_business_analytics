@@ -51,6 +51,7 @@ import {
 } from "@/lib/dashboard/derive-dashboard";
 import type { FinancialPeriodPointDTO } from "@/lib/onboarding/ai-types";
 import type { CurrencyCode } from "@/lib/onboarding/schema";
+import type { Spatial3DProfile } from "./jovix-spatial-engine";
 
 /* ── Motion Curves (Corbel-inspired fast arrival, calm editorial settle) ── */
 export const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -1042,28 +1043,41 @@ export function LiquidDock({
   );
 }
 
-/* ── Editorial Masked Title ──────────────────────────────────────────────── */
-export function RiseTitle({ text }: { text: string }) {
+/* ── Editorial Masked Title (3D Perspective Character Unfold) ────────────── */
+export function RiseTitle({
+  text,
+  className = "",
+}: {
+  text: string;
+  className?: string;
+}) {
+  const reduce = useReducedMotion();
   const words = text.split(" ");
   let charIdx = 0;
 
   return (
     <h1
       aria-label={text}
-      className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[34px] lg:text-[clamp(30px,2.6vw,38px)]"
+      style={{ perspective: "760px" }}
+      className={`truncate pb-[0.12em] text-[28px] font-bold leading-[1.22] tracking-[-0.03em] sm:text-[34px] lg:text-[clamp(30px,2.6vw,38px)] ${className}`}
     >
       {words.map((word, wi) => (
         <span key={`${text}-${wi}`} aria-hidden="true">
-          <span className="inline-block overflow-hidden pb-[0.06em] align-top -mb-[0.06em]">
+          <span className="inline-block overflow-hidden pb-[0.18em] align-top -mb-[0.18em]">
             {[...word].map((ch, ci) => {
-              const delay = charIdx++ * 0.016;
+              const delay = charIdx++ * 0.015;
               return (
                 <motion.span
                   key={ci}
                   className="inline-block"
-                  initial={{ y: "105%" }}
-                  animate={{ y: 0 }}
-                  transition={{ duration: 0.65, ease: EXPO, delay }}
+                  style={{ transformOrigin: "50% 100%" }}
+                  initial={
+                    reduce
+                      ? { opacity: 1, y: 0, rotateX: 0 }
+                      : { opacity: 0, y: "105%", rotateX: 52 }
+                  }
+                  animate={{ opacity: 1, y: 0, rotateX: 0 }}
+                  transition={{ duration: 0.64, ease: EXPO, delay }}
                 >
                   {ch}
                 </motion.span>
@@ -1077,20 +1091,71 @@ export function RiseTitle({ text }: { text: string }) {
   );
 }
 
-/* ── Staggered Card Arrival ──────────────────────────────────────────────── */
+/* ── Staggered 3D Spatial Card Arrival (Outer Entrance / Inner 3D Surface) ─ */
 export function Land({
   i = 0,
   className = "",
+  wrapperClassName,
+  spatialProfile,
+  enterDir = 1,
+  enterSweep = false,
   children,
   as = "section",
   label,
 }: {
   i?: number;
   className?: string;
+  wrapperClassName?: string;
+  spatialProfile?: Spatial3DProfile;
+  enterDir?: 1 | -1;
+  enterSweep?: boolean;
   children: ReactNode;
   as?: "section" | "div";
   label?: string;
 }) {
+  const reduce = useReducedMotion();
+
+  if (spatialProfile) {
+    const InnerTag = as === "section" ? "section" : "div";
+    const delay = 0.05 + i * 0.055;
+    return (
+      <motion.div
+        className={wrapperClassName}
+        style={{ transformPerspective: 1200, transformOrigin: "50% 85%" }}
+        initial={
+          reduce
+            ? { opacity: 1 }
+            : {
+                opacity: 0,
+                y: 26,
+                rotateX: 9,
+                rotateY: enterDir * -2.6,
+                scale: 0.972,
+              }
+        }
+        animate={{ opacity: 1, y: 0, rotateX: 0, rotateY: 0, scale: 1 }}
+        transition={{ duration: 0.68, ease: EXPO, delay }}
+      >
+        <InnerTag
+          aria-label={label}
+          data-jv-3d={spatialProfile}
+          className={`h-full ${className}`}
+        >
+          {enterSweep && !reduce && (
+            <span
+              aria-hidden="true"
+              className="jv-enter-sweep"
+              style={
+                { "--jv-enter-delay": `${(delay + 0.14).toFixed(2)}s` } as CSSProperties
+              }
+            />
+          )}
+          {children}
+        </InnerTag>
+      </motion.div>
+    );
+  }
+
   const Comp = as === "section" ? motion.section : motion.div;
   return (
     <Comp
@@ -1125,7 +1190,7 @@ function useSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
-/* ── Signature Solid KPI Tile ────────────────────────────────────────────── */
+/* ── Signature 4-Tone Tinted VisionOS Glass KPI Tile ────────────────────── */
 export function KpiTile({
   i,
   tone,
@@ -1149,6 +1214,7 @@ export function KpiTile({
   onMore: () => void;
   children: ReactNode;
 }) {
+  const reduce = useReducedMotion();
   const toneClass =
     tone === "hero"
       ? "jv-tile-hero"
@@ -1157,56 +1223,71 @@ export function KpiTile({
         : tone === "sand"
           ? "jv-tile-sand"
           : "jv-tile-amber";
+  const delay = 0.08 + i * 0.065;
 
   return (
-    <motion.article
-      data-jv-hover="true"
-      className={`jv-tile ${toneClass} grid min-w-0 gap-3 px-5 pb-4 pt-[18px] max-sm:gap-2.5 max-sm:p-3.5`}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.55, ease: SETTLE, delay: 0.16 + i * 0.07 }}
-      whileHover={{ y: -6, scale: 1.018, transition: { duration: 0.28, ease: EXPO } }}
-      whileTap={{ scale: 0.99 }}
+    <motion.div
+      className="h-full min-w-0"
+      style={{ transformPerspective: 1000, transformOrigin: "50% 90%" }}
+      initial={
+        reduce
+          ? { opacity: 1 }
+          : { opacity: 0, y: 24, rotateX: 14, scale: 0.955 }
+      }
+      animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+      transition={{ duration: 0.62, ease: EXPO, delay }}
     >
-      <h2
-        title={tip}
-        className="jv-muted flex items-center gap-1.5 text-[14px] font-semibold max-sm:text-[12.5px]"
+      <article
+        data-jv-3d="hero"
+        className={`jv-tile ${toneClass} flex h-full min-w-0 flex-col gap-2.5 px-5 pb-4 pt-[18px] max-sm:gap-2 max-sm:p-3.5`}
       >
-        <span className="truncate">{label}</span>
-      </h2>
-      <div className="flex items-end justify-between gap-2.5">
-        <div className="grid min-w-0 gap-1.5 max-sm:gap-1">
-          <p className="jv-kpi-val truncate whitespace-nowrap text-[28px] font-bold leading-[1.08] tracking-[-0.028em] sm:text-[32px] max-sm:text-[clamp(19px,5.6vw,25px)]">
+        {!reduce && (
+          <span
+            aria-hidden="true"
+            className="jv-enter-sweep"
+            style={
+              { "--jv-enter-delay": `${(delay + 0.14).toFixed(2)}s` } as CSSProperties
+            }
+          />
+        )}
+        <h2
+          title={tip}
+          className="jv-muted jv-z2 jv-z2-title flex items-center gap-1.5 text-[14px] font-semibold max-sm:text-[12.5px]"
+        >
+          <span className="truncate">{label}</span>
+        </h2>
+        <div className="flex items-end justify-between gap-2.5">
+          <p className="jv-kpi-val jv-z4 min-w-0 truncate whitespace-nowrap text-[28px] font-bold leading-[1.08] tracking-[-0.028em] sm:text-[32px] max-sm:text-[clamp(19px,5.6vw,25px)]">
             {value === null ? (
               "—"
             ) : (
-              <SlotCount value={value} format={format} delay={0.22 + i * 0.07} />
+              <SlotCount value={value} format={format} delay={0.18 + i * 0.07} />
             )}
           </p>
-          <div className="jv-faint flex flex-wrap items-center gap-1.5 text-[13px] max-sm:text-[11.5px]">
-            {subline}
+          <div
+            className="jv-z3 jv-z3-glow flex h-[50px] w-[78px] flex-none items-end justify-end max-sm:hidden"
+            aria-hidden="true"
+          >
+            {children}
           </div>
         </div>
-        <div
-          className="flex h-11 w-[78px] flex-none items-end justify-end max-sm:hidden"
-          aria-hidden="true"
-        >
-          {children}
+        <div className="jv-faint jv-z3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] leading-snug break-words [overflow-wrap:anywhere] max-sm:text-[11.5px]">
+          {subline}
         </div>
-      </div>
-      <button
-        type="button"
-        onClick={onMore}
-        className="jv-muted jv-kpi-cta inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:min-h-[36px] max-sm:pt-2 max-sm:text-[12px]"
-      >
-        <span className="truncate">{moreLabel}</span>
-        <ArrowRight
-          size={13}
-          aria-hidden="true"
-          className="jv-kpi-cta-arrow shrink-0 opacity-70"
-        />
-      </button>
-    </motion.article>
+        <button
+          type="button"
+          onClick={onMore}
+          className="jv-muted jv-kpi-cta jv-z3 mt-auto inline-flex w-full items-center justify-between gap-1.5 border-t border-dashed border-[var(--jv-line-2)] pt-2.5 text-left text-[13.5px] font-semibold underline decoration-[var(--jv-line-2)] underline-offset-[3px] transition-colors hover:text-[var(--jv-text)] hover:decoration-current max-sm:min-h-[36px] max-sm:pt-2 max-sm:text-[12px]"
+        >
+          <span className="truncate">{moreLabel}</span>
+          <ArrowRight
+            size={13}
+            aria-hidden="true"
+            className="jv-kpi-cta-arrow shrink-0 opacity-70"
+          />
+        </button>
+      </article>
+    </motion.div>
   );
 }
 
@@ -1241,18 +1322,22 @@ export function MiniBars({
           className="jv-well relative w-[13px] overflow-hidden rounded-none"
         >
           <motion.span
-            className="jv-mini-bar-fill absolute inset-0 rounded-none"
-            style={
-              {
-                background:
-                  idx === 0 ? "var(--jv-primary)" : "var(--jv-c2)",
-                "--jv-idx": idx,
-              } as CSSProperties
-            }
+            className="absolute inset-0 rounded-none"
             initial={{ y: "100%" }}
             animate={{ y: `${fillY(v * 0.94, max)}%` }}
             transition={{ duration: 0.95, ease: EXPO, delay: delay + idx * 0.08 }}
-          />
+          >
+            <span
+              className="jv-mini-bar-fill block h-full w-full rounded-none"
+              style={
+                {
+                  background:
+                    idx === 0 ? "var(--jv-primary)" : "var(--jv-c2)",
+                  "--jv-idx": idx,
+                } as CSSProperties
+              }
+            />
+          </motion.span>
         </span>
       ))}
     </span>
@@ -1269,29 +1354,96 @@ export function MiniSpark({
   delay?: number;
 }) {
   const id = useId().replace(/:/g, "");
-  // Only draw a multi-point sparkline when 2+ real historical periods exist
+  // Single-period grounded SVG retention meter with live pulsing beacon (zero invented history)
   if (values.length < 2) {
+    const isNeg = ratioPct !== null && ratioPct !== undefined && ratioPct < 0;
     const share =
       ratioPct !== null && ratioPct !== undefined
-        ? Math.max(0, Math.min(100, Math.abs(ratioPct)))
-        : 0;
+        ? Math.max(8, Math.min(100, Math.abs(ratioPct)))
+        : 24;
+    const endX = round2(4 + (share / 100) * 68);
+    const startY = isNeg ? 14 : 30;
+    const endY = isNeg ? 30 : round2(30 - (share / 100) * 18);
+    const strokeCol = isNeg ? "var(--jv-down)" : "var(--jv-c1)";
+    const singlePath = `M4 ${startY} L${endX} ${endY}`;
+
     return (
-      <span className="flex h-[40px] w-[74px] flex-col justify-end gap-1.5">
-        <span className="jv-well relative h-2.5 w-full overflow-hidden rounded-none">
-          <motion.span
-            className="jv-mini-bar-fill absolute inset-y-0 left-0 rounded-none"
-            style={{
-              background:
-                ratioPct !== null && ratioPct !== undefined && ratioPct < 0
-                  ? "var(--jv-down)"
-                  : "var(--jv-c1)",
-            }}
-            initial={{ width: "0%" }}
-            animate={{ width: `${share}%` }}
-            transition={{ duration: 0.9, ease: EXPO, delay }}
-          />
-        </span>
-      </span>
+      <svg viewBox="0 0 78 40" className="jv-mini-spark h-10 w-[78px] overflow-visible">
+        <defs>
+          <linearGradient id={`${id}spark1`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" style={{ stopColor: strokeCol, stopOpacity: 0.24 }} />
+            <stop offset="1" style={{ stopColor: strokeCol, stopOpacity: 0 }} />
+          </linearGradient>
+        </defs>
+        <line
+          x1={4}
+          y1={34}
+          x2={74}
+          y2={34}
+          stroke="var(--jv-well)"
+          strokeWidth={2}
+        />
+        <motion.path
+          d={`${singlePath} L${endX} 34 L4 34 Z`}
+          fill={`url(#${id}spark1)`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.65, delay: delay + 0.35 }}
+        />
+        <motion.path
+          d={singlePath}
+          fill="none"
+          stroke={strokeCol}
+          strokeWidth={3.2}
+          strokeLinecap="square"
+          opacity={0.2}
+          transform="translate(0, 4)"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.95, ease: IN_OUT, delay }}
+        />
+        <motion.path
+          d={singlePath}
+          fill="none"
+          stroke={strokeCol}
+          strokeWidth={2.2}
+          strokeLinecap="square"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.95, ease: IN_OUT, delay }}
+        />
+        <path
+          d={singlePath}
+          pathLength={100}
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          className="jv-mini-spark-comet"
+          style={{ filter: `drop-shadow(0 0 4px ${strokeCol})` }}
+        />
+        <circle
+          cx={endX}
+          cy={endY}
+          r={6}
+          fill="none"
+          stroke={strokeCol}
+          strokeWidth={1.6}
+          className="jv-mini-spark-pulse"
+        />
+        <motion.rect
+          x={round2(endX - 3)}
+          y={round2(endY - 3)}
+          width={6}
+          height={6}
+          fill="var(--jv-surface)"
+          stroke={strokeCol}
+          strokeWidth={2}
+          initial={{ scale: 0 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 0.45, ease: SETTLE, delay: delay + 0.8 }}
+        />
+      </svg>
     );
   }
 
@@ -1326,6 +1478,19 @@ export function MiniSpark({
         d={line}
         fill="none"
         stroke="var(--jv-c1)"
+        strokeWidth={3.2}
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+        opacity={0.2}
+        transform="translate(0, 4)"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 1.15, ease: IN_OUT, delay }}
+      />
+      <motion.path
+        d={line}
+        fill="none"
+        stroke="var(--jv-c1)"
         strokeWidth={2.2}
         strokeLinecap="square"
         strokeLinejoin="miter"
@@ -1333,14 +1498,24 @@ export function MiniSpark({
         animate={{ pathLength: 1 }}
         transition={{ duration: 1.15, ease: IN_OUT, delay }}
       />
+      <path
+        d={line}
+        pathLength={100}
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        className="jv-mini-spark-comet"
+        style={{ filter: "drop-shadow(0 0 4px var(--jv-c1))" }}
+      />
       <circle
         cx={round2(end[0])}
         cy={round2(end[1])}
-        r={5.8}
+        r={6}
         fill="none"
         stroke="var(--jv-c1)"
-        strokeWidth={1.5}
-        className="jv-mini-spark-pulse opacity-0"
+        strokeWidth={1.6}
+        className="jv-mini-spark-pulse"
       />
       <motion.rect
         x={round2(end[0] - 3)}
@@ -1366,33 +1541,68 @@ export function MiniRing({
   delay?: number;
 }) {
   const clamped = Math.max(0, Math.min(1, share));
+  const pct = Math.round(clamped * 100);
   return (
-    <span className="jv-mini-ring-wrap relative h-[46px] w-[46px]">
-      <svg viewBox="0 0 44 44" className="h-full w-full -rotate-90">
+    <span className="jv-mini-ring-wrap relative inline-flex h-[50px] w-[50px] shrink-0 items-center justify-center">
+      <svg viewBox="0 0 50 50" className="block h-full w-full overflow-visible">
+        {/* Recessed 3D depth ring shadow */}
         <circle
-          cx="22"
-          cy="22"
-          r="17"
+          cx="25"
+          cy="27"
+          r="20.5"
           fill="none"
-          strokeWidth={5}
-          stroke="var(--jv-well)"
+          strokeWidth={4.4}
+          stroke="rgba(0,0,0,0.14)"
         />
-        <motion.circle
-          cx="22"
-          cy="22"
-          r="17"
-          fill="none"
-          strokeWidth={5}
-          stroke="var(--jv-c1)"
-          strokeLinecap="butt"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: clamped }}
-          transition={{ duration: 1.25, ease: IN_OUT, delay }}
+        {/* Subtle frosted inner disc keeps percentage crisp & centered inside the ring */}
+        <circle
+          cx="25"
+          cy="25"
+          r="16.5"
+          fill="var(--jv-surface)"
+          fillOpacity="0.48"
         />
+        <g className="-rotate-90 origin-center">
+          <circle
+            cx="25"
+            cy="25"
+            r="20.5"
+            fill="none"
+            strokeWidth={4}
+            stroke="var(--jv-well)"
+          />
+          <motion.circle
+            cx="25"
+            cy="25"
+            r="20.5"
+            fill="none"
+            strokeWidth={4}
+            stroke="var(--jv-c1)"
+            strokeLinecap="butt"
+            initial={{ pathLength: 0 }}
+            animate={{ pathLength: clamped }}
+            transition={{ duration: 1.25, ease: IN_OUT, delay }}
+          />
+        </g>
+        {/* Ambient living luminous orbital glint along the 3D ring centerline */}
+        <g className="jv-mini-ring-orbit">
+          <circle
+            cx="25"
+            cy="4.5"
+            r="2.4"
+            fill="var(--jv-c1)"
+            style={{ filter: "drop-shadow(0 0 4px var(--jv-c1))" }}
+          />
+          <circle cx="25" cy="4.5" r="1" fill="#FFFFFF" />
+        </g>
       </svg>
-      <b className="absolute inset-0 grid place-items-center text-[11px] font-bold">
+      <b
+        className={`pointer-events-none absolute inset-0 flex items-center justify-center font-mono font-bold leading-none tracking-[-0.04em] tabular-nums ${
+          pct >= 100 ? "text-[9px]" : "text-[10px]"
+        }`}
+      >
         <Count
-          value={clamped * 100}
+          value={pct}
           format={(n) => `${Math.round(n)}%`}
           duration={1.25}
           delay={delay}
@@ -1433,18 +1643,22 @@ export function Equaliser({
             className="jv-well relative w-[5.5px] overflow-hidden rounded-none"
           >
             <motion.span
-              className="jv-eq-fill absolute inset-0 rounded-none"
-              style={
-                {
-                  background: isDone ? "var(--jv-c3)" : "var(--jv-c2)",
-                  opacity: checkpoints ? (isDone ? 1 : 0.38) : 1,
-                  "--jv-idx": i,
-                } as CSSProperties
-              }
+              className="absolute inset-0 rounded-none"
               initial={{ y: "100%" }}
               animate={{ y: `${fillY(v, 1)}%` }}
               transition={{ duration: 0.85, ease: EXPO, delay: delay + i * 0.04 }}
-            />
+            >
+              <span
+                className="jv-eq-fill block h-full w-full rounded-none"
+                style={
+                  {
+                    background: isDone ? "var(--jv-c3)" : "var(--jv-c2)",
+                    opacity: checkpoints ? (isDone ? 1 : 0.38) : 1,
+                    "--jv-idx": i,
+                  } as CSSProperties
+                }
+              />
+            </motion.span>
           </span>
         );
       })}
@@ -1512,7 +1726,7 @@ export function PerformanceGauge({
   });
 
   return (
-    <div className="jv-gauge-wrap relative mx-auto mt-1 w-full max-w-[280px] max-sm:max-w-[248px]">
+    <div className="jv-gauge-wrap jv-z3 jv-z3-glow relative mx-auto mt-1 w-full max-w-[280px] max-sm:max-w-[248px]">
       <svg
         viewBox="0 0 240 136"
         className="block h-auto w-full overflow-visible"
@@ -1537,13 +1751,27 @@ export function PerformanceGauge({
               stroke="var(--jv-primary)"
               strokeWidth={2}
               strokeLinecap="round"
-              style={{
-                opacity: i <= litIdx ? 0.88 : 0.16,
-                transition: "opacity .25s",
-              }}
+              data-lit={i <= litIdx ? "true" : "false"}
+              className="jv-gauge-tick"
+              style={
+                {
+                  opacity: i <= litIdx ? 0.88 : 0.16,
+                  transition: "opacity .25s",
+                  "--jv-tick-i": i,
+                } as CSSProperties
+              }
             />
           ))}
         </g>
+        {/* Layered 3D Extruded Gauge Depth Wall */}
+        <path
+          d={GAUGE_ARC}
+          fill="none"
+          stroke="rgba(0,0,0,0.44)"
+          strokeWidth={18}
+          strokeLinecap="butt"
+          transform="translate(0, 6.5)"
+        />
         <path
           d={GAUGE_ARC}
           fill="none"
@@ -1554,32 +1782,67 @@ export function PerformanceGauge({
         <motion.path
           d={GAUGE_ARC}
           fill="none"
+          stroke="rgba(0,0,0,0.38)"
+          strokeWidth={16}
+          strokeLinecap="butt"
+          transform="translate(0, 3.2)"
+          style={{ pathLength: pathLen }}
+        />
+        <motion.path
+          d={GAUGE_ARC}
+          fill="none"
           stroke={`url(#${id}gauge)`}
           strokeWidth={16}
           strokeLinecap="butt"
           className="jv-gauge-arc"
           style={{ pathLength: pathLen }}
         />
+        {/* Specular 3D glass rim glint along the gauge arc */}
+        <motion.path
+          d={GAUGE_ARC}
+          fill="none"
+          stroke="rgba(255,255,255,0.44)"
+          strokeWidth={2.2}
+          strokeLinecap="butt"
+          transform="translate(0, -6.5)"
+          style={{ pathLength: pathLen }}
+        />
+        {/* Ambient breathing halo on 3D dial sphere */}
         <motion.circle
-          r={10}
+          r={15}
+          cx={knobX}
+          cy={knobY}
+          fill="var(--jv-primary)"
+          className="jv-gauge-knob-halo"
+        />
+        <motion.circle
+          r={10.5}
           cx={knobX}
           cy={knobY}
           fill="var(--jv-surface)"
           stroke="var(--jv-primary)"
           strokeWidth={3}
         />
-        <motion.circle r={4} cx={knobX} cy={knobY} fill="var(--jv-primary)" />
+        <motion.circle r={4.2} cx={knobX} cy={knobY} fill="var(--jv-primary)" />
+        <motion.circle
+          r={2}
+          cx={knobX}
+          cy={knobY}
+          fill="#FFFFFF"
+          opacity={0.8}
+          transform="translate(-2.4, -2.4)"
+        />
       </svg>
       <div className="absolute inset-x-0 bottom-0 grid justify-items-center gap-0.5">
         <p className="flex items-center gap-2">
-          <motion.b className="jv-gauge-score text-[40px] font-bold leading-none tracking-[-0.035em] max-sm:text-[34px]">
+          <motion.b className="jv-gauge-score jv-z4 jv-z4-center text-[40px] font-bold leading-none tracking-[-0.035em] max-sm:text-[34px]">
             {displayScore}
           </motion.b>
-          <span className={`jv-delta ${positive ? "" : "is-down"}`}>
+          <span className={`jv-delta jv-z3 ${positive ? "" : "is-down"}`}>
             {badgeText}
           </span>
         </p>
-        <small className="jv-faint text-[13px]">of 100 points</small>
+        <small className="jv-faint jv-z1 text-[13px]">of 100 points</small>
       </div>
     </div>
   );
@@ -1851,13 +2114,13 @@ export function RealFinancialChart({
     <div className="jv-chart-wrap">
       <header className="mb-4 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
             {titleText}
           </h2>
-          <p className="jv-faint text-[13.5px]">{subtitleText}</p>
+          <p className="jv-faint jv-z1 text-[13.5px]">{subtitleText}</p>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
+        <div className="jv-z3 ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
           {activeMode === "periods" && (
             <Segmented
               small
@@ -1935,9 +2198,10 @@ export function RealFinancialChart({
             </motion.div>
           )}
 
-          {/* Boxy (Kotak) Bars + gliding solid square lens */}
+          {/* Boxy (Kotak) 3D Glass Prism Bars + gliding solid square lens */}
           <div
             ref={colsRef}
+            data-jv-3d-damp="plot"
             role="group"
             aria-label={`${titleText}. Tap or use arrow keys to inspect each figure.`}
             className="jv-chart-plot-box absolute inset-y-0 left-[58px] right-0 grid max-sm:left-[46px]"
@@ -1960,9 +2224,9 @@ export function RealFinancialChart({
               setCapKey((k) => k + 1);
             }}
           >
-            {/* Gliding active square lens bar */}
+            {/* Gliding active 3D extruded glass prism bar */}
             <motion.div
-              className="pointer-events-none absolute inset-y-0 left-0 z-[1] flex justify-center"
+              className="pointer-events-none absolute inset-y-0 left-0 z-[2] flex justify-center"
               style={{ width: `calc(100% / ${bars.length})` }}
               initial={{ x: "0%", opacity: 0 }}
               animate={{ x: `${safeShown * 100}%`, opacity: 1 }}
@@ -1972,19 +2236,24 @@ export function RealFinancialChart({
               }}
               aria-hidden="true"
             >
-              <span
-                className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-none`}
-              >
+              <span className={`relative h-full ${barMaxWidthClass} overflow-visible rounded-none`}>
                 <motion.span
-                  className="jv-lens jv-box-lens absolute inset-0 rounded-none"
-                  initial={{ y: "100%" }}
-                  animate={{ y: `${fillY(activeMagnitude, axisTop)}%` }}
+                  className="jv-lens jv-box-lens absolute inset-x-0 bottom-0 overflow-visible rounded-none"
+                  initial={{ height: "0%" }}
+                  animate={{ height: `${round2(100 - fillY(activeMagnitude, axisTop))}%` }}
                   transition={
                     entered
                       ? { duration: 0.45, ease: EXPO }
                       : { duration: 0.7, ease: EXPO, delay: 0.75 }
                   }
                 >
+                  <span aria-hidden="true" className="jv-box-lens-scan-clip" />
+                  {activeMagnitude > 0 && (
+                    <>
+                      <span aria-hidden="true" className="jv-bar-3d-roof" />
+                      <span aria-hidden="true" className="jv-bar-3d-side" />
+                    </>
+                  )}
                   <motion.span
                     key={capKey}
                     className="absolute inset-x-[12%] top-[4px] h-[4px] rounded-none bg-white shadow-[0_0_12px_rgba(255,255,255,.9)]"
@@ -1996,47 +2265,57 @@ export function RealFinancialChart({
               </span>
             </motion.div>
 
-            {/* Hatched real-figure boxy (kotak) bars */}
-            {bars.map((bar, i) => (
-              <button
-                key={bar.id}
-                ref={(el) => {
-                  btns.current[i] = el;
-                }}
-                type="button"
-                tabIndex={i === safePinned ? 0 : -1}
-                data-active={i === safeShown ? "true" : "false"}
-                aria-label={`${bar.label}: ${formatMoneyFull(bar.value, currency)}`}
-                onFocus={() => setShown(i)}
-                onBlur={() => setShown(safePinned)}
-                onKeyDown={onKey(i)}
-                className="jv-chart-col-btn group relative flex h-full justify-center rounded-none focus-visible:outline-offset-[-2px]"
-              >
-                <span
-                  className={`relative h-full ${barMaxWidthClass} overflow-hidden rounded-none`}
+            {/* Hatched real-figure 3D extruded glass prism bars */}
+            {bars.map((bar, i) => {
+              const barHeightPct = round2(100 - fillY(Math.abs(bar.value), axisTop));
+              return (
+                <button
+                  key={bar.id}
+                  ref={(el) => {
+                    btns.current[i] = el;
+                  }}
+                  type="button"
+                  tabIndex={i === safePinned ? 0 : -1}
+                  data-active={i === safeShown ? "true" : "false"}
+                  aria-label={`${bar.label}: ${formatMoneyFull(bar.value, currency)}`}
+                  onFocus={() => setShown(i)}
+                  onBlur={() => setShown(safePinned)}
+                  onKeyDown={onKey(i)}
+                  className="jv-chart-col-btn group relative flex h-full justify-center rounded-none focus-visible:outline-offset-[-2px]"
                 >
-                  <motion.span
-                    className="jv-hatch jv-box-bar absolute inset-0 rounded-none"
-                    initial={{ y: "100%" }}
-                    animate={{ y: `${fillY(Math.abs(bar.value), axisTop)}%` }}
-                    transition={{
-                      duration: entered ? 0.55 : 0.85,
-                      ease: EXPO,
-                      delay: (entered ? 0.03 : 0.3) + i * 0.04,
-                    }}
-                  />
-                </span>
-                <span
-                  className={`absolute -bottom-[26px] max-w-full truncate px-1 text-[12.5px] transition-all duration-200 max-sm:-bottom-[24px] max-sm:px-0.5 max-sm:text-[11px] ${
-                    i === safeShown
-                      ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
-                      : "jv-faint group-hover:text-[var(--jv-text)]"
-                  }`}
-                >
-                  {bar.shortLabel}
-                </span>
-              </button>
-            ))}
+                  <span
+                    className={`relative h-full ${barMaxWidthClass} overflow-visible rounded-none`}
+                  >
+                    <motion.span
+                      className="jv-hatch jv-box-bar absolute inset-x-0 bottom-0 overflow-visible rounded-none"
+                      initial={{ height: "0%" }}
+                      animate={{ height: `${barHeightPct}%` }}
+                      transition={{
+                        duration: entered ? 0.55 : 0.85,
+                        ease: EXPO,
+                        delay: (entered ? 0.03 : 0.3) + i * 0.04,
+                      }}
+                    >
+                      {barHeightPct > 2 && (
+                        <>
+                          <span aria-hidden="true" className="jv-bar-3d-roof jv-bar-3d-roof-hatch" />
+                          <span aria-hidden="true" className="jv-bar-3d-side jv-bar-3d-side-hatch" />
+                        </>
+                      )}
+                    </motion.span>
+                  </span>
+                  <span
+                    className={`absolute -bottom-[26px] max-w-full truncate px-1 text-[12.5px] transition-all duration-200 max-sm:-bottom-[24px] max-sm:px-0.5 max-sm:text-[11px] ${
+                      i === safeShown
+                        ? "scale-105 font-bold text-[var(--jv-primary-ink)]"
+                        : "jv-faint group-hover:text-[var(--jv-text)]"
+                    }`}
+                  >
+                    {bar.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
 
             {/* Riding boxy tooltip */}
             <motion.div
@@ -2058,7 +2337,7 @@ export function RealFinancialChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-chart-tip-box absolute left-1/2 top-0 min-w-[196px] max-w-[244px] rounded-[4px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[156px] max-sm:max-w-[196px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
+                className="jv-tip jv-chart-tip-box jv-z4-hud absolute left-1/2 top-0 min-w-[196px] max-w-[244px] rounded-[4px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[156px] max-sm:max-w-[196px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
                 initial={false}
                 animate={{
                   x: `-${15 + (safeShown / Math.max(1, bars.length - 1)) * 70}%`,
@@ -2209,14 +2488,14 @@ export function AllocationDonut({
   return (
     <div className="jv-donut-wrap">
       <header className="mb-3.5 flex min-h-8 items-center justify-between gap-2">
-        <h2 className="text-[17px] font-bold">
+        <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
           {title}
         </h2>
       </header>
       <div className="grid grid-cols-[minmax(0,1fr)_168px] items-center gap-4 max-sm:grid-cols-1 max-sm:gap-5">
         <div className="min-w-0">
           <div className="max-sm:text-center">
-            <p className="truncate text-[28px] font-bold leading-[1.08] tracking-[-0.025em] sm:text-[32px] max-sm:text-[26px]">
+            <p className="jv-z4 truncate text-[28px] font-bold leading-[1.08] tracking-[-0.025em] sm:text-[32px] max-sm:text-[26px]">
               <Count
                 value={total}
                 format={(n) => formatMoneyShort(n, currency)}
@@ -2224,10 +2503,10 @@ export function AllocationDonut({
                 delay={0.3}
               />
             </p>
-            <p className="jv-faint mt-1 text-[13.5px]">Total tracked</p>
+            <p className="jv-faint jv-z1 mt-1 text-[13.5px]">Total tracked</p>
           </div>
 
-          <ul className="m-0 mt-3.5 grid list-none gap-1 p-0 max-sm:gap-1.5">
+          <ul className="jv-z3 m-0 mt-3.5 grid list-none gap-1 p-0 max-sm:gap-1.5">
             {segments.map((seg, idx) => {
               const pctShare = Math.round((seg.value / total) * 100);
               return (
@@ -2264,13 +2543,74 @@ export function AllocationDonut({
           </ul>
         </div>
 
-        <div className="relative aspect-square w-[164px] max-sm:row-start-1 max-sm:w-[156px] max-sm:justify-self-center">
+        <div className="jv-z3 jv-donut-3d-stage relative aspect-square w-[164px] max-sm:row-start-1 max-sm:w-[156px] max-sm:justify-self-center">
           <svg
-            viewBox="0 0 160 160"
+            viewBox="0 0 160 168"
             className="jv-donut-svg block h-full w-full overflow-visible"
             role="img"
             aria-label={`${title} breakdown`}
           >
+            {/* 3D Extruded Cylinder Base Shadow & Depth Walls */}
+            <circle
+              cx="80"
+              cy="90"
+              r="62"
+              fill="none"
+              stroke="rgba(0,0,0,0.18)"
+              strokeWidth={22}
+            />
+            <circle
+              cx="80"
+              cy="84"
+              r="62"
+              fill="none"
+              stroke="var(--jv-well)"
+              strokeWidth={20}
+            />
+            {[7.5, 5, 2.5].map((dy, layerIdx) => (
+              <g key={`wall-${dy}`} transform={`translate(0, ${dy})`} aria-hidden="true">
+                {arcs.map((arc, idx) => (
+                  <motion.circle
+                    key={`w-${layerIdx}-${idx}`}
+                    cx="80"
+                    cy="80"
+                    r="62"
+                    fill="none"
+                    strokeWidth={focus === idx ? 23 : 20}
+                    stroke={colorVars[idx % colorVars.length]}
+                    initial={{ pathLength: 0, rotate: -90 }}
+                    animate={{
+                      pathLength: Math.max(0, arc.len - DONUT_GAP) / 100,
+                      rotate: -90 + (arc.start + DONUT_GAP / 2) * 3.6,
+                      opacity:
+                        (focus < 0 || focus === idx ? 1 : 0.16) *
+                        (layerIdx === 0 ? 0.24 : layerIdx === 1 ? 0.36 : 0.52),
+                      scale: focus === idx ? 1.07 : 1,
+                    }}
+                    transition={{
+                      pathLength: {
+                        duration: entered ? 0.75 : 1.05,
+                        ease: IN_OUT,
+                        delay: entered ? 0.05 : 0.55 + idx * 0.14,
+                      },
+                      rotate: {
+                        duration: entered ? 0.75 : 1.05,
+                        ease: IN_OUT,
+                        delay: entered ? 0.05 : 0.55 + idx * 0.14,
+                      },
+                      default: { duration: 0.3, ease: EXPO },
+                    }}
+                    style={{
+                      originX: "50%",
+                      originY: "50%",
+                      filter: "brightness(0.55)",
+                    }}
+                  />
+                ))}
+              </g>
+            ))}
+
+            {/* Top Glossy Interactive 3D Donut Ring */}
             <circle
               cx="80"
               cy="80"
@@ -2296,7 +2636,8 @@ export function AllocationDonut({
                   pathLength: Math.max(0, arc.len - DONUT_GAP) / 100,
                   rotate: -90 + (arc.start + DONUT_GAP / 2) * 3.6,
                   opacity: focus < 0 || focus === idx ? 1 : 0.28,
-                  scale: focus === idx ? 1.07 : 1,
+                  scale: focus === idx ? 1.075 : 1,
+                  y: focus === idx ? -5 : 0,
                 }}
                 transition={{
                   pathLength: {
@@ -2316,21 +2657,21 @@ export function AllocationDonut({
                   originY: "50%",
                   filter:
                     focus === idx
-                      ? "drop-shadow(0 0 10px color-mix(in srgb, var(--jv-primary) 55%, transparent))"
+                      ? "drop-shadow(0 6px 12px color-mix(in srgb, var(--jv-primary) 58%, transparent))"
                       : undefined,
                 }}
               />
             ))}
           </svg>
-          <div className="pointer-events-none absolute inset-0 grid place-content-center px-5 text-center">
-            <b className="text-[28px] font-bold leading-[1.1] tracking-[-0.03em]">
+          <div className="pointer-events-none absolute inset-0 grid place-content-center px-5 pb-2 text-center">
+            <b className="jv-z4 jv-z4-center text-[28px] font-bold leading-[1.1] tracking-[-0.03em]">
               <Count
                 value={activeSeg ? (activeSeg.value / total) * 100 : 0}
                 format={(n) => `${Math.round(n)}%`}
                 duration={0.55}
               />
             </b>
-            <small className="jv-faint mt-0.5 line-clamp-2 text-[12.5px] leading-tight">
+            <small className="jv-faint jv-z1 mt-0.5 line-clamp-2 text-[12.5px] leading-tight">
               {activeSeg?.label}
             </small>
           </div>
@@ -2407,9 +2748,10 @@ export function Sheet({
           />
           <motion.div
             className="jv-float jv-sheet-panel relative z-10 m-2.5 flex h-[calc(100%-20px)] w-[min(520px,calc(100vw-20px))] flex-col overflow-hidden rounded-[26px] max-sm:m-0 max-sm:h-auto max-sm:max-h-[90dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-[26px]"
-            initial={isMobileSheet ? { y: "100%" } : { x: "106%" }}
-            animate={{ x: 0, y: 0 }}
-            exit={isMobileSheet ? { y: "100%" } : { x: "106%" }}
+            style={{ transformPerspective: 1400, transformOrigin: "right center" }}
+            initial={isMobileSheet ? { y: "100%" } : { x: "106%", rotateY: -6 }}
+            animate={{ x: 0, y: 0, rotateY: 0 }}
+            exit={isMobileSheet ? { y: "100%" } : { x: "106%", rotateY: -4 }}
             transition={{ duration: 0.45, ease: EXPO }}
           >
             <div
@@ -2488,46 +2830,63 @@ export function PalettePicker({
   value: JovixPalette;
   onChange: (p: JovixPalette) => void;
 }) {
+  const reduce = useReducedMotion();
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {PALETTE_SWATCHES.map((p) => {
+      {PALETTE_SWATCHES.map((p, idx) => {
         const active = p.id === value;
         return (
-          <button
+          <motion.div
             key={p.id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(p.id)}
-            data-jv-hover="true"
-            style={
-              {
-                borderColor: active ? "var(--jv-primary)" : "var(--jv-line)",
-              } as CSSProperties
+            className="h-full min-w-0"
+            style={{ transformPerspective: 900, transformOrigin: "50% 88%" }}
+            initial={
+              reduce
+                ? { opacity: 1 }
+                : { opacity: 0, y: 16, rotateX: 14, scale: 0.95 }
             }
-            className={`jv-picker-card flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left max-sm:min-h-[64px] max-sm:px-4 max-sm:py-3.5 ${
-              active
-                ? "is-active bg-[var(--jv-primary-soft)] shadow-xs"
-                : "bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
-            }`}
+            animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+            transition={{ duration: 0.48, delay: 0.16 + idx * 0.065, ease: EXPO }}
           >
-            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-            <span aria-hidden="true" className="jv-fx-layer jv-picker-rail" />
-            <div className="min-w-0">
-              <p className="jv-picker-name text-[15px] font-bold">{p.name}</p>
-              <p className="jv-faint mt-0.5 text-[13px]">{p.desc}</p>
-            </div>
-            <span className="jv-palette-dots flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
-              {p.swatches.map((hex, sIdx) => (
-                <i
-                  key={hex}
-                  className="jv-palette-dot h-6 w-6 rounded-full border-2 border-white shadow-xs"
-                  style={
-                    { background: hex, "--jv-idx": sIdx } as CSSProperties
-                  }
-                />
-              ))}
-            </span>
-          </button>
+            <button
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(p.id)}
+              data-jv-3d="sub"
+              style={
+                {
+                  borderColor: active ? "var(--jv-primary)" : "var(--jv-line)",
+                } as CSSProperties
+              }
+              className={`jv-picker-card flex h-full w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left max-sm:min-h-[64px] max-sm:px-4 max-sm:py-3.5 ${
+                active
+                  ? "is-active bg-[var(--jv-primary-soft)] shadow-xs"
+                  : "bg-[var(--jv-glass-2)] hover:bg-[var(--jv-glass-3)]"
+              }`}
+            >
+              <span aria-hidden="true" className="jv-fx-layer jv-picker-rail" />
+              <div className="min-w-0">
+                <p className="jv-picker-name jv-z4 max-w-full truncate text-[15px] font-bold">
+                  {p.name}
+                </p>
+                <p className="jv-faint jv-z1 mt-0.5 text-[13px]">{p.desc}</p>
+              </div>
+              <span
+                className="jv-palette-dots jv-z3 flex shrink-0 items-center -space-x-1.5"
+                aria-hidden="true"
+              >
+                {p.swatches.map((hex, sIdx) => (
+                  <i
+                    key={hex}
+                    className="jv-palette-dot jv-palette-dot-3d h-6 w-6 rounded-full border-2 border-white/90"
+                    style={
+                      { background: hex, "--jv-idx": sIdx } as CSSProperties
+                    }
+                  />
+                ))}
+              </span>
+            </button>
+          </motion.div>
         );
       })}
     </div>
@@ -2914,13 +3273,13 @@ export function RealFinancialLineChart({
     >
       <header className="mb-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">
         <div className="min-w-0">
-          <h2 className="text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
             {titleText}
           </h2>
-          <p className="jv-faint text-[13.5px]">{subtitleText}</p>
+          <p className="jv-faint jv-z1 text-[13.5px]">{subtitleText}</p>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
+        <div className="jv-z3 ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full max-sm:[&>div]:w-full">
           {activeMode === "periods" && (
             <Segmented
               small
@@ -2953,7 +3312,7 @@ export function RealFinancialLineChart({
 
       {/* Interactive Series Legend Strip (when multi-line Compare All is active) */}
       {seriesList.length > 1 && (
-        <div className="mb-2.5 flex flex-wrap items-center gap-1.5 max-sm:gap-2">
+        <div className="jv-z3 mb-2.5 flex flex-wrap items-center gap-1.5 max-sm:gap-2">
           {seriesList.map((s) => {
             const focused = hoveredSeries === s.key;
             const dimmed = hoveredSeries !== null && !focused;
@@ -3017,6 +3376,7 @@ export function RealFinancialLineChart({
           {/* Interactive SVG Spline Surface */}
           <div
             ref={plotRef}
+            data-jv-3d-damp="plot"
             role="slider"
             tabIndex={0}
             aria-label={`${titleText}. Hover, tap, or use arrow keys to inspect data points.`}
@@ -3152,6 +3512,45 @@ export function RealFinancialLineChart({
                         transition={{ duration: 0.45 }}
                       />
                     )}
+                    {/* Layered 3D Extruded Ribbon Depth + Floating Ground Shadow under primary spline */}
+                    {isFocused && (
+                      <>
+                        <motion.path
+                          d={linePath}
+                          fill="none"
+                          stroke={s.color}
+                          strokeWidth={5.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity={isChartHovered ? 0.22 : 0.14}
+                          transform="translate(0, 9.5)"
+                          initial={{ pathLength: reduce ? 1 : 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{
+                            duration: 0.95,
+                            ease: EXPO,
+                            delay: sIdx * 0.1,
+                          }}
+                        />
+                        <motion.path
+                          d={linePath}
+                          fill="none"
+                          stroke={s.color}
+                          strokeWidth={3.4}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity={isChartHovered ? 0.42 : 0.30}
+                          transform="translate(0, 3.6)"
+                          initial={{ pathLength: reduce ? 1 : 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{
+                            duration: 0.95,
+                            ease: EXPO,
+                            delay: sIdx * 0.1,
+                          }}
+                        />
+                      </>
+                    )}
                     <motion.path
                       d={linePath}
                       fill="none"
@@ -3219,25 +3618,44 @@ export function RealFinancialLineChart({
                     {s.pts.map((pt, idx) => {
                       const isActive = idx === safeShown;
                       return (
-                        <motion.circle
-                          key={idx}
-                          cx={round2(pt.x)}
-                          cy={round2(pt.y)}
-                          r={isActive ? 5.6 : 3.5}
-                          fill={isActive ? "var(--jv-surface)" : s.color}
-                          stroke={s.color}
-                          strokeWidth={isActive ? 2.8 : 1.5}
-                          initial={false}
-                          animate={{ scale: isActive ? 1.15 : 1 }}
-                          transition={{ duration: 0.24, ease: EXPO }}
-                          style={{
-                            transformBox: "fill-box",
-                            transformOrigin: "center",
-                            filter: isActive
-                              ? `drop-shadow(0 0 8px ${s.color})`
-                              : undefined,
-                          }}
-                        />
+                        <g key={idx}>
+                          {isActive && (
+                            <circle
+                              cx={round2(pt.x)}
+                              cy={round2(pt.y)}
+                              r={10.5}
+                              fill={s.color}
+                              className="jv-line-orb-halo"
+                            />
+                          )}
+                          <motion.circle
+                            cx={round2(pt.x)}
+                            cy={round2(pt.y)}
+                            r={isActive ? 5.8 : 3.5}
+                            fill={isActive ? "var(--jv-surface)" : s.color}
+                            stroke={s.color}
+                            strokeWidth={isActive ? 2.8 : 1.5}
+                            initial={false}
+                            animate={{ scale: isActive ? 1.15 : 1 }}
+                            transition={{ duration: 0.24, ease: EXPO }}
+                            style={{
+                              transformBox: "fill-box",
+                              transformOrigin: "center",
+                              filter: isActive
+                                ? `drop-shadow(0 0 8px ${s.color})`
+                                : undefined,
+                            }}
+                          />
+                          {isActive && (
+                            <circle
+                              cx={round2(pt.x - 1.4)}
+                              cy={round2(pt.y - 1.4)}
+                              r={1.6}
+                              fill="#FFFFFF"
+                              opacity={0.85}
+                            />
+                          )}
+                        </g>
                       );
                     })}
                   </g>
@@ -3254,7 +3672,7 @@ export function RealFinancialLineChart({
               aria-hidden="true"
             >
               <motion.div
-                className="jv-tip jv-line-tip min-w-[186px] max-w-[238px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[160px] max-sm:max-w-[205px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
+                className="jv-tip jv-line-tip jv-z4-hud min-w-[186px] max-w-[238px] px-3.5 py-2.5 text-[13.5px] max-sm:min-w-[160px] max-sm:max-w-[205px] max-sm:px-2.5 max-sm:py-2 max-sm:text-[12px]"
                 initial={false}
                 animate={{ x: `${tipTranslateX}%` }}
                 transition={{ duration: 0.28, ease: EXPO }}
@@ -3628,10 +4046,10 @@ export function NeuralDataFlowCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="jv-faint text-[12px] font-bold uppercase tracking-[0.14em]">
+          <p className="jv-faint jv-z1 text-[12px] font-bold uppercase tracking-[0.14em]">
             {hasChannels ? "Revenue Channel Convergence" : "Workspace Signal Hub"}
           </p>
-          <h2 className="mt-0.5 text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title mt-0.5 text-[17px] font-bold">
             {hasChannels ? "Sales Channels Neural Pulse" : "Workspace Neural Pulse"}
           </h2>
         </div>
@@ -3644,7 +4062,7 @@ export function NeuralDataFlowCard({
             paused ? "Resume neural impulse animation" : "Pause neural impulse animation"
           }
           title={paused ? "Resume pulse" : "Pause pulse"}
-          className="jv-neural-pause-btn grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/8 text-[var(--jv-text)] max-sm:h-10 max-sm:w-10"
+          className="jv-neural-pause-btn jv-z3 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-white/8 text-[var(--jv-text)] max-sm:h-10 max-sm:w-10"
         >
           {paused ? (
             <Play size={13} aria-hidden="true" />
@@ -3658,6 +4076,7 @@ export function NeuralDataFlowCard({
       <div className="@container">
         <div
           ref={stageRef}
+          data-jv-3d-damp="plot"
           className="jv-neural-grid relative grid grid-cols-1 items-center gap-y-11 rounded-2xl border border-white/10 bg-black/20 p-3.5 @[500px]:grid-cols-[minmax(0,214px)_1fr_minmax(0,188px)] @[500px]:gap-x-3 @[500px]:gap-y-0 @[500px]:p-4"
         >
           {/* Pixel-Exact SVG Synaptic Beam Overlay */}
@@ -3806,7 +4225,7 @@ export function NeuralDataFlowCard({
           <div className="hidden @[500px]:block" aria-hidden="true" />
 
           {/* Single Central Converging Core */}
-          <div className="relative z-[2] flex items-center justify-center">
+          <div className="jv-z4-hud relative z-[2] flex items-center justify-center">
             <div className="relative flex w-full items-center justify-center">
               <button
                 type="button"
@@ -3837,7 +4256,7 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="truncate font-mono text-[18px] font-bold leading-snug text-white">
+                      <p className="jv-z4 jv-z4-center truncate font-mono text-[18px] font-bold leading-snug text-white">
                         {focusedNode.fullValue}
                       </p>
                       <p className="jv-muted mt-1 line-clamp-2 text-[12.5px] leading-snug">
@@ -3853,7 +4272,7 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="truncate font-mono text-[26px] font-bold leading-none tracking-[-0.03em] text-white">
+                      <p className="jv-z4 jv-z4-center truncate font-mono text-[26px] font-bold leading-none tracking-[-0.03em] text-white">
                         {coreRevenueDisplay}
                       </p>
                       <p className="mt-2 truncate text-[13px] font-semibold text-white/90">
@@ -3872,7 +4291,7 @@ export function NeuralDataFlowCard({
                       transition={{ duration: 0.2, ease: EXPO }}
                       className="w-full"
                     >
-                      <p className="font-mono text-[30px] font-bold leading-none tracking-[-0.03em] text-white">
+                      <p className="jv-z4 jv-z4-center font-mono text-[30px] font-bold leading-none tracking-[-0.03em] text-white">
                         {healthScore}
                         <span className="text-sm font-semibold opacity-65">
                           /100
@@ -4038,16 +4457,16 @@ export function CustomerEconomicsCard({
     <div className="flex h-full flex-col justify-between gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
             Customer &amp; Unit Economics
           </h2>
-          <p className="jv-faint text-[13.5px]">
+          <p className="jv-faint jv-z1 text-[13.5px]">
             Retention split, order value &amp; customer acquisition efficiency
           </p>
         </div>
         <Link
           href="/onboarding"
-          className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+          className="jv-muted jv-link-action jv-z3 text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
         >
           Update inputs
         </Link>
@@ -4055,15 +4474,17 @@ export function CustomerEconomicsCard({
 
       {/* Repeat vs First-Time Loyalty Bar (strictly when repeatCustomerPct was entered) */}
       {repeatPct !== null && (
-        <div className="jv-surface-card jv-econ-loyalty-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+        <div
+          data-jv-3d="sub"
+          className="jv-surface-card jv-econ-loyalty-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+        >
           <div className="mb-2 flex items-center justify-between gap-2 text-[13.5px]">
-            <span className="font-semibold">Repeat Customer Retention</span>
-            <b className="jv-econ-pct font-mono text-[17px] text-[var(--jv-primary-ink)]">
+            <span className="jv-z2 font-semibold">Repeat Customer Retention</span>
+            <b className="jv-econ-pct jv-z4 font-mono text-[17px] text-[var(--jv-primary-ink)]">
               {repeatPct.toFixed(1)}% repeat
             </b>
           </div>
-          <div className="jv-econ-track flex h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+          <div className="jv-econ-track jv-z3 flex h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
             <motion.div
               className="jv-meter-bar jv-econ-bar-fill relative h-full overflow-hidden bg-[var(--jv-primary)]"
               initial={{ width: 0 }}
@@ -4075,7 +4496,7 @@ export function CustomerEconomicsCard({
               style={{ width: `${Math.max(0, 100 - repeatPct)}%` }}
             />
           </div>
-          <div className="jv-faint mt-1.5 flex items-center justify-between text-[12.5px]">
+          <div className="jv-faint jv-z1 mt-1.5 flex items-center justify-between text-[12.5px]">
             <span>Returning buyers ({repeatPct.toFixed(0)}%)</span>
             <span>First-time buyers ({Math.max(0, 100 - repeatPct).toFixed(0)}%)</span>
           </div>
@@ -4087,17 +4508,16 @@ export function CustomerEconomicsCard({
         {tiles.map((t) => (
           <div
             key={t.id}
+            data-jv-3d="sub"
             className="jv-surface-card jv-unit-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5 max-sm:p-3"
           >
-            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-            <span aria-hidden="true" className="jv-fx-layer jv-unit-rail" />
-            <p className="jv-faint truncate text-[12.5px] font-semibold max-sm:text-[11.5px]">
+            <p className="jv-faint jv-z2 truncate text-[12.5px] font-semibold max-sm:text-[11.5px]">
               {t.label}
             </p>
-            <p className="jv-unit-val mt-1.5 truncate font-mono text-[21px] font-bold leading-tight sm:text-[23px] max-sm:text-[clamp(17px,4.8vw,21px)]">
+            <p className="jv-unit-val jv-z4 mt-1.5 truncate font-mono text-[21px] font-bold leading-tight sm:text-[23px] max-sm:text-[clamp(17px,4.8vw,21px)]">
               {t.value}
             </p>
-            <p className="jv-faint jv-unit-hint mt-1 truncate text-[12px] max-sm:text-[11px]">{t.hint}</p>
+            <p className="jv-faint jv-unit-hint jv-z1 mt-1 truncate text-[12px] max-sm:text-[11px]">{t.hint}</p>
           </div>
         ))}
       </div>
@@ -4153,16 +4573,16 @@ export function CashRunwayTargetCard({
     <div className="flex h-full flex-col justify-between gap-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[17px] font-bold">
+          <h2 className="jv-z2 jv-z2-title text-[17px] font-bold">
             Cash Reserve &amp; Revenue Target
           </h2>
-          <p className="jv-faint text-[13.5px]">
+          <p className="jv-faint jv-z1 text-[13.5px]">
             Liquidity runway, monthly revenue milestone &amp; star product
           </p>
         </div>
         <Link
           href="/onboarding"
-          className="jv-muted jv-link-action text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
+          className="jv-muted jv-link-action jv-z3 text-[13.5px] font-semibold underline underline-offset-2 hover:text-[var(--jv-text)]"
         >
           Edit targets
         </Link>
@@ -4170,16 +4590,17 @@ export function CashRunwayTargetCard({
 
       <div className="space-y-3">
         {/* 1. Segmented 12-Month Cash Reserve / Runway Block Meter */}
-        <div className="jv-surface-card jv-cash-reserve-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-          <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-          <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+        <div
+          data-jv-3d="sub"
+          className="jv-surface-card jv-cash-reserve-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <p className="jv-faint flex items-center gap-1.5 text-[13px] font-semibold">
+              <p className="jv-faint jv-z2 flex items-center gap-1.5 text-[13px] font-semibold">
                 <Wallet size={14} className="jv-card-badge jv-wallet-ic" aria-hidden="true" />
                 {summary.isDeficitBurn ? "Cash Runway (Deficit Burn)" : "Cash Reserve Cushion"}
               </p>
-              <p className="jv-cash-amount mt-1.5 font-mono text-[25px] font-bold leading-tight sm:text-[28px] max-sm:text-[clamp(20px,5.8vw,24px)] max-sm:break-words">
+              <p className="jv-cash-amount jv-z4 mt-1.5 font-mono text-[25px] font-bold leading-tight sm:text-[28px] max-sm:text-[clamp(20px,5.8vw,24px)] max-sm:break-words">
                 {summary.cashOnHand !== null
                   ? formatMoneyFull(summary.cashOnHand, currency)
                   : "—"}
@@ -4187,7 +4608,7 @@ export function CashRunwayTargetCard({
             </div>
             {summary.runwayMonths !== null && (
               <span
-                className={`jv-delta jv-cash-pill ${
+                className={`jv-delta jv-cash-pill jv-z3 ${
                   summary.runwayMonths < 3 ? "is-down" : ""
                 }`}
               >
@@ -4198,7 +4619,7 @@ export function CashRunwayTargetCard({
           </div>
 
           <div
-            className="jv-runway-strip mt-3 grid grid-cols-12 gap-1"
+            className="jv-runway-strip jv-z3 mt-3 grid grid-cols-12 gap-1"
             aria-label={
               summary.runwayMonths !== null
                 ? `${summary.runwayMonths} months of cash coverage`
@@ -4228,7 +4649,7 @@ export function CashRunwayTargetCard({
               );
             })}
           </div>
-          <div className="jv-faint mt-1.5 flex items-center justify-between gap-2 text-[12px] max-sm:flex-wrap max-sm:text-[11.5px]">
+          <div className="jv-faint jv-z1 mt-1.5 flex items-center justify-between gap-2 text-[12px] max-sm:flex-wrap max-sm:text-[11.5px]">
             <span>0 mo</span>
             <span className="max-sm:order-3 max-sm:w-full max-sm:text-center">
               {summary.runwayMonths !== null
@@ -4241,21 +4662,22 @@ export function CashRunwayTargetCard({
 
         {/* 2. Monthly Revenue Target Attainment */}
         {summary.monthlyRevenueTarget !== null && (
-          <div className="jv-surface-card jv-cash-goal-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4">
-            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
-            <span aria-hidden="true" className="jv-fx-layer jv-top-laser" />
+          <div
+            data-jv-3d="sub"
+            className="jv-surface-card jv-cash-goal-card rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-4"
+          >
             <div className="flex items-center justify-between gap-2 text-[13.5px]">
-              <span className="jv-faint flex items-center gap-1.5 font-semibold">
+              <span className="jv-faint jv-z2 flex items-center gap-1.5 font-semibold">
                 <Target size={14} className="jv-card-badge jv-target-ic" aria-hidden="true" />
                 Monthly Revenue Goal
               </span>
-              <b className="jv-goal-pct font-mono text-[18px] text-[var(--jv-primary-ink)]">
+              <b className="jv-goal-pct jv-z4 font-mono text-[18px] text-[var(--jv-primary-ink)]">
                 {summary.revenueTargetPct !== null
                   ? `${summary.revenueTargetPct.toFixed(1)}%`
                   : "—"}
               </b>
             </div>
-            <div className="jv-goal-track mt-2.5 h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
+            <div className="jv-goal-track jv-z3 mt-2.5 h-3 w-full overflow-hidden rounded-none bg-[var(--jv-well)]">
               <motion.div
                 className="jv-meter-bar jv-goal-fill relative h-full overflow-hidden rounded-none bg-[var(--jv-primary)]"
                 initial={{ width: 0 }}
@@ -4263,7 +4685,7 @@ export function CashRunwayTargetCard({
                 transition={{ duration: 0.78, ease: EXPO }}
               />
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <div className="jv-z1 mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]">
               <span className="jv-muted">
                 Actual{" "}
                 <strong className="font-mono text-[var(--jv-text)]">
@@ -4295,29 +4717,31 @@ export function CashRunwayTargetCard({
 
         {/* 3. Flagship / Top Product Callout */}
         {(summary.topProductName || summary.topProductRevenue !== null) && (
-          <div className="jv-surface-card jv-cash-flagship-card flex items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-4 py-3.5">
-            <span aria-hidden="true" className="jv-fx-layer jv-hover-sheen" />
+          <div
+            data-jv-3d="sub"
+            className="jv-surface-card jv-cash-flagship-card flex items-center justify-between gap-3 rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] px-4 py-3.5"
+          >
             <div className="flex min-w-0 items-center gap-3">
-              <span className="jv-card-badge jv-trophy-badge flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
+              <span className="jv-card-badge jv-trophy-badge jv-z3 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--jv-warn-soft)] text-[var(--jv-warn)]">
                 <Award size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="jv-faint text-[12.5px] font-semibold">
+                <p className="jv-faint jv-z1 text-[12.5px] font-semibold">
                   Top Product / Flagship Offer
                 </p>
-                <p className="jv-flagship-name truncate text-[15.5px] font-bold">
+                <p className="jv-flagship-name jv-z2 truncate text-[15.5px] font-bold">
                   {summary.topProductName || "Flagship product"}
                 </p>
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="jv-flagship-rev font-mono text-[17px] font-bold text-[var(--jv-primary-ink)]">
+              <p className="jv-flagship-rev jv-z4 font-mono text-[17px] font-bold text-[var(--jv-primary-ink)]">
                 {summary.topProductRevenue !== null
                   ? formatMoneyShort(summary.topProductRevenue, currency)
                   : "—"}
               </p>
               {summary.topProductSharePct !== null && (
-                <p className="jv-faint text-[12.5px]">
+                <p className="jv-faint jv-z1 text-[12.5px]">
                   {summary.topProductSharePct.toFixed(1)}% of rev.
                 </p>
               )}

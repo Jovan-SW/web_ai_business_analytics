@@ -25,6 +25,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 22px 46px -16px rgba(19,78,74,.28),0 6px 18px -6px rgba(217,119,6,.16);
   --jv-liquid-tab-hover:#1E6F68;--jv-liquid-tab-sheen:rgba(167,243,208,.50);
   --jv-liquid-dock-active:#1E6F68;--jv-liquid-dock-hover:#2FA093;--jv-liquid-dock-glow:rgba(52,211,153,.52);
+  /* VisionOS Spatial Layered Glass tokens — Jovix Editorial Light */
+  --jv-glass-hi:rgba(255,255,255,.86);--jv-glass-lo:rgba(244,240,232,.56);
+  --jv-glass-rim-outer:rgba(24,34,30,.12);--jv-glass-bevel-top:rgba(255,255,255,.96);
+  --jv-glass-bevel-side:rgba(255,255,255,.72);--jv-glass-bevel-bottom:rgba(24,34,30,.11);
+  --jv-glass-caustic:rgba(255,255,255,.76);--jv-glass-caustic-tint:rgba(19,78,74,.14);
+  --jv-glass-sub-hi:rgba(255,255,255,.76);--jv-glass-sub-lo:rgba(239,236,230,.46);
+  --jv-glass-shadow-rest:0 1px 2px rgba(24,34,30,.05),0 14px 30px -16px rgba(24,34,30,.15),0 28px 56px -30px rgba(19,78,74,.14);
+  --jv-glass-shadow-hover:0 2px 4px rgba(24,34,30,.07),0 22px 44px -16px rgba(19,78,74,.24),0 38px 72px -28px rgba(24,34,30,.22);
+  --jv-num-shadow:rgba(19,78,74,.22);
+  --jv-tile-hero-glass:linear-gradient(148deg,rgba(26,104,98,.92) 0%,rgba(19,78,74,.86) 52%,rgba(13,56,53,.90) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(242,250,248,.90) 0%,rgba(226,241,238,.78) 54%,rgba(213,234,229,.74) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(252,250,246,.90) 0%,rgba(241,237,229,.80) 54%,rgba(232,226,216,.76) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(255,250,235,.92) 0%,rgba(254,242,199,.80) 54%,rgba(251,232,174,.74) 100%);
   color-scheme:light;color:var(--jv-text);background:var(--jv-bg);
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   font-size:15px;font-weight:500;line-height:1.5;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
@@ -49,6 +62,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 26px 54px -18px rgba(0,0,0,.85),0 0 28px -8px rgba(94,234,212,.30);
   --jv-liquid-tab-hover:#B8F7E8;--jv-liquid-tab-sheen:rgba(255,255,255,.72);
   --jv-liquid-dock-active:#1B7A72;--jv-liquid-dock-hover:#34D399;--jv-liquid-dock-glow:rgba(94,234,212,.55);
+  /* VisionOS Spatial Layered Glass tokens — Jovix Editorial Dark */
+  --jv-glass-hi:rgba(255,255,255,.10);--jv-glass-lo:rgba(12,20,17,.62);
+  --jv-glass-rim-outer:rgba(167,243,208,.18);--jv-glass-bevel-top:rgba(255,255,255,.22);
+  --jv-glass-bevel-side:rgba(255,255,255,.11);--jv-glass-bevel-bottom:rgba(0,0,0,.52);
+  --jv-glass-caustic:rgba(94,234,212,.22);--jv-glass-caustic-tint:rgba(245,158,11,.12);
+  --jv-glass-sub-hi:rgba(255,255,255,.075);--jv-glass-sub-lo:rgba(10,18,15,.42);
+  --jv-glass-shadow-rest:0 2px 4px rgba(0,0,0,.38),0 18px 36px -18px rgba(0,0,0,.72),0 30px 60px -30px rgba(0,0,0,.78);
+  --jv-glass-shadow-hover:0 4px 8px rgba(0,0,0,.44),0 26px 52px -16px rgba(0,0,0,.86),0 0 34px -10px rgba(94,234,212,.26);
+  --jv-num-shadow:rgba(0,0,0,.62);
+  --jv-tile-hero-glass:linear-gradient(148deg,rgba(26,104,98,.84) 0%,rgba(19,78,74,.78) 54%,rgba(12,48,45,.86) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(32,62,56,.82) 0%,rgba(22,41,37,.76) 54%,rgba(15,29,26,.84) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(42,52,47,.82) 0%,rgba(29,36,33,.76) 54%,rgba(20,26,23,.84) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(62,48,28,.84) 0%,rgba(42,34,21,.78) 54%,rgba(30,24,14,.86) 100%);
   color-scheme:dark;
 }
 .jv[data-palette="frost"]{
@@ -71,6 +97,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 24px 50px -14px rgba(3,105,161,.38),0 8px 22px -6px rgba(14,165,233,.34);
   --jv-liquid-tab-hover:#0284C7;--jv-liquid-tab-sheen:rgba(186,230,253,.78);
   --jv-liquid-dock-active:#0284C7;--jv-liquid-dock-hover:#38BDF8;--jv-liquid-dock-glow:rgba(56,189,248,.70);
+  /* VisionOS Spatial Layered Glass tokens — Frost Ice Light */
+  --jv-glass-hi:rgba(255,255,255,.92);--jv-glass-lo:rgba(218,240,255,.64);
+  --jv-glass-rim-outer:rgba(3,105,161,.22);--jv-glass-bevel-top:rgba(255,255,255,.98);
+  --jv-glass-bevel-side:rgba(255,255,255,.80);--jv-glass-bevel-bottom:rgba(3,105,161,.16);
+  --jv-glass-caustic:rgba(255,255,255,.86);--jv-glass-caustic-tint:rgba(14,165,233,.22);
+  --jv-glass-sub-hi:rgba(255,255,255,.82);--jv-glass-sub-lo:rgba(204,235,253,.52);
+  --jv-glass-shadow-rest:0 1px 2px rgba(3,82,130,.08),0 16px 34px -16px rgba(3,82,130,.22),0 30px 58px -28px rgba(14,165,233,.20);
+  --jv-glass-shadow-hover:0 2px 6px rgba(3,82,130,.12),0 24px 48px -16px rgba(3,105,161,.32),0 0 32px -8px rgba(56,189,248,.34);
+  --jv-num-shadow:rgba(3,105,161,.26);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(7,89,133,.90) 0%,rgba(2,132,199,.84) 54%,rgba(14,165,233,.86) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(232,248,255,.92) 0%,rgba(184,230,254,.78) 54%,rgba(164,221,252,.74) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(242,250,255,.92) 0%,rgba(214,236,252,.80) 54%,rgba(198,228,250,.76) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(235,244,255,.92) 0%,rgba(194,220,251,.80) 54%,rgba(176,209,249,.75) 100%);
   background:linear-gradient(150deg,#DCF1FF 0%,#BEDFF7 48%,#D3ECFD 100%);
 }
 .jv[data-palette="frost"][data-theme="dark"]{
@@ -93,6 +132,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 28px 56px -16px rgba(0,0,0,.88),0 0 36px -6px rgba(56,189,248,.46);
   --jv-liquid-tab-hover:#7DD3FC;--jv-liquid-tab-sheen:rgba(255,255,255,.84);
   --jv-liquid-dock-active:#0284C7;--jv-liquid-dock-hover:#38BDF8;--jv-liquid-dock-glow:rgba(56,189,248,.74);
+  /* VisionOS Spatial Layered Glass tokens — Frost Ice Dark */
+  --jv-glass-hi:rgba(56,189,248,.16);--jv-glass-lo:rgba(6,28,48,.74);
+  --jv-glass-rim-outer:rgba(125,211,252,.28);--jv-glass-bevel-top:rgba(186,230,253,.32);
+  --jv-glass-bevel-side:rgba(125,211,252,.18);--jv-glass-bevel-bottom:rgba(0,0,0,.58);
+  --jv-glass-caustic:rgba(125,211,252,.28);--jv-glass-caustic-tint:rgba(14,165,233,.20);
+  --jv-glass-sub-hi:rgba(56,189,248,.12);--jv-glass-sub-lo:rgba(8,34,58,.56);
+  --jv-glass-shadow-rest:0 2px 5px rgba(0,0,0,.44),0 20px 42px -18px rgba(0,0,0,.78),0 0 26px -12px rgba(56,189,248,.22);
+  --jv-glass-shadow-hover:0 4px 10px rgba(0,0,0,.50),0 28px 54px -16px rgba(0,0,0,.88),0 0 40px -8px rgba(56,189,248,.42);
+  --jv-num-shadow:rgba(2,18,34,.72);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(7,108,162,.86) 0%,rgba(2,132,199,.80) 54%,rgba(10,64,104,.88) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(18,74,116,.82) 0%,rgba(11,51,84,.76) 54%,rgba(7,35,60,.86) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(15,58,94,.82) 0%,rgba(9,39,66,.76) 54%,rgba(6,28,48,.86) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(24,84,132,.82) 0%,rgba(16,60,98,.76) 54%,rgba(10,42,72,.86) 100%);
   background:linear-gradient(150deg,#031120 0%,#08233C 52%,#041729 100%);
 }
 .jv[data-palette="violet"]{
@@ -115,6 +167,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 24px 50px -14px rgba(76,29,149,.38),0 8px 22px -6px rgba(217,155,38,.30);
   --jv-liquid-tab-hover:#6D28D9;--jv-liquid-tab-sheen:rgba(233,213,255,.72);
   --jv-liquid-dock-active:#6D28D9;--jv-liquid-dock-hover:#9333EA;--jv-liquid-dock-glow:rgba(192,132,252,.68);
+  /* VisionOS Spatial Layered Glass tokens — Royal Violet Light */
+  --jv-glass-hi:rgba(255,253,255,.92);--jv-glass-lo:rgba(232,218,252,.64);
+  --jv-glass-rim-outer:rgba(91,33,182,.24);--jv-glass-bevel-top:rgba(255,255,255,.96);
+  --jv-glass-bevel-side:rgba(255,255,255,.78);--jv-glass-bevel-bottom:rgba(91,33,182,.16);
+  --jv-glass-caustic:rgba(255,255,255,.84);--jv-glass-caustic-tint:rgba(124,58,237,.20);
+  --jv-glass-sub-hi:rgba(255,252,255,.82);--jv-glass-sub-lo:rgba(224,207,250,.54);
+  --jv-glass-shadow-rest:0 1px 2px rgba(59,7,100,.08),0 16px 34px -16px rgba(59,7,100,.22),0 30px 58px -28px rgba(124,58,237,.20);
+  --jv-glass-shadow-hover:0 2px 6px rgba(59,7,100,.12),0 24px 48px -16px rgba(76,29,149,.34),0 0 32px -8px rgba(217,155,38,.28);
+  --jv-num-shadow:rgba(76,29,149,.26);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(68,14,116,.90) 0%,rgba(91,33,182,.84) 54%,rgba(124,58,237,.86) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(244,236,255,.92) 0%,rgba(214,194,250,.78) 54%,rgba(198,176,246,.74) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(249,245,255,.92) 0%,rgba(228,218,247,.80) 54%,rgba(214,202,240,.76) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(255,248,225,.92) 0%,rgba(246,222,160,.80) 54%,rgba(238,208,134,.75) 100%);
   background:linear-gradient(150deg,#EAE0FB 0%,#D4BFF3 50%,#E6D8FA 100%);
 }
 .jv[data-palette="violet"][data-theme="dark"]{
@@ -137,6 +202,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 28px 56px -16px rgba(0,0,0,.90),0 0 36px -6px rgba(168,85,247,.46);
   --jv-liquid-tab-hover:#E9D5FF;--jv-liquid-tab-sheen:rgba(255,255,255,.80);
   --jv-liquid-dock-active:#6D28D9;--jv-liquid-dock-hover:#A855F7;--jv-liquid-dock-glow:rgba(192,132,252,.72);
+  /* VisionOS Spatial Layered Glass tokens — Royal Violet Dark */
+  --jv-glass-hi:rgba(192,132,252,.16);--jv-glass-lo:rgba(28,12,56,.76);
+  --jv-glass-rim-outer:rgba(216,180,254,.28);--jv-glass-bevel-top:rgba(233,213,255,.30);
+  --jv-glass-bevel-side:rgba(192,132,252,.18);--jv-glass-bevel-bottom:rgba(0,0,0,.58);
+  --jv-glass-caustic:rgba(216,180,254,.26);--jv-glass-caustic-tint:rgba(245,196,81,.18);
+  --jv-glass-sub-hi:rgba(192,132,252,.12);--jv-glass-sub-lo:rgba(34,14,68,.56);
+  --jv-glass-shadow-rest:0 2px 5px rgba(0,0,0,.46),0 20px 42px -18px rgba(0,0,0,.82),0 0 26px -12px rgba(168,85,247,.26);
+  --jv-glass-shadow-hover:0 4px 10px rgba(0,0,0,.52),0 28px 54px -16px rgba(0,0,0,.90),0 0 40px -8px rgba(168,85,247,.44);
+  --jv-num-shadow:rgba(14,4,30,.74);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(82,24,148,.86) 0%,rgba(109,40,217,.80) 54%,rgba(60,16,118,.88) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(64,32,122,.82) 0%,rgba(43,20,86,.76) 54%,rgba(30,13,62,.86) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(52,24,98,.82) 0%,rgba(35,16,69,.76) 54%,rgba(24,10,50,.86) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(84,58,24,.82) 0%,rgba(59,41,16,.78) 54%,rgba(42,28,11,.86) 100%);
   background:linear-gradient(150deg,#100521 0%,#1E0B3D 52%,#130728 100%);
 }
 .jv[data-palette="obsidian"]{
@@ -159,6 +237,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 24px 50px -14px rgba(10,16,20,.38),0 8px 22px -6px rgba(20,184,166,.34);
   --jv-liquid-tab-hover:#0B8A7E;--jv-liquid-tab-sheen:rgba(94,234,212,.72);
   --jv-liquid-dock-active:#0D9488;--jv-liquid-dock-hover:#2DD4BF;--jv-liquid-dock-glow:rgba(45,212,191,.74);
+  /* VisionOS Spatial Layered Glass tokens — Obsidian Pro Light */
+  --jv-glass-hi:rgba(255,255,255,.92);--jv-glass-lo:rgba(218,229,232,.66);
+  --jv-glass-rim-outer:rgba(15,23,28,.24);--jv-glass-bevel-top:rgba(255,255,255,.96);
+  --jv-glass-bevel-side:rgba(255,255,255,.78);--jv-glass-bevel-bottom:rgba(15,23,28,.16);
+  --jv-glass-caustic:rgba(255,255,255,.84);--jv-glass-caustic-tint:rgba(20,184,166,.22);
+  --jv-glass-sub-hi:rgba(255,255,255,.82);--jv-glass-sub-lo:rgba(206,220,224,.56);
+  --jv-glass-shadow-rest:0 1px 2px rgba(8,14,18,.10),0 16px 34px -16px rgba(8,14,18,.26),0 30px 58px -28px rgba(13,148,136,.20);
+  --jv-glass-shadow-hover:0 2px 6px rgba(8,14,18,.14),0 24px 48px -16px rgba(10,16,20,.36),0 0 32px -8px rgba(20,184,166,.34);
+  --jv-num-shadow:rgba(11,17,20,.26);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(14,22,26,.92) 0%,rgba(17,38,40,.86) 56%,rgba(13,76,72,.88) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(222,248,244,.90) 0%,rgba(169,234,226,.78) 54%,rgba(148,222,213,.74) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(234,240,242,.90) 0%,rgba(204,214,218,.80) 54%,rgba(188,200,205,.76) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(224,238,238,.90) 0%,rgba(183,213,212,.80) 54%,rgba(164,199,198,.76) 100%);
   background:linear-gradient(150deg,#CFD8DC 0%,#B8C4C9 50%,#C7D3D6 100%);
 }
 .jv[data-palette="obsidian"][data-theme="dark"]{
@@ -181,6 +272,19 @@ export const JOVIX_DASHBOARD_STYLE = `
   --jv-hover-shadow:0 28px 56px -16px rgba(0,0,0,.94),0 0 38px -6px rgba(20,184,166,.48);
   --jv-liquid-tab-hover:#5EEAD4;--jv-liquid-tab-sheen:rgba(255,255,255,.82);
   --jv-liquid-dock-active:#0D9488;--jv-liquid-dock-hover:#2DD4BF;--jv-liquid-dock-glow:rgba(45,212,191,.76);
+  /* VisionOS Spatial Layered Glass tokens — Obsidian Pro Dark */
+  --jv-glass-hi:rgba(45,212,191,.13);--jv-glass-lo:rgba(10,16,19,.84);
+  --jv-glass-rim-outer:rgba(45,212,191,.30);--jv-glass-bevel-top:rgba(153,246,228,.28);
+  --jv-glass-bevel-side:rgba(45,212,191,.16);--jv-glass-bevel-bottom:rgba(0,0,0,.64);
+  --jv-glass-caustic:rgba(45,212,191,.26);--jv-glass-caustic-tint:rgba(0,229,206,.16);
+  --jv-glass-sub-hi:rgba(45,212,191,.09);--jv-glass-sub-lo:rgba(12,18,22,.62);
+  --jv-glass-shadow-rest:0 2px 5px rgba(0,0,0,.52),0 20px 42px -18px rgba(0,0,0,.88),0 0 26px -12px rgba(20,184,166,.26);
+  --jv-glass-shadow-hover:0 4px 10px rgba(0,0,0,.58),0 28px 54px -16px rgba(0,0,0,.94),0 0 42px -8px rgba(45,212,191,.44);
+  --jv-num-shadow:rgba(0,0,0,.78);
+  --jv-tile-hero-glass:linear-gradient(145deg,rgba(16,48,48,.88) 0%,rgba(14,34,36,.84) 56%,rgba(10,22,26,.90) 100%);
+  --jv-tile-mint-glass:linear-gradient(148deg,rgba(18,64,64,.84) 0%,rgba(11,46,46,.78) 54%,rgba(8,32,34,.86) 100%);
+  --jv-tile-sand-glass:linear-gradient(148deg,rgba(30,40,46,.84) 0%,rgba(20,27,32,.78) 54%,rgba(13,18,22,.86) 100%);
+  --jv-tile-amber-glass:linear-gradient(148deg,rgba(22,54,58,.84) 0%,rgba(14,37,40,.78) 54%,rgba(10,26,28,.86) 100%);
   background:linear-gradient(150deg,#040607 0%,#0A0F12 52%,#050809 100%);
 }
 
@@ -2297,8 +2401,1607 @@ export const JOVIX_DASHBOARD_STYLE = `
   animation:jv-enter-bar-flash .85s cubic-bezier(.16,1,.3,1) var(--jv-flash-delay,.45s) 1 forwards;
 }
 
-/* Reduced Motion Respect for Super-Active + Liquid System */
+/* ═══════════════════════════════════════════════════════════════════════════
+   G. VISIONOS 3D SPATIAL GLASS CARDS, 3D CHARTS, HOVER LIGHT SWEEP & LIVING ANIMATIONS
+   - Zero-idle CSS vars (--jnx, --jny, --jhover) written by jovix-spatial-engine.ts
+   - Physical 3D card slab thickness + pointer spotlight + diagonal hover light sweep
+   - True lightweight 3D charts (extruded prism bars, 3D cylinder donut, 3D gauge, 3D spline ribbon)
+   - GPU-composited ambient living animations on every Overview card & chart (0 WebGL)
+   - Navigation (LiquidDock & PillTabs) stays cleanly in its original fixed position (non-3D)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes jv-3d-tick-wave{
+  0%,100%{opacity:.82}
+  42%{opacity:1;filter:drop-shadow(0 0 6px var(--jv-oc-1))}
+  72%{opacity:.86}
+}
+@keyframes jv-3d-glass-pulse{
+  0%,100%{box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 5px 0 rgba(0,0,0,.46),0 0 0 1px color-mix(in srgb,var(--jv-oc-1) 46%,transparent),0 18px 36px -14px rgba(0,0,0,.55),0 0 28px -6px color-mix(in srgb,var(--jv-oc-1) 48%,transparent)}
+  50%{box-shadow:inset 0 1.5px 0 rgba(255,255,255,.58),0 6px 0 rgba(0,0,0,.52),0 0 0 1.5px color-mix(in srgb,var(--jv-oc-1) 78%,transparent),0 22px 44px -14px rgba(0,0,0,.64),0 0 42px -4px color-mix(in srgb,var(--jv-oc-1) 70%,transparent)}
+}
+@keyframes jv-ambient-bar-breathe{
+  0%,100%{transform:scaleY(1)}
+  48%{transform:scaleY(1.09)}
+  78%{transform:scaleY(.95)}
+}
+@keyframes jv-ambient-eq-breathe{
+  0%,100%{transform:scaleY(1)}
+  45%{transform:scaleY(1.16)}
+  75%{transform:scaleY(.86)}
+}
+@keyframes jv-ambient-ring-orbit{
+  0%{transform:rotate(0deg)}
+  100%{transform:rotate(360deg)}
+}
+@keyframes jv-ambient-ring-pulse{
+  0%,100%{transform:scale(.95);opacity:.68}
+  50%{transform:scale(1.38);opacity:.12}
+}
+@keyframes jv-mini-spark-comet{
+  0%{stroke-dashoffset:112;opacity:0}
+  12%{opacity:.95}
+  82%{opacity:.95}
+  100%{stroke-dashoffset:-18;opacity:0}
+}
+@keyframes jv-ambient-orb-pulse{
+  0%,100%{transform:scale(1);opacity:.26}
+  50%{transform:scale(1.55);opacity:.06}
+}
+@keyframes jv-ambient-donut-float{
+  0%,100%{transform:perspective(620px) rotateX(22deg) translateY(0px)}
+  50%{transform:perspective(620px) rotateX(19deg) translateY(-3.5px)}
+}
+@keyframes jv-ambient-runway-glow{
+  0%,100%{transform:scaleY(1);opacity:1}
+  42%{transform:scaleY(1.18);opacity:1}
+  75%{transform:scaleY(.96);opacity:.92}
+}
+@keyframes jv-ambient-bar-comet{
+  0%{transform:translateX(-115%);opacity:0}
+  18%{opacity:.82}
+  76%{opacity:.82}
+  100%{transform:translateX(265%);opacity:0}
+}
+@keyframes jv-ambient-live-dot{
+  0%,100%{transform:scale(1);opacity:.85}
+  50%{transform:scale(1.9);opacity:0}
+}
+@keyframes jv-ambient-twinkle{
+  0%,100%{transform:scale(1) rotate(0deg);opacity:.86}
+  45%{transform:scale(1.16) rotate(10deg);opacity:1}
+  75%{transform:scale(.95) rotate(-5deg);opacity:.88}
+}
+@keyframes jv-3d-sheen-hover{
+  0%{transform:translateX(-145%) skewX(-22deg);opacity:0}
+  18%{opacity:1}
+  82%{opacity:.85}
+  100%{transform:translateX(245%) skewX(-22deg);opacity:0}
+}
+
+/* Perspective Stage for 3D Tab Entrances & Spatial Cards */
+.jv .jv-tab-stage{
+  perspective:1400px;
+  perspective-origin:50% 22%;
+}
+
+/* Base 3D Spatial Surface Contract (Driven purely by GPU transform + lazy rAF spring vars) */
+/* Intentionally does NOT override CSS position so fixed/sticky layouts can never break */
+.jv [data-jv-3d]{
+  --jnx:0;
+  --jny:0;
+  --jhover:0;
+  --jv-tilt-x:6.2deg;
+  --jv-tilt-y:6.2deg;
+  --jv-lift:-6px;
+  --jv-scale-d:0.014;
+  --jv-px-scale:0.92;
+  transform-origin:center center;
+  transform:perspective(1040px)
+    rotateX(calc(var(--jny) * var(--jv-tilt-x) * -1))
+    rotateY(calc(var(--jnx) * var(--jv-tilt-y)))
+    translate3d(0,calc(var(--jhover) * var(--jv-lift)),0)
+    scale(calc(1 + var(--jhover) * var(--jv-scale-d)));
+  transition:box-shadow .34s cubic-bezier(.16,1,.3,1),border-color .28s ease,background-color .28s ease !important;
+}
+.jv [data-jv-3d-active="true"]{
+  will-change:transform;
+}
+.jv [data-jv-3d]:hover{
+  translate:none !important;
+  scale:1 !important;
+}
+
+/* 4 Ergonomic 3D Card Tilt Profiles */
+.jv [data-jv-3d="hero"]{
+  --jv-tilt-x:8.2deg;
+  --jv-tilt-y:8.2deg;
+  --jv-lift:-7px;
+  --jv-scale-d:0.020;
+  --jv-px-scale:1.12;
+}
+.jv [data-jv-3d="card"]{
+  --jv-tilt-x:6.2deg;
+  --jv-tilt-y:6.2deg;
+  --jv-lift:-6px;
+  --jv-scale-d:0.014;
+  --jv-px-scale:0.95;
+}
+.jv [data-jv-3d="sub"]{
+  --jv-tilt-x:6.8deg;
+  --jv-tilt-y:6.8deg;
+  --jv-lift:-5px;
+  --jv-scale-d:0.024;
+  --jv-px-scale:0.72;
+}
+.jv [data-jv-3d="wide"]{
+  --jv-tilt-x:2.4deg;
+  --jv-tilt-y:2.4deg;
+  --jv-lift:-3.5px;
+  --jv-scale-d:0.005;
+  --jv-px-scale:0.55;
+}
+
+/* ── Tier A1: 3D Physical Slab VisionOS Glass Panes (.jv-pane[data-jv-3d]) ─ */
+.jv .jv-pane[data-jv-3d]{
+  background:linear-gradient(148deg,var(--jv-glass-hi) 0%,var(--jv-glass) 48%,var(--jv-glass-lo) 100%);
+  backdrop-filter:blur(13px) saturate(145%);
+  -webkit-backdrop-filter:blur(13px) saturate(145%);
+  box-shadow:
+    inset 0 0 0 1px var(--jv-glass-rim-outer),
+    inset 0 2px 0 var(--jv-glass-bevel-top),
+    inset 1.5px 0 0 var(--jv-glass-bevel-side),
+    inset 0 -2px 0 var(--jv-glass-bevel-bottom),
+    0 4px 0 var(--jv-glass-bevel-bottom),
+    0 5px 0 var(--jv-glass-rim-outer),
+    var(--jv-glass-shadow-rest);
+}
+.jv .jv-pane[data-jv-3d]:hover{
+  box-shadow:
+    inset 0 0 0 1.4px color-mix(in srgb,var(--jv-rim-glow) 78%,var(--jv-glass-bevel-top)),
+    inset 0 2px 0 var(--jv-glass-bevel-top),
+    inset 1.5px 0 0 var(--jv-glass-bevel-side),
+    inset 0 -2px 0 var(--jv-glass-bevel-bottom),
+    0 6px 0 color-mix(in srgb,var(--jv-primary) 22%,var(--jv-glass-bevel-bottom)),
+    0 7px 0 color-mix(in srgb,var(--jv-rim-glow) 52%,transparent),
+    var(--jv-glass-shadow-hover);
+}
+/* Pointer-Tracking Optical Spotlight + Caustic Aura (::before) */
+.jv .jv-pane[data-jv-3d]::before{
+  background:radial-gradient(
+    330px circle at var(--jx) var(--jy),
+    var(--jv-glass-caustic) 0%,
+    var(--jv-spot-a) 34%,
+    var(--jv-spot-b) 56%,
+    transparent 78%
+  );
+  filter:blur(4px);
+  opacity:calc(var(--jhover,0) * .98);
+  transition:opacity .28s ease;
+  z-index:0;
+}
+/* Animated Diagonal Glass Light Sweep on Hover (::after) */
+.jv .jv-pane[data-jv-3d]::after{
+  top:0;
+  bottom:0;
+  left:0;
+  right:auto;
+  width:48%;
+  height:auto;
+  border-radius:inherit;
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.42) 45%,
+    color-mix(in srgb,var(--jv-primary-2) 24%,white) 54%,
+    transparent 86%
+  );
+  transform:translateX(-145%) skewX(-22deg);
+  opacity:0;
+  animation:none;
+  pointer-events:none;
+  z-index:3;
+}
+.jv[data-theme="dark"] .jv-pane[data-jv-3d]::after{
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.18) 45%,
+    color-mix(in srgb,var(--jv-oc-1) 30%,transparent) 55%,
+    transparent 86%
+  );
+}
+.jv .jv-pane[data-jv-3d]:hover::after{
+  animation:jv-3d-sheen-hover .88s cubic-bezier(.16,1,.3,1) forwards;
+}
+.jv .jv-pane[data-jv-3d] > *:not(.jv-enter-sweep):not(.jv-fx-layer){
+  position:relative;
+  z-index:2;
+}
+
+/* ── Tier A2: 4-Tone Tinted 3D VisionOS Glass KPI Tiles (2A) ───────────── */
+.jv .jv-tile[data-jv-3d]{
+  backdrop-filter:blur(10px) saturate(135%);
+  -webkit-backdrop-filter:blur(10px) saturate(135%);
+  box-shadow:
+    inset 0 0 0 1px var(--jv-glass-rim-outer),
+    inset 0 2px 0 var(--jv-glass-bevel-top),
+    inset 1.5px 0 0 var(--jv-glass-bevel-side),
+    inset 0 -2px 0 var(--jv-glass-bevel-bottom),
+    0 5px 0 var(--jv-glass-bevel-bottom),
+    0 6px 0 var(--jv-glass-rim-outer),
+    var(--jv-glass-shadow-rest);
+}
+.jv .jv-tile-hero[data-jv-3d]{
+  background:var(--jv-tile-hero-glass);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.20),
+    inset 0 2px 0 rgba(255,255,255,.38),
+    inset 1.5px 0 0 rgba(255,255,255,.18),
+    inset 0 -2px 0 rgba(0,0,0,.36),
+    0 5px 0 rgba(7,34,32,.78),
+    0 6px 0 rgba(255,255,255,.14),
+    0 20px 38px -16px rgba(13,56,53,.52);
+}
+.jv .jv-tile-mint[data-jv-3d]{background:var(--jv-tile-mint-glass)}
+.jv .jv-tile-sand[data-jv-3d]{background:var(--jv-tile-sand-glass)}
+.jv .jv-tile-amber[data-jv-3d]{background:var(--jv-tile-amber-glass)}
+
+.jv .jv-tile[data-jv-3d]:hover{
+  box-shadow:
+    inset 0 0 0 1.4px color-mix(in srgb,var(--jv-rim-glow) 78%,var(--jv-glass-bevel-top)),
+    inset 0 2px 0 var(--jv-glass-bevel-top),
+    inset 1.5px 0 0 var(--jv-glass-bevel-side),
+    inset 0 -2px 0 var(--jv-glass-bevel-bottom),
+    0 7px 0 color-mix(in srgb,var(--jv-primary) 28%,var(--jv-glass-bevel-bottom)),
+    0 8px 0 color-mix(in srgb,var(--jv-rim-glow) 54%,transparent),
+    var(--jv-glass-shadow-hover);
+}
+.jv .jv-tile-hero[data-jv-3d]:hover{
+  box-shadow:
+    inset 0 0 0 1.4px rgba(255,255,255,.46),
+    inset 0 2px 0 rgba(255,255,255,.56),
+    inset 0 -2px 0 rgba(0,0,0,.42),
+    0 7px 0 rgba(6,28,26,.88),
+    0 8px 0 color-mix(in srgb,var(--jv-oc-1) 46%,transparent),
+    0 28px 54px -14px rgba(10,44,40,.66),
+    0 0 38px -6px color-mix(in srgb,var(--jv-oc-1) 50%,transparent);
+}
+.jv .jv-tile[data-jv-3d]::before{
+  background:radial-gradient(
+    245px circle at var(--jx) var(--jy),
+    var(--jv-glass-caustic) 0%,
+    var(--jv-spot-a) 38%,
+    var(--jv-spot-b) 58%,
+    transparent 78%
+  );
+  filter:blur(4px);
+  opacity:calc(var(--jhover,0) * .98);
+  transition:opacity .24s ease;
+  z-index:0;
+}
+.jv .jv-tile-hero[data-jv-3d]::before{
+  background:radial-gradient(
+    245px circle at var(--jx) var(--jy),
+    rgba(255,255,255,.32) 0%,
+    color-mix(in srgb,var(--jv-oc-1) 28%,transparent) 40%,
+    color-mix(in srgb,var(--jv-oc-2) 14%,transparent) 60%,
+    transparent 78%
+  );
+}
+.jv .jv-tile[data-jv-3d]::after{
+  top:0;
+  bottom:0;
+  left:0;
+  right:auto;
+  width:52%;
+  border-radius:inherit;
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.54) 46%,
+    rgba(255,255,255,.22) 56%,
+    transparent 86%
+  );
+  transform:translateX(-145%) skewX(-22deg);
+  opacity:0;
+  animation:none;
+  pointer-events:none;
+  z-index:3;
+}
+.jv .jv-tile-hero[data-jv-3d]::after,
+.jv[data-theme="dark"] .jv-tile[data-jv-3d]::after{
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.26) 46%,
+    color-mix(in srgb,var(--jv-oc-1) 28%,transparent) 56%,
+    transparent 86%
+  );
+}
+.jv .jv-tile[data-jv-3d]:hover::after{
+  animation:jv-3d-sheen-hover .84s cubic-bezier(.16,1,.3,1) forwards;
+}
+.jv .jv-tile[data-jv-3d] > *:not(.jv-enter-sweep):not(.jv-fx-layer){
+  position:relative;
+  z-index:2;
+}
+
+/* ── Tier A2: 3D Smoked VisionOS Dark Glass Cards (.jv-forest[data-jv-3d]) ─ */
+.jv .jv-forest[data-jv-3d]{
+  background:
+    radial-gradient(125% 115% at 96% 4%,color-mix(in srgb,var(--jv-oc-1) 30%,transparent),transparent 58%),
+    linear-gradient(150deg,color-mix(in srgb,var(--jv-forest) 88%,transparent),color-mix(in srgb,#070E0C 92%,transparent));
+  backdrop-filter:blur(10px) saturate(135%);
+  -webkit-backdrop-filter:blur(10px) saturate(135%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.18),
+    inset 0 2px 0 rgba(255,255,255,.30),
+    inset 1.5px 0 0 rgba(255,255,255,.14),
+    inset 0 -2px 0 rgba(0,0,0,.56),
+    0 5px 0 rgba(4,10,8,.82),
+    0 6px 0 rgba(255,255,255,.12),
+    0 24px 48px -18px rgba(0,0,0,.66);
+}
+.jv .jv-forest[data-jv-3d]:hover{
+  box-shadow:
+    inset 0 0 0 1.4px color-mix(in srgb,var(--jv-oc-1) 66%,rgba(255,255,255,.38)),
+    inset 0 2px 0 rgba(255,255,255,.42),
+    inset 0 -2px 0 rgba(0,0,0,.62),
+    0 7px 0 rgba(3,8,6,.90),
+    0 8px 0 color-mix(in srgb,var(--jv-oc-1) 42%,transparent),
+    0 32px 64px -16px rgba(0,0,0,.76),
+    0 0 42px -8px color-mix(in srgb,var(--jv-oc-1) 48%,transparent);
+}
+.jv .jv-forest[data-jv-3d]::before{
+  background:radial-gradient(
+    310px circle at var(--jx) var(--jy),
+    color-mix(in srgb,var(--jv-oc-1) 30%,rgba(255,255,255,.14)) 0%,
+    color-mix(in srgb,var(--jv-oc-2) 16%,transparent) 40%,
+    transparent 78%
+  );
+  filter:blur(4px);
+  opacity:calc(var(--jhover,0) * .98);
+  transition:opacity .26s ease;
+  z-index:0;
+}
+.jv .jv-forest[data-jv-3d]::after{
+  top:0;
+  bottom:0;
+  left:0;
+  right:auto;
+  width:48%;
+  border-radius:inherit;
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.20) 46%,
+    color-mix(in srgb,var(--jv-oc-1) 30%,transparent) 55%,
+    transparent 86%
+  );
+  transform:translateX(-145%) skewX(-22deg);
+  opacity:0;
+  animation:none;
+  pointer-events:none;
+  z-index:3;
+}
+.jv .jv-forest[data-jv-3d]:hover::after{
+  animation:jv-3d-sheen-hover .90s cubic-bezier(.16,1,.3,1) forwards;
+}
+.jv .jv-forest[data-jv-3d] > *:not(.jv-enter-sweep):not(.jv-fx-layer){
+  position:relative;
+  z-index:2;
+}
+
+/* ── Tier B: Nested 3D Spatial Sub-Cards (ZERO Nested Blur, 3D Slab + Light Sweep) */
+.jv [data-jv-3d="sub"]{
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+  overflow:hidden;
+  background:linear-gradient(148deg,var(--jv-glass-sub-hi) 0%,var(--jv-glass-sub-lo) 100%) !important;
+  border-color:var(--jv-glass-rim-outer) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--jv-glass-bevel-top),
+    inset 0 -1.5px 0 var(--jv-glass-bevel-bottom),
+    0 3px 0 var(--jv-glass-bevel-bottom),
+    0 6px 16px -8px rgba(24,34,30,.15);
+}
+.jv [data-jv-3d="sub"]:hover{
+  border-color:color-mix(in srgb,var(--jv-rim-glow) 80%,var(--jv-glass-bevel-top)) !important;
+  box-shadow:
+    inset 0 1.5px 0 var(--jv-glass-bevel-top),
+    inset 0 -1.5px 0 var(--jv-glass-bevel-bottom),
+    0 5px 0 color-mix(in srgb,var(--jv-primary) 26%,var(--jv-glass-bevel-bottom)),
+    0 20px 36px -12px color-mix(in srgb,var(--jv-primary) 34%,rgba(12,20,17,.20)),
+    0 0 0 1px color-mix(in srgb,var(--jv-primary) 30%,transparent) !important;
+}
+.jv [data-jv-3d="sub"]::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:radial-gradient(
+    210px circle at var(--jx) var(--jy),
+    var(--jv-glass-caustic) 0%,
+    var(--jv-spot-a) 40%,
+    var(--jv-spot-b) 60%,
+    transparent 80%
+  );
+  filter:blur(3px);
+  opacity:calc(var(--jhover,0) * .96);
+  pointer-events:none;
+  transition:opacity .22s ease;
+  z-index:0;
+}
+/* Animated Diagonal Light Sweep on Sub-Card Hover */
+.jv [data-jv-3d="sub"]::after{
+  content:'';
+  position:absolute;
+  top:0;
+  bottom:0;
+  left:0;
+  right:auto;
+  width:52%;
+  border-radius:inherit;
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.46) 46%,
+    color-mix(in srgb,var(--jv-primary-2) 24%,white) 56%,
+    transparent 86%
+  );
+  transform:translateX(-150%) skewX(-22deg);
+  opacity:0;
+  animation:none;
+  pointer-events:none;
+  z-index:3;
+}
+.jv[data-theme="dark"] [data-jv-3d="sub"]::after,
+.jv .jv-forest [data-jv-3d="sub"]::after{
+  background:linear-gradient(
+    112deg,
+    transparent 12%,
+    rgba(255,255,255,.20) 46%,
+    color-mix(in srgb,var(--jv-oc-1) 30%,transparent) 56%,
+    transparent 86%
+  );
+}
+.jv [data-jv-3d="sub"]:hover::after{
+  animation:jv-3d-sheen-hover .78s cubic-bezier(.16,1,.3,1) forwards;
+}
+.jv [data-jv-3d="sub"] > *:not(.jv-enter-sweep):not(.jv-fx-layer){
+  position:relative;
+  z-index:2;
+}
+.jv .jv-forest [data-jv-3d="sub"]{
+  background:linear-gradient(148deg,rgba(255,255,255,.11) 0%,rgba(255,255,255,.04) 100%) !important;
+  border-color:rgba(255,255,255,.18) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 3px 0 rgba(0,0,0,.50),0 10px 24px -12px rgba(0,0,0,.48);
+}
+.jv .jv-forest [data-jv-3d="sub"]:hover{
+  border-color:color-mix(in srgb,var(--jv-oc-1) 70%,rgba(255,255,255,.34)) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 5px 0 rgba(0,0,0,.58),0 18px 36px -12px rgba(0,0,0,.64),0 0 24px -6px color-mix(in srgb,var(--jv-oc-1) 42%,transparent) !important;
+}
+
+/* Suppress legacy neon laser/sheen DOM layers inside [data-jv-3d] cards */
+.jv [data-jv-3d] > .jv-top-laser,
+.jv [data-jv-3d] > .jv-hover-sheen,
+.jv [data-jv-3d] > .jv-unit-rail{
+  display:none !important;
+}
+
+/* ── 4-Tier Semantic Depth Parallax (Numbers, Text, Badges, Icons, Charts) ─ */
+/* Doubled [data-jv-3d] attribute guarantees (0,5,0) specificity over legacy (0,4,0) 2D hover transforms */
+.jv [data-jv-3d] .jv-z1,
+.jv [data-jv-3d] .jv-z2,
+.jv [data-jv-3d] .jv-z3,
+.jv [data-jv-3d] .jv-z4,
+.jv [data-jv-3d] .jv-z4-hud{
+  transition:color .24s ease,filter .28s ease,opacity .24s ease;
+}
+.jv [data-jv-3d][data-jv-3d] .jv-z1,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z1{
+  transform:translate3d(
+    calc(var(--jnx,0) * 2px * var(--jv-px-scale,1)),
+    calc(var(--jny,0) * 1.5px * var(--jv-px-scale,1)),
+    0
+  );
+}
+.jv [data-jv-3d][data-jv-3d] .jv-z2,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z2{
+  transform:translate3d(
+    calc(var(--jnx,0) * 4.5px * var(--jv-px-scale,1)),
+    calc(var(--jny,0) * 3.5px * var(--jv-px-scale,1) - var(--jhover,0) * 1.8px),
+    0
+  );
+}
+.jv [data-jv-3d][data-jv-3d] .jv-z3,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z3{
+  transform:translate3d(
+    calc(var(--jnx,0) * 7.5px * var(--jv-px-scale,1)),
+    calc(var(--jny,0) * 5.8px * var(--jv-px-scale,1) - var(--jhover,0) * 3px),
+    0
+  ) scale(calc(1 + var(--jhover,0) * 0.032));
+}
+.jv [data-jv-3d]:hover .jv-z3-glow{
+  filter:drop-shadow(calc(var(--jnx,0) * -3px) calc(var(--jny,0) * -2.5px + 5px) 9px color-mix(in srgb,var(--jv-primary) 38%,transparent));
+}
+.jv .jv-forest[data-jv-3d]:hover .jv-z3-glow,
+.jv .jv-tile-hero[data-jv-3d]:hover .jv-z3-glow{
+  filter:drop-shadow(calc(var(--jnx,0) * -3px) calc(var(--jny,0) * -2.5px + 5px) 11px color-mix(in srgb,var(--jv-oc-1) 52%,transparent));
+}
+/* Tier 4: Hero Numbers & Key Text Figures (Razor-Sharp Vector Text + Layered 3D Extruded Shadow) */
+.jv [data-jv-3d][data-jv-3d] .jv-z4,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z4{
+  display:inline-block;
+  transform-origin:left center;
+  transform:translate3d(
+    calc(var(--jnx,0) * 11px * var(--jv-px-scale,1)),
+    calc(var(--jny,0) * 8.2px * var(--jv-px-scale,1) - var(--jhover,0) * 4px),
+    0
+  ) scale(calc(1 + var(--jhover,0) * 0.068));
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + var(--jhover,0) * 1.5px) 0 color-mix(in srgb,var(--jv-num-shadow) 65%,transparent),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + var(--jhover,0) * 6px) calc(2px + var(--jhover,0) * 13px) var(--jv-num-shadow);
+}
+.jv [data-jv-3d][data-jv-3d] .jv-z4-center,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z4-center{
+  transform-origin:center center;
+}
+.jv [data-jv-3d][data-jv-3d] .jv-z4-right,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z4-right{
+  transform-origin:right center;
+}
+/* Tier 4 HUD: Floating Chart Tooltips & Neural Core */
+.jv [data-jv-3d][data-jv-3d] .jv-z4-hud,
+.jv [data-jv-3d][data-jv-3d]:hover .jv-z4-hud{
+  transform:translate3d(
+    calc(var(--jnx,0) * 8.5px * var(--jv-px-scale,1)),
+    calc(var(--jny,0) * 6.5px * var(--jv-px-scale,1) - var(--jhover,0) * 3.5px),
+    0
+  );
+}
+/* Warm Amber Translucent Glass Banner (Verification Warnings) */
+.jv .jv-pane.jv-warn-glass[data-jv-3d]{
+  background:linear-gradient(148deg,color-mix(in srgb,var(--jv-warn-soft) 86%,white) 0%,color-mix(in srgb,var(--jv-warn-soft) 72%,transparent) 100%);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb,var(--jv-warn) 38%,transparent),
+    inset 0 1.5px 0 var(--jv-glass-bevel-top),
+    inset 0 -1.5px 0 var(--jv-glass-bevel-bottom),
+    0 4px 0 color-mix(in srgb,var(--jv-warn) 22%,transparent),
+    var(--jv-glass-shadow-rest);
+}
+.jv[data-theme="dark"] .jv-pane.jv-warn-glass[data-jv-3d]{
+  background:linear-gradient(148deg,color-mix(in srgb,var(--jv-warn-soft) 92%,rgba(255,255,255,.06)) 0%,rgba(28,22,12,.76) 100%);
+}
+/* Color & Glow Reactions on Hovered 3D Numbers & Titles */
+.jv [data-jv-3d]:hover .jv-kpi-val.jv-z4,
+.jv [data-jv-3d]:hover .jv-cash-amount.jv-z4,
+.jv [data-jv-3d]:hover .jv-goal-pct.jv-z4,
+.jv [data-jv-3d]:hover .jv-flagship-rev.jv-z4,
+.jv [data-jv-3d]:hover .jv-econ-pct.jv-z4,
+.jv [data-jv-3d]:hover .jv-unit-val.jv-z4,
+.jv [data-jv-3d]:hover .jv-gauge-score.jv-z4{
+  color:var(--jv-primary-ink);
+}
+.jv .jv-tile-hero[data-jv-3d]:hover .jv-kpi-val.jv-z4{
+  color:#FFFFFF;
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 rgba(0,0,0,.35),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 16px rgba(0,0,0,.46),
+    0 0 20px color-mix(in srgb,var(--jv-oc-1) 46%,transparent);
+}
+.jv .jv-forest[data-jv-3d]:hover .jv-gauge-score.jv-z4{
+  color:var(--jv-oc-1);
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 rgba(0,0,0,.50),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 16px rgba(0,0,0,.60),
+    0 0 22px color-mix(in srgb,var(--jv-oc-1) 56%,transparent);
+}
+.jv .jv-pane[data-jv-3d]:hover .jv-z2-title{
+  color:var(--jv-primary-ink);
+}
+.jv .jv-forest[data-jv-3d]:hover .jv-z2-title{
+  color:var(--jv-oc-1);
+}
+
+/* Segmented Controls & Tactile Buttons */
+.jv .jv-seg-track{
+  box-shadow:inset 0 1px 3px rgba(24,34,30,.10),inset 0 -1px 0 rgba(255,255,255,.45);
+}
+.jv[data-theme="dark"] .jv-seg-track{
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.42),inset 0 -1px 0 rgba(255,255,255,.08);
+}
+.jv .jv-seg-thumb{
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 4px 12px -4px rgba(24,34,30,.20);
+}
+.jv .jv-btn{
+  box-shadow:
+    inset 0 0 0 1px var(--jv-glass-rim-outer),
+    inset 0 1px 0 var(--jv-glass-bevel-top),
+    inset 0 -2px 0 var(--jv-glass-bevel-bottom),
+    0 3px 0 var(--jv-glass-bevel-bottom),
+    0 8px 18px -8px rgba(24,34,30,.20);
+}
+.jv .jv-btn-ink{
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.32),
+    inset 0 -2px 0 rgba(0,0,0,.26),
+    0 3px 0 rgba(8,28,26,.46),
+    0 10px 22px -10px color-mix(in srgb,var(--jv-pill) 55%,transparent);
+}
+.jv .jv-btn:active{
+  transform:translateY(2px) scale(.975);
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.20);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   H. TRUE LIGHTWEIGHT 3D CHARTS + AMBIENT LIVING ANIMATIONS (TAB OVERVIEW)
+   Pure GPU CSS/SVG — 0 WebGL, 60fps on all devices
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 1. KPI Tile Mini-Visuals: Ambient Living Motion at Rest + Turbo on Hover */
+.jv .jv-mini-bar-fill{
+  transform-origin:bottom center;
+  box-shadow:
+    inset 0 2.5px 0 rgba(255,255,255,.72),
+    inset 1.5px 0 0 rgba(255,255,255,.32),
+    inset -3px 0 0 rgba(0,0,0,.22);
+  animation:jv-ambient-bar-breathe 3.2s cubic-bezier(.42,0,.58,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 280ms);
+}
+.jv .jv-eq-fill{
+  transform-origin:bottom center;
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.66),
+    inset 1px 0 0 rgba(255,255,255,.28),
+    inset -2px 0 0 rgba(0,0,0,.20);
+  animation:jv-ambient-eq-breathe 2.9s cubic-bezier(.42,0,.58,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 140ms);
+}
+.jv .jv-mini-spark-comet{
+  stroke-dasharray:18 100;
+  stroke-dashoffset:112;
+  animation:jv-mini-spark-comet 3.4s cubic-bezier(.35,0,.25,1) infinite;
+}
+.jv .jv-mini-spark-pulse{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-ambient-ring-pulse 2.4s ease-in-out infinite;
+}
+.jv .jv-mini-ring-orbit{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-ambient-ring-orbit 4.4s linear infinite;
+}
+.jv .jv-tile:hover .jv-mini-ring-orbit{
+  animation-duration:1.8s;
+}
+.jv .jv-tile:hover .jv-mini-spark-comet{
+  animation-duration:1.5s;
+}
+
+/* 2. True 3D Extruded Prism Bar Chart (RealFinancialChart) */
+.jv .jv-chart-plot-box{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--jv-primary) 2.5%,transparent) 0%,color-mix(in srgb,var(--jv-primary) 7%,transparent) 100%);
+  box-shadow:inset 0 -10px 18px -14px color-mix(in srgb,var(--jv-primary) 34%,transparent);
+}
+.jv .jv-box-bar{
+  box-shadow:
+    inset 0 2.5px 0 rgba(255,255,255,.60),
+    inset 1.5px 0 0 rgba(255,255,255,.28),
+    inset -4px 0 0 rgba(24,34,30,.15),
+    4px 0 0 color-mix(in srgb,var(--jv-primary) 16%,transparent);
+}
+.jv .jv-box-lens{
+  box-shadow:
+    inset 0 3px 0 rgba(255,255,255,.82),
+    inset 1.5px 0 0 rgba(255,255,255,.40),
+    inset -5px 0 0 rgba(0,0,0,.26),
+    5px -3px 0 color-mix(in srgb,var(--jv-primary-ink) 62%,transparent),
+    0 -2px 24px -4px color-mix(in srgb,var(--jv-primary) 54%,transparent),
+    8px 10px 22px -6px color-mix(in srgb,var(--jv-primary) 42%,transparent);
+}
+/* 3D Extruded Prism Top Roof & Right Depth Wall on Bars */
+.jv .jv-bar-3d-roof{
+  position:absolute;
+  top:-6px;
+  left:3px;
+  right:-4px;
+  height:6px;
+  transform:skewX(-42deg);
+  background:linear-gradient(90deg,rgba(255,255,255,.68),color-mix(in srgb,var(--jv-primary-2) 65%,white));
+  pointer-events:none;
+}
+.jv .jv-bar-3d-roof-hatch{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--jv-primary) 24%,rgba(255,255,255,.55)),color-mix(in srgb,var(--jv-primary) 14%,transparent));
+}
+.jv .jv-bar-3d-side{
+  position:absolute;
+  top:-3px;
+  bottom:3px;
+  right:-7px;
+  width:7px;
+  transform:skewY(-42deg);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--jv-primary-ink) 88%,black),color-mix(in srgb,var(--jv-primary-ink) 56%,black));
+  pointer-events:none;
+}
+.jv .jv-bar-3d-side-hatch{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--jv-primary) 24%,transparent),color-mix(in srgb,var(--jv-primary) 10%,transparent));
+  border-right:1px solid color-mix(in srgb,var(--jv-primary) 26%,transparent);
+}
+/* Ambient Living Scan clipped cleanly inside front face of active 3D Lens Prism */
+.jv .jv-box-lens-scan-clip{
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+}
+.jv .jv-box-lens::before{
+  display:none !important;
+  animation:none !important;
+}
+.jv .jv-box-lens-scan-clip::before{
+  content:'';
+  position:absolute;
+  inset:0;
+  height:36%;
+  background:linear-gradient(180deg,transparent,rgba(255,255,255,.38),transparent);
+  animation:jv-chart-scan 3.2s cubic-bezier(.16,1,.3,1) infinite;
+  pointer-events:none;
+}
+.jv .jv-chart-wrap:hover .jv-box-lens-scan-clip::before{
+  animation-duration:1.55s;
+}
+
+/* 3. True 3D Layered Ribbon Line Chart (Ambient Living Comet + Orb Pulse) */
+.jv .jv-line-comet{
+  animation:jv-line-comet 3.2s cubic-bezier(.35,0,.25,1) infinite;
+}
+.jv .jv-line-wrap:hover .jv-line-comet{
+  animation-duration:1.65s;
+}
+.jv .jv-line-orb-halo{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-ambient-orb-pulse 2.4s ease-in-out infinite;
+}
+
+/* 4. Elevated Frosted Glass Chart Tooltips */
+.jv .jv-chart-tip-box,
+.jv .jv-line-tip{
+  backdrop-filter:blur(14px) saturate(160%);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.36),
+    0 4px 0 rgba(0,0,0,.28),
+    0 22px 46px -12px rgba(10,20,17,.54),
+    0 0 24px -6px color-mix(in srgb,var(--jv-primary) 42%,transparent);
+}
+
+/* 5. True 3D Sculpted Performance Gauge (Ambient Living Tick Radar + Hover Boost) */
+.jv .jv-gauge-tick[data-lit="true"]{
+  animation:jv-3d-tick-wave 3.4s ease-in-out infinite;
+  animation-delay:calc(var(--jv-tick-i,0) * 65ms);
+}
+.jv .jv-forest[data-jv-3d]:hover .jv-gauge-tick[data-lit="true"]{
+  animation-duration:1.25s;
+  animation-delay:calc(var(--jv-tick-i,0) * 28ms);
+}
+.jv .jv-gauge-knob-halo{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-ambient-orb-pulse 2.6s ease-in-out infinite;
+}
+
+/* 6. True 3D Extruded Cylinder Donut (Tilted 3D Depth Ring + Ambient Float) */
+.jv .jv-donut-3d-stage{
+  perspective:620px;
+}
+.jv .jv-donut-svg{
+  transform:perspective(620px) rotateX(22deg);
+  filter:drop-shadow(0 16px 22px rgba(24,34,30,.18));
+  animation:jv-ambient-donut-float 4.4s ease-in-out infinite;
+  transition:transform .42s cubic-bezier(.16,1,.3,1),filter .34s ease;
+}
+.jv[data-theme="dark"] .jv-donut-svg{
+  filter:drop-shadow(0 18px 26px rgba(0,0,0,.64));
+}
+.jv .jv-donut-wrap:hover .jv-donut-svg{
+  animation:none;
+  transform:perspective(620px) rotateX(10deg) translateY(-3px) scale(1.055);
+  filter:drop-shadow(0 22px 30px color-mix(in srgb,var(--jv-primary) 30%,rgba(12,20,17,.22)));
+}
+
+/* 7. Neural Hub 3D Smoked-Glass Pods & Levitating Core */
+.jv .jv-neural-grid{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -2px 0 rgba(0,0,0,.48);
+}
+.jv .jv-neural-node{
+  background:linear-gradient(148deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 0 rgba(0,0,0,.46),0 10px 20px -10px rgba(0,0,0,.52);
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+.jv .jv-neural-node:hover,
+.jv .jv-neural-node[data-focused="true"]{
+  transform:translate3d(4px,-5px,0) scale(1.032);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.38),0 6px 0 rgba(0,0,0,.56),0 20px 36px -12px rgba(0,0,0,.66),0 0 26px -6px color-mix(in srgb,var(--jv-node-color,var(--jv-oc-1)) 56%,transparent);
+}
+.jv .jv-neural-core{
+  animation:jv-3d-glass-pulse 3.2s ease-in-out infinite;
+}
+
+/* 8. Living Ambient Motion on Cash Runway, Revenue Goal, Customer Economics & Grounded Signals */
+.jv .jv-runway-block[data-lit="true"]{
+  box-shadow:
+    inset 0 2.5px 0 rgba(255,255,255,.60),
+    inset -2px 0 0 rgba(0,0,0,.20),
+    0 3px 0 color-mix(in srgb,var(--jv-primary-ink) 38%,transparent),
+    0 5px 10px -4px color-mix(in srgb,var(--jv-primary) 34%,transparent);
+  animation:jv-ambient-runway-glow 3.6s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 120ms);
+}
+.jv .jv-goal-fill::after,
+.jv .jv-econ-bar-fill::after{
+  animation:jv-ambient-bar-comet 3.8s cubic-bezier(.22,1,.36,1) infinite;
+}
+.jv .jv-cash-goal-card:hover .jv-goal-fill::after,
+.jv .jv-econ-loyalty-card:hover .jv-econ-bar-fill::after{
+  animation:jv-bar-comet .95s cubic-bezier(.22,1,.36,1) infinite;
+}
+.jv .jv-live-dot{
+  position:relative;
+  display:inline-flex;
+  height:8px;
+  width:8px;
+  border-radius:999px;
+  background:var(--jv-primary);
+}
+.jv .jv-live-dot::after{
+  content:'';
+  position:absolute;
+  inset:-2px;
+  border-radius:999px;
+  border:1.5px solid var(--jv-primary);
+  animation:jv-ambient-live-dot 2.4s cubic-bezier(.16,1,.3,1) infinite;
+}
+.jv .jv-ov-spark{
+  animation:jv-ambient-twinkle 3.6s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 420ms);
+}
+.jv .jv-trophy-badge{
+  animation:jv-ambient-twinkle 4.0s ease-in-out infinite;
+}
+
+/* ── Clean Floating 3D Header Typography (No Box/Bubble) & Executive Summary Glass Ribbon */
+.jv .jv-brand-3d-head .jv-eyebrow-3d{
+  text-shadow:0 1px 2px color-mix(in srgb,var(--jv-num-shadow) 35%,transparent);
+}
+.jv .jv-brand-3d-head .jv-title-3d{
+  text-shadow:
+    0 1px 0 color-mix(in srgb,var(--jv-num-shadow) 55%,transparent),
+    0 2px 0 color-mix(in srgb,var(--jv-num-shadow) 32%,transparent),
+    0 6px 14px color-mix(in srgb,var(--jv-num-shadow) 42%,transparent);
+  transition:transform .28s cubic-bezier(.16,1,.3,1),text-shadow .28s ease,color .24s ease;
+}
+.jv .jv-brand-3d-head:hover .jv-title-3d{
+  transform:translate3d(0,-2px,0) scale(1.015);
+  color:var(--jv-primary-ink);
+  text-shadow:
+    0 2px 0 color-mix(in srgb,var(--jv-num-shadow) 60%,transparent),
+    0 3px 0 color-mix(in srgb,var(--jv-num-shadow) 35%,transparent),
+    0 10px 20px color-mix(in srgb,var(--jv-num-shadow) 48%,transparent);
+}
+.jv .jv-summary-3d-bar{
+  overflow:hidden;
+  border-radius:18px;
+}
+.jv .jv-summary-3d-bar .jv-summary-biz{
+  display:inline-block;
+  padding:1px 9px;
+  border-radius:999px;
+  background:var(--jv-primary-soft);
+  color:var(--jv-primary-ink);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 2px 6px -2px color-mix(in srgb,var(--jv-primary) 28%,transparent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   I. TAB FINANCIALS 3D GLASS, PRESERVED HOVER LIGHTS & LIVING DECORATIVE FX
+   Pure GPU CSS/SVG — preserves existing Financials hover lights & entrances
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes jv-fin-waterfall-idle{
+  0%,100%{transform:scaleY(1);opacity:.86}
+  45%{transform:scaleY(1.20);opacity:1}
+  75%{transform:scaleY(.88);opacity:.90}
+}
+@keyframes jv-fin-waterfall-hover{
+  0%,100%{transform:scaleY(1);filter:brightness(1.05)}
+  38%{transform:scaleY(1.38);filter:brightness(1.26) drop-shadow(0 0 6px color-mix(in srgb,var(--jv-primary) 60%,transparent))}
+  70%{transform:scaleY(.76);filter:brightness(1)}
+}
+@keyframes jv-fin-gyro-cw{
+  0%{transform:rotate(0deg)}
+  100%{transform:rotate(360deg)}
+}
+@keyframes jv-fin-gyro-ccw{
+  0%{transform:rotate(360deg)}
+  100%{transform:rotate(0deg)}
+}
+@keyframes jv-fin-aura-pulse{
+  0%,100%{transform:scale(.92);opacity:.72}
+  50%{transform:scale(1.34);opacity:.18}
+}
+@keyframes jv-fin-radar-spin{
+  0%{transform:rotate(0deg)}
+  100%{transform:rotate(360deg)}
+}
+
+/* Preserve glowing top laser light bar on Financials 3D cards alongside diagonal glass sweep */
+.jv .jv-fin-deck [data-jv-3d] > .jv-top-laser{
+  display:block !important;
+  z-index:4 !important;
+}
+.jv .jv-fin-deck [data-jv-3d]:hover > .jv-top-laser{
+  transform:scaleX(1);
+  opacity:1;
+}
+
+/* Financials 3D Hover Number Glow (Right-Aligned Figures Stay Crisp & Unclipped) */
+.jv .jv-fin-deck [data-jv-3d]:hover .jv-fin-num.jv-z4{
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 color-mix(in srgb,var(--jv-num-shadow) 65%,transparent),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 14px var(--jv-num-shadow),
+    0 0 16px color-mix(in srgb,var(--jv-primary) 34%,transparent);
+}
+.jv .jv-fin-deck .jv-forest[data-jv-3d]:hover .jv-fin-meter b.jv-z4{
+  color:var(--jv-oc-1);
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 rgba(0,0,0,.52),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 16px rgba(0,0,0,.62),
+    0 0 18px color-mix(in srgb,var(--jv-oc-1) 58%,transparent);
+}
+
+/* 1. Living 3D P&L Waterfall / Ledger Equalizer Decorative Prism Bars */
+.jv .jv-fin-deco-bars{
+  display:inline-flex;
+  align-items:flex-end;
+  gap:3.5px;
+  height:24px;
+  padding:3px 6px;
+  border-radius:10px;
+  background:var(--jv-surface-2);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),inset 0 -1px 0 var(--jv-glass-bevel-bottom),0 3px 8px -4px rgba(24,34,30,.16);
+}
+.jv .jv-fin-deco-bar{
+  width:4.5px;
+  border-radius:1px;
+  transform-origin:bottom center;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.68),inset -1.5px 0 0 rgba(0,0,0,.20);
+  animation:jv-fin-waterfall-idle 3.1s cubic-bezier(.42,0,.58,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 210ms);
+}
+.jv .jv-fin-card:hover .jv-fin-deco-bar,
+.jv .jv-summary-3d-bar:hover .jv-fin-deco-bar{
+  animation:jv-fin-waterfall-hover .92s cubic-bezier(.22,1,.36,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 110ms);
+}
+
+/* 2. Living 3D Orbital Precision Gyro Decorative Emblem (Margin Diagnostics) */
+.jv .jv-fin-deco-gyro{
+  width:44px;
+  height:44px;
+  flex-shrink:0;
+  filter:drop-shadow(0 6px 12px rgba(0,0,0,.46));
+  transition:transform .36s cubic-bezier(.16,1,.3,1),filter .3s ease;
+}
+.jv .jv-fin-deco-gyro-outer{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-fin-gyro-cw 7.5s linear infinite;
+}
+.jv .jv-fin-deco-gyro-inner{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-fin-gyro-ccw 4.8s linear infinite;
+}
+.jv .jv-fin-deco-gyro-core{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-fin-aura-pulse 2.6s ease-in-out infinite;
+}
+.jv .jv-fin-margin:hover .jv-fin-deco-gyro{
+  transform:scale(1.12);
+  filter:drop-shadow(0 0 14px color-mix(in srgb,var(--jv-oc-1) 66%,transparent));
+}
+.jv .jv-fin-margin:hover .jv-fin-deco-gyro-outer{
+  animation-duration:2.4s;
+}
+.jv .jv-fin-margin:hover .jv-fin-deco-gyro-inner{
+  animation-duration:1.65s;
+}
+
+/* 3. Living 3D Profit Aura Orb (Net Operating Profit Spotlight Card) */
+.jv .jv-fin-deco-aura{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:22px;
+  height:22px;
+  border-radius:999px;
+  background:color-mix(in srgb,var(--jv-up) 16%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 6px -2px color-mix(in srgb,var(--jv-up) 45%,transparent);
+}
+.jv .jv-fin-deco-aura.is-deficit{
+  background:color-mix(in srgb,var(--jv-down) 16%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 6px -2px color-mix(in srgb,var(--jv-down) 45%,transparent);
+}
+.jv .jv-fin-deco-aura::before{
+  content:'';
+  position:absolute;
+  inset:-2px;
+  border-radius:999px;
+  border:1.5px solid var(--jv-up);
+  animation:jv-fin-aura-pulse 2.4s ease-in-out infinite;
+}
+.jv .jv-fin-deco-aura.is-deficit::before{
+  border-color:var(--jv-down);
+}
+.jv .jv-fin-deco-aura i{
+  display:block;
+  width:7px;
+  height:7px;
+  border-radius:999px;
+  background:var(--jv-up);
+  box-shadow:0 0 8px var(--jv-up);
+}
+.jv .jv-fin-deco-aura.is-deficit i{
+  background:var(--jv-down);
+  box-shadow:0 0 8px var(--jv-down);
+}
+.jv .jv-fin-net-card:hover .jv-fin-deco-aura::before{
+  animation-duration:1.1s;
+}
+
+/* 4. 3D Recessed Meter Track & Ambient Living Comet (Margin Diagnostics) */
+.jv .jv-fin-meter-track{
+  position:relative;
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.52),inset 0 -1px 0 rgba(255,255,255,.12);
+}
+.jv .jv-fin-meter .jv-meter-bar{
+  position:relative;
+  overflow:hidden;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.56),inset -2px 0 0 rgba(0,0,0,.22),0 0 12px -2px color-mix(in srgb,var(--jv-oc-1) 36%,transparent);
+}
+.jv .jv-fin-meter-comet{
+  position:absolute;
+  inset:0;
+  width:42%;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.68),transparent);
+  transform:translateX(-120%);
+  animation:jv-ambient-bar-comet 3.6s cubic-bezier(.22,1,.36,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 450ms);
+}
+.jv .jv-fin-margin:hover .jv-fin-meter-comet,
+.jv .jv-fin-meter:hover .jv-fin-meter-comet{
+  animation-duration:1.15s;
+}
+
+/* 5. Living 3D Verification Scan Radar (Verified Figures & Citations Table) */
+.jv .jv-fin-deco-radar{
+  width:34px;
+  height:34px;
+  flex-shrink:0;
+  filter:drop-shadow(0 4px 8px color-mix(in srgb,var(--jv-primary) 26%,transparent));
+  transition:transform .32s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-fin-deco-radar-sweep{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-fin-radar-spin 5.4s linear infinite;
+}
+.jv .jv-fin-table-card:hover .jv-fin-deco-radar{
+  transform:scale(1.12);
+  filter:drop-shadow(0 0 12px color-mix(in srgb,var(--jv-primary) 54%,transparent));
+}
+.jv .jv-fin-table-card:hover .jv-fin-deco-radar-sweep{
+  animation-duration:1.7s;
+}
+.jv tr.jv-fin-tr:hover td:last-child{
+  text-shadow:
+    0 1px 0 color-mix(in srgb,var(--jv-num-shadow) 60%,transparent),
+    0 5px 12px var(--jv-num-shadow),
+    0 0 14px color-mix(in srgb,var(--jv-primary) 36%,transparent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   J. TAB AI INSIGHTS 3D GLASS, PRESERVED HOVER LIGHTS & LIVING NEURAL FX
+   Pure GPU CSS/SVG — preserves top lasers, sonar badges, alert wiggle & entrances
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes jv-ins-wave-idle{
+  0%,100%{transform:scaleY(.55);opacity:.65}
+  45%{transform:scaleY(1.15);opacity:1}
+  75%{transform:scaleY(.72);opacity:.82}
+}
+@keyframes jv-ins-wave-hover{
+  0%,100%{transform:scaleY(.5);filter:brightness(1)}
+  38%{transform:scaleY(1.36);filter:brightness(1.25) drop-shadow(0 0 6px color-mix(in srgb,var(--jv-primary) 62%,transparent))}
+  70%{transform:scaleY(.76);filter:brightness(1.05)}
+}
+@keyframes jv-ins-matrix-pulse{
+  0%,100%{transform:scale(1);opacity:.48}
+  42%{transform:scale(1.18);opacity:1;box-shadow:0 0 8px color-mix(in srgb,var(--jv-primary) 64%,transparent)}
+  75%{transform:scale(.95);opacity:.62}
+}
+@keyframes jv-ins-docscan-beam{
+  0%,100%{transform:translateY(-8px);opacity:.35}
+  50%{transform:translateY(8px);opacity:1}
+}
+@keyframes jv-ins-synapse-pulse{
+  0%,100%{opacity:.45;transform:scale(.92)}
+  50%{opacity:1;transform:scale(1.22)}
+}
+
+/* Preserve glowing top lasers on AI Insights 3D cards alongside diagonal glass light sweep */
+.jv .jv-insights-deck [data-jv-3d] > .jv-top-laser{
+  display:block !important;
+  z-index:4 !important;
+}
+.jv .jv-insights-deck [data-jv-3d]:hover > .jv-top-laser{
+  transform:scaleX(1);
+  opacity:1;
+}
+
+/* Executive Brief 3D Stat Boxes & Hover Glow */
+.jv .jv-insights-deck .jv-ins-brief .jv-stat-box[data-jv-3d="sub"]{
+  padding:13px 15px;
+  border-radius:16px;
+}
+.jv .jv-insights-deck .jv-ins-brief .jv-stat-box[data-jv-3d="sub"]:hover .jv-stat-num.jv-z4{
+  color:var(--jv-oc-1);
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 rgba(0,0,0,.52),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 16px rgba(0,0,0,.64),
+    0 0 18px color-mix(in srgb,var(--jv-oc-1) 60%,transparent);
+}
+.jv .jv-insights-deck .jv-ins-kpi-card[data-jv-3d="sub"]:hover .jv-ins-kpi-label.jv-z4,
+.jv .jv-insights-deck .jv-ins-doc-card[data-jv-3d="sub"]:hover .jv-ins-doc-title.jv-z4{
+  color:var(--jv-primary-ink);
+}
+
+/* Ambient + Turbo Sonar on Numbered Signal Badges */
+.jv .jv-insights-deck .jv-ins-num-badge{
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.45),0 3px 0 color-mix(in srgb,var(--jv-primary-ink) 55%,transparent),0 6px 14px -4px color-mix(in srgb,var(--jv-primary) 50%,transparent);
+}
+.jv .jv-insights-deck .jv-signal-sonar{
+  animation:jv-sonar-loop 2.8s cubic-bezier(.16,1,.3,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 420ms);
+}
+.jv .jv-insights-deck .jv-ins-signal-row:hover .jv-signal-sonar{
+  animation-duration:1.05s;
+}
+
+/* 1. Living 3D Neural Synapse Emblem (Top Action Ribbon) */
+.jv .jv-ins-deco-synapse{
+  width:30px;
+  height:22px;
+  flex-shrink:0;
+}
+.jv .jv-ins-synapse-node{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:jv-ins-synapse-pulse 2.6s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 340ms);
+}
+.jv .jv-summary-3d-bar:hover .jv-ins-synapse-node{
+  animation-duration:1.05s;
+}
+
+/* 2. Living 3D Neural Core Lattice Emblem (Executive Brief Dark Card) */
+.jv .jv-ins-deco-brain{
+  width:46px;
+  height:46px;
+  flex-shrink:0;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.52));
+  transition:transform .36s cubic-bezier(.16,1,.3,1),filter .3s ease;
+}
+.jv .jv-ins-brief:hover .jv-ins-deco-brain{
+  transform:scale(1.12);
+  filter:drop-shadow(0 0 16px color-mix(in srgb,var(--jv-oc-1) 68%,transparent));
+}
+.jv .jv-ins-brief:hover .jv-fin-deco-gyro-outer{
+  animation-duration:2.3s;
+}
+.jv .jv-ins-brief:hover .jv-fin-deco-gyro-inner{
+  animation-duration:1.6s;
+}
+
+/* 3. Living 3D Signal Waveform Pulse (Key Business Signals Card) */
+.jv .jv-ins-deco-wave{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  height:24px;
+  padding:4px 7px;
+  border-radius:10px;
+  background:var(--jv-surface-2);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),inset 0 -1px 0 var(--jv-glass-bevel-bottom),0 3px 8px -4px rgba(24,34,30,.16);
+}
+.jv .jv-ins-wave-bar{
+  width:3.5px;
+  height:14px;
+  border-radius:999px;
+  background:var(--jv-primary);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.65);
+  animation:jv-ins-wave-idle 2.8s cubic-bezier(.42,0,.58,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 180ms);
+}
+.jv .jv-ins-signals:hover .jv-ins-wave-bar{
+  animation:jv-ins-wave-hover .88s cubic-bezier(.22,1,.36,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 90ms);
+}
+
+/* 4. Living 3D Diagnostic Pulse Beacon (Data Gaps Card) */
+.jv .jv-ins-deco-diag{
+  width:30px;
+  height:30px;
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-ins-gaps:hover .jv-ins-deco-diag{
+  transform:scale(1.14);
+  filter:drop-shadow(0 0 10px color-mix(in srgb,var(--jv-warn) 56%,transparent));
+}
+.jv .jv-ins-gaps:hover .jv-fin-deco-radar-sweep{
+  animation-duration:1.6s;
+}
+
+/* 5. Living 3D Matrix Cube Grid (Recommended KPI Dictionary Card) */
+.jv .jv-ins-deco-matrix{
+  display:grid;
+  grid-template-columns:repeat(2,9px);
+  gap:3.5px;
+  padding:5px;
+  border-radius:10px;
+  background:var(--jv-surface-2);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),inset 0 -1px 0 var(--jv-glass-bevel-bottom),0 3px 8px -4px rgba(24,34,30,.16);
+}
+.jv .jv-ins-matrix-cell{
+  width:9px;
+  height:9px;
+  border-radius:2.5px;
+  background:var(--jv-primary);
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.65),0 1.5px 0 color-mix(in srgb,var(--jv-primary-ink) 45%,transparent);
+  animation:jv-ins-matrix-pulse 3.2s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 320ms);
+}
+.jv .jv-ins-kpi-grid:hover .jv-ins-matrix-cell{
+  animation-duration:1.1s;
+  animation-delay:calc(var(--jv-idx,0) * 140ms);
+}
+
+/* 6. Living 3D AI Document Scanner Lens (Documents Read by AI Card) */
+.jv .jv-ins-deco-docscan{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:30px;
+  height:32px;
+  border-radius:9px;
+  background:var(--jv-surface-2);
+  border:1px solid var(--jv-glass-rim-outer);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 3px 0 var(--jv-glass-bevel-bottom),0 6px 12px -6px rgba(24,34,30,.22);
+  overflow:hidden;
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),box-shadow .28s ease;
+}
+.jv .jv-ins-docscan-beam{
+  position:absolute;
+  left:2px;
+  right:2px;
+  height:2.5px;
+  border-radius:999px;
+  background:var(--jv-primary);
+  box-shadow:0 0 8px var(--jv-primary);
+  animation:jv-ins-docscan-beam 2.8s ease-in-out infinite;
+}
+.jv .jv-ins-docs:hover .jv-ins-deco-docscan{
+  transform:scale(1.12);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 4px 0 var(--jv-glass-bevel-bottom),0 0 14px -2px color-mix(in srgb,var(--jv-primary) 54%,transparent);
+}
+.jv .jv-ins-docs:hover .jv-ins-docscan-beam{
+  animation-duration:1.1s;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   K. TAB DATA SOURCES 3D GLASS, ENTRANCE CASCADE & LIVING VAULT DECORATIONS
+   Pure GPU CSS/SVG — preserves top lasers, row sheens & all 8 theme variants
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes jv-src-stack-bob{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(-2.5px)}
+}
+@keyframes jv-src-cell-lit{
+  0%,100%{opacity:.34;transform:scale(.92)}
+  45%{opacity:1;transform:scale(1.12)}
+  75%{opacity:.48;transform:scale(.96)}
+}
+
+/* Preserve glowing top lasers on Data Sources 3D cards */
+.jv .jv-src-deck [data-jv-3d] > .jv-top-laser{
+  display:block !important;
+  z-index:4 !important;
+}
+.jv .jv-src-deck [data-jv-3d]:hover > .jv-top-laser{
+  transform:scaleX(1);
+  opacity:1;
+}
+
+/* 3D Stat Card Number Glow & Hover Elevation */
+.jv .jv-src-deck .jv-src-stat[data-jv-3d]:hover .jv-src-stat-val.jv-z4{
+  color:var(--jv-primary-ink);
+  text-shadow:
+    calc(var(--jnx,0) * -1.4px) calc(var(--jny,0) * -1px + 1.5px) 0 color-mix(in srgb,var(--jv-num-shadow) 65%,transparent),
+    calc(var(--jnx,0) * -5px) calc(var(--jny,0) * -4px + 6px) 15px var(--jv-num-shadow),
+    0 0 18px color-mix(in srgb,var(--jv-primary) 36%,transparent);
+}
+
+/* 1. Living 3D Stacked Vault Sheets (Attached Files Stat Card) */
+.jv .jv-src-deco-stack{
+  width:28px;
+  height:26px;
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-src-stack-layer{
+  animation:jv-src-stack-bob 3.2s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 240ms);
+}
+.jv .jv-src-stat:hover .jv-src-deco-stack{
+  transform:scale(1.14);
+  filter:drop-shadow(0 0 10px color-mix(in srgb,var(--jv-primary) 54%,transparent));
+}
+.jv .jv-src-stat:hover .jv-src-stack-layer{
+  animation-duration:1.15s;
+}
+
+/* 2. Living 3D PDF Scanner Micro-Tile (PDF Reports Stat Card) */
+.jv .jv-src-deco-pdf{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:26px;
+  height:28px;
+  border-radius:8px;
+  background:var(--jv-warn-soft);
+  border:1px solid color-mix(in srgb,var(--jv-warn) 36%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 2.5px 0 color-mix(in srgb,var(--jv-warn) 28%,transparent);
+  overflow:hidden;
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),box-shadow .28s ease;
+}
+.jv .jv-src-pdf-beam{
+  position:absolute;
+  left:2px;
+  right:2px;
+  height:2px;
+  border-radius:999px;
+  background:var(--jv-warn);
+  box-shadow:0 0 8px var(--jv-warn);
+  animation:jv-ins-docscan-beam 2.9s ease-in-out infinite;
+}
+.jv .jv-src-stat:hover .jv-src-deco-pdf{
+  transform:scale(1.14) rotate(-5deg);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.70),0 3px 0 color-mix(in srgb,var(--jv-warn) 38%,transparent),0 0 14px -2px color-mix(in srgb,var(--jv-warn) 60%,transparent);
+}
+.jv .jv-src-stat:hover .jv-src-pdf-beam{
+  animation-duration:1.05s;
+}
+
+/* 3. Living 3D Spreadsheet Cells Grid (Spreadsheets Stat Card) */
+.jv .jv-src-deco-cells{
+  display:grid;
+  grid-template-columns:repeat(3,6px);
+  gap:2.5px;
+  padding:4.5px;
+  border-radius:8px;
+  background:var(--jv-primary-soft);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 2.5px 0 color-mix(in srgb,var(--jv-primary) 26%,transparent);
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),box-shadow .28s ease;
+}
+.jv .jv-src-cell{
+  width:6px;
+  height:5px;
+  border-radius:1.5px;
+  background:var(--jv-primary);
+  animation:jv-src-cell-lit 3.0s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 200ms);
+}
+.jv .jv-src-stat:hover .jv-src-deco-cells{
+  transform:scale(1.14);
+  box-shadow:inset 0 1px 0 var(--jv-glass-bevel-top),0 3px 0 color-mix(in srgb,var(--jv-primary) 34%,transparent),0 0 14px -2px color-mix(in srgb,var(--jv-primary) 54%,transparent);
+}
+.jv .jv-src-stat:hover .jv-src-cell{
+  animation-duration:1.0s;
+  animation-delay:calc(var(--jv-idx,0) * 90ms);
+}
+
+/* 4. Living 3D Sync Orbital Ring (Update Cadence Stat Card) */
+.jv .jv-src-deco-sync{
+  width:28px;
+  height:28px;
+  flex-shrink:0;
+  transition:transform .32s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-src-stat:hover .jv-src-deco-sync{
+  transform:scale(1.14);
+  filter:drop-shadow(0 0 10px color-mix(in srgb,var(--jv-c3) 56%,transparent));
+}
+.jv .jv-src-stat:hover .jv-fin-deco-gyro-outer{
+  animation-duration:2.0s;
+}
+
+/* 5. 3D Sculpted Icon Badges & Row Depth inside Data Sources List */
+.jv .jv-src-icon-3d{
+  box-shadow:
+    inset 0 1.5px 0 rgba(255,255,255,.55),
+    inset 0 -1.5px 0 rgba(0,0,0,.14),
+    0 3px 0 color-mix(in srgb,var(--jv-primary) 20%,transparent),
+    0 6px 14px -6px rgba(24,34,30,.24);
+}
+.jv .jv-src-file-row:hover .jv-src-row-title,
+.jv .jv-src-profile-row:hover .jv-src-row-title{
+  text-shadow:0 2px 10px color-mix(in srgb,var(--jv-num-shadow) 55%,transparent);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   L. TAB SETTINGS 3D GLASS, 3D PALETTE PICKER ORBS & LIVING DECORATIONS
+   Pure GPU CSS/SVG — preserves all 4 palettes x Light/Dark & hover lights
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes jv-set-swatch-idle{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(-2px) scale(1.06)}
+}
+
+/* Preserve glowing top lasers & picker rails inside Settings 3D cards */
+.jv .jv-set-deck [data-jv-3d] > .jv-top-laser{
+  display:block !important;
+  z-index:4 !important;
+}
+.jv .jv-set-deck [data-jv-3d]:hover > .jv-top-laser{
+  transform:scaleX(1);
+  opacity:1;
+}
+.jv .jv-picker-card[data-jv-3d="sub"] > .jv-picker-rail{
+  display:block !important;
+  z-index:4 !important;
+}
+.jv .jv-picker-card[data-jv-3d="sub"].is-active{
+  background:linear-gradient(148deg,color-mix(in srgb,var(--jv-primary-soft) 92%,white) 0%,color-mix(in srgb,var(--jv-primary-soft) 72%,transparent) 100%) !important;
+  border-color:color-mix(in srgb,var(--jv-primary) 72%,var(--jv-glass-bevel-top)) !important;
+}
+.jv[data-theme="dark"] .jv-picker-card[data-jv-3d="sub"].is-active{
+  background:linear-gradient(148deg,color-mix(in srgb,var(--jv-primary-soft) 92%,rgba(255,255,255,.06)) 0%,rgba(14,26,24,.72) 100%) !important;
+}
+.jv .jv-picker-card[data-jv-3d="sub"]:hover .jv-picker-name.jv-z4{
+  color:var(--jv-primary-ink);
+}
+
+/* Glossy 3D Swatch Orbs (Ambient Gentle Bob at Rest + Lively Dance on Hover) */
+.jv .jv-palette-dot-3d{
+  position:relative;
+  box-shadow:
+    inset -2px -2px 4px rgba(0,0,0,.28),
+    inset 2px 2px 4px rgba(255,255,255,.52),
+    0 4px 10px -3px rgba(12,20,17,.36);
+  animation:jv-set-swatch-idle 3.2s ease-in-out infinite;
+  animation-delay:calc(var(--jv-idx,0) * 260ms);
+}
+.jv .jv-picker-card:hover .jv-palette-dot-3d{
+  animation:jv-swatch-dance .78s cubic-bezier(.22,1,.36,1) infinite;
+  animation-delay:calc(var(--jv-idx,0) * 95ms);
+}
+
+/* 1. Living 3D Chromatic Prism Orb (Appearance & Theme Card) */
+.jv .jv-set-deco-prism{
+  width:38px;
+  height:38px;
+  flex-shrink:0;
+  filter:drop-shadow(0 5px 10px color-mix(in srgb,var(--jv-primary) 26%,transparent));
+  transition:transform .34s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-set-card:hover .jv-set-deco-prism{
+  transform:scale(1.14);
+  filter:drop-shadow(0 0 14px color-mix(in srgb,var(--jv-primary) 54%,transparent));
+}
+.jv .jv-set-card:hover .jv-set-deco-prism .jv-fin-deco-gyro-outer{
+  animation-duration:2.2s;
+}
+.jv .jv-set-card:hover .jv-set-deco-prism .jv-fin-deco-gyro-inner{
+  animation-duration:1.5s;
+}
+
+/* 2. Living 3D Workspace Identity Orbital Badge (Workspace & Account Card) */
+.jv .jv-set-deco-shield{
+  width:36px;
+  height:36px;
+  flex-shrink:0;
+  filter:drop-shadow(0 5px 10px color-mix(in srgb,var(--jv-c3) 26%,transparent));
+  transition:transform .34s cubic-bezier(.16,1,.3,1),filter .28s ease;
+}
+.jv .jv-set-card:hover .jv-set-deco-shield{
+  transform:scale(1.14);
+  filter:drop-shadow(0 0 14px color-mix(in srgb,var(--jv-c3) 56%,transparent));
+}
+.jv .jv-set-card:hover .jv-set-deco-shield .jv-fin-deco-radar-sweep{
+  animation-duration:1.7s;
+}
+
+/* Settings Metadata Row 3D Value Glow */
+.jv .jv-set-meta-row:hover .jv-set-dd{
+  text-shadow:0 2px 10px color-mix(in srgb,var(--jv-num-shadow) 55%,transparent);
+}
+
+/* 9. Sheet & Signals Popover Optical Glass */
+.jv .jv-float{
+  backdrop-filter:blur(18px) saturate(160%);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:
+    inset 0 0 0 1px var(--jv-glass-rim-outer),
+    inset 0 1.5px 0 var(--jv-glass-bevel-top),
+    var(--jv-shadow-pop);
+}
+
+/* Reduced Motion Respect for Super-Active + Liquid + VisionOS 3D System */
 @media (prefers-reduced-motion:reduce){
+  .jv [data-jv-3d],
+  .jv [data-jv-3d][data-jv-3d] .jv-z1,
+  .jv [data-jv-3d][data-jv-3d] .jv-z2,
+  .jv [data-jv-3d][data-jv-3d] .jv-z3,
+  .jv [data-jv-3d][data-jv-3d] .jv-z4,
+  .jv [data-jv-3d][data-jv-3d] .jv-z4-hud{
+    transform:none !important;
+    text-shadow:none !important;
+    will-change:auto !important;
+    transition-duration:.01ms !important;
+  }
+  .jv .jv-gauge-tick,
+  .jv .jv-gauge-knob-halo,
+  .jv .jv-mini-bar-fill,
+  .jv .jv-eq-fill,
+  .jv .jv-mini-spark-comet,
+  .jv .jv-mini-spark-pulse,
+  .jv .jv-mini-ring-orbit,
+  .jv .jv-box-lens-scan-clip::before,
+  .jv .jv-line-orb-halo,
+  .jv .jv-donut-svg,
+  .jv .jv-live-dot::after,
+  .jv .jv-fin-deco-bar,
+  .jv .jv-fin-deco-gyro-outer,
+  .jv .jv-fin-deco-gyro-inner,
+  .jv .jv-fin-deco-gyro-core,
+  .jv .jv-fin-deco-aura::before,
+  .jv .jv-fin-meter-comet,
+  .jv .jv-fin-deco-radar-sweep,
+  .jv .jv-ins-synapse-node,
+  .jv .jv-ins-wave-bar,
+  .jv .jv-ins-matrix-cell,
+  .jv .jv-ins-docscan-beam,
+  .jv .jv-src-stack-layer,
+  .jv .jv-src-pdf-beam,
+  .jv .jv-src-cell,
+  .jv .jv-palette-dot-3d,
+  .jv [data-jv-3d]::after{
+    animation:none !important;
+  }
   .jv .jv-pane,
   .jv .jv-forest,
   .jv .jv-tile,
@@ -2361,6 +4064,18 @@ export const JOVIX_DASHBOARD_STYLE = `
    Strictly media-gated — ZERO changes to Desktop (>= 1024px / fine mouse).
    ═══════════════════════════════════════════════════════════════════════════ */
 @media (max-width:1023.98px){
+  /* Mobile GPU Blur Budget: Tier A1 reduced to 8px, Tier A2 (tiles/forest) zero-blur frosted gradient */
+  .jv .jv-pane[data-jv-3d],
+  .jv .jv-summary-3d-bar,
+  .jv .jv-float{
+    backdrop-filter:blur(8px) saturate(125%);
+    -webkit-backdrop-filter:blur(8px) saturate(125%);
+  }
+  .jv .jv-tile[data-jv-3d],
+  .jv .jv-forest[data-jv-3d]{
+    backdrop-filter:none;
+    -webkit-backdrop-filter:none;
+  }
   /* Safe-area bottom clearance above floating mobile dock across all 5 tabs */
   .jv > .relative.z-10{
     padding-bottom:calc(108px + env(safe-area-inset-bottom,0px));
@@ -2489,6 +4204,24 @@ export const JOVIX_DASHBOARD_STYLE = `
   .jv a{
     -webkit-tap-highlight-color:transparent;
     touch-action:manipulation;
+  }
+  .jv [data-jv-3d],
+  .jv [data-jv-3d]:hover,
+  .jv [data-jv-3d][data-jv-3d] .jv-z1,
+  .jv [data-jv-3d][data-jv-3d] .jv-z2,
+  .jv [data-jv-3d][data-jv-3d] .jv-z3,
+  .jv [data-jv-3d][data-jv-3d] .jv-z4,
+  .jv [data-jv-3d][data-jv-3d] .jv-z4-hud{
+    transform:none !important;
+    translate:none !important;
+    scale:1 !important;
+    text-shadow:none !important;
+    will-change:auto !important;
+  }
+  .jv [data-jv-3d]:active{
+    transform:scale(.982) !important;
+    box-shadow:inset 0 2px 6px rgba(0,0,0,.16),inset 0 0 0 1px var(--jv-glass-rim-outer) !important;
+    transition-duration:.12s !important;
   }
   .jv .jv-pane:hover,
   .jv .jv-forest:hover,

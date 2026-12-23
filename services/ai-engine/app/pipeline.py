@@ -229,7 +229,7 @@ async def execute_analysis_core(
             await on_progress("reading", 20, "Reading your guided business profile and story...")
 
     if on_progress:
-        await on_progress("extracting", 48, "Extracting verbatim figures and table structure with Gemini multimodal...")
+        await on_progress("extracting", 48, "Extracting figures and table structure from your documents...")
 
     provider = GeminiProvider(settings)
     extraction, model_used = await provider.extract_raw_document_facts(
