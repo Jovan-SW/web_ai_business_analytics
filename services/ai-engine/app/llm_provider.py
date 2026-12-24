@@ -39,6 +39,22 @@ class LlmProviderError(RuntimeError):
     """Raised when Gemini fails with a non-quota error."""
 
 
+def _is_timeout_error(exc: Exception) -> bool:
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return True
+    text = f"{type(exc).__name__}: {exc}".lower()
+    markers = (
+        "timeoutexception",
+        "readtimeout",
+        "connecttimeout",
+        "writetimeout",
+        "pooltimeout",
+        "timed out",
+        "deadline_exceeded",
+    )
+    return any(marker in text for marker in markers)
+
+
 def _is_quota_or_transient_error(exc: Exception) -> bool:
     text = f"{type(exc).__name__}: {exc}".lower()
     markers = (
@@ -51,10 +67,14 @@ def _is_quota_or_transient_error(exc: Exception) -> bool:
         "502",
         "503",
         "504",
+        "529",
         "internal",
         "unavailable",
         "overloaded",
         "deadline_exceeded",
+        "connecterror",
+        "remoteprotocolerror",
+        "networkerror",
     )
     return any(marker in text for marker in markers)
 
@@ -392,7 +412,12 @@ class GeminiProvider:
         self._settings = settings
         if not settings.gemini_api_key:
             raise LlmProviderError("GEMINI_API_KEY is not configured.")
-        self._client = genai.Client(api_key=settings.gemini_api_key)
+        self._client = genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=settings.ai_request_timeout_seconds * 1000,
+            ),
+        )
 
     def _select_model_chain(self, *, prefer_lite: bool) -> list[str]:
         raw_chain = (
@@ -436,7 +461,9 @@ class GeminiProvider:
         contents: list[Any],
         schema_cls: type[SchemaT],
         temperature: float = 0.0,
+        timeout_seconds: int | None = None,
     ) -> SchemaT:
+        effective_timeout = timeout_seconds or self._settings.ai_request_timeout_seconds
         response = self._client.models.generate_content(
             model=model_name,
             contents=contents,
@@ -445,6 +472,7 @@ class GeminiProvider:
                 max_output_tokens=8192,
                 response_mime_type="application/json",
                 response_schema=schema_cls,
+                http_options=types.HttpOptions(timeout=effective_timeout * 1000),
             ),
         )
 
@@ -463,12 +491,14 @@ class GeminiProvider:
         contents: list[Any],
         schema_cls: type[SchemaT],
         temperature: float = 0.0,
+        timeout_seconds: int | None = None,
     ) -> SchemaT:
         """
         Fallback when a model rejects constrained `response_schema` grammar complexity:
         sends compact JSON schema instructions with plain `response_mime_type="application/json"`
         and validates the returned JSON strictly through Pydantic.
         """
+        effective_timeout = timeout_seconds or self._settings.ai_request_timeout_seconds
         schema_json = json.dumps(schema_cls.model_json_schema(), ensure_ascii=False)
         fallback_contents = list(contents)
         fallback_contents[0] = (
@@ -483,6 +513,7 @@ class GeminiProvider:
                 temperature=temperature,
                 max_output_tokens=8192,
                 response_mime_type="application/json",
+                http_options=types.HttpOptions(timeout=effective_timeout * 1000),
             ),
         )
         raw_text = _strip_json_fences(getattr(response, "text", None) or "")
@@ -514,8 +545,9 @@ class GeminiProvider:
                         contents,
                         schema_cls,
                         temperature,
+                        effective_timeout,
                     ),
-                    timeout=effective_timeout,
+                    timeout=effective_timeout + 5,
                 )
                 return result, model_name
             except asyncio.TimeoutError as exc:
@@ -526,6 +558,15 @@ class GeminiProvider:
             except Exception as exc:
                 last_error = exc
                 err_summary = str(exc).replace("\n", " ")[:280]
+                if _is_timeout_error(exc):
+                    saw_timeout = True
+                    logger.warning(
+                        "Gemini model %s timed out (%s): %s; trying fallback",
+                        model_name,
+                        type(exc).__name__,
+                        err_summary,
+                    )
+                    continue
                 if _is_quota_or_transient_error(exc):
                     saw_quota = True
                     logger.warning(
@@ -555,8 +596,9 @@ class GeminiProvider:
                                 contents,
                                 schema_cls,
                                 temperature,
+                                effective_timeout,
                             ),
-                            timeout=effective_timeout,
+                            timeout=effective_timeout + 5,
                         )
                         return fallback_res, model_name
                     except Exception as fb_exc:

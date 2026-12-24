@@ -65,7 +65,7 @@ def get_settings() -> Settings:
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_primary_model=os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.8-flash").strip(),
         gemini_lite_model=os.getenv("GEMINI_LITE_MODEL", "gemini-3.1-flash-lite").strip(),
-        gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite").strip(),
+        gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip(),
         internal_api_secret=os.getenv("INTERNAL_API_SECRET", "").strip(),
         next_app_callback_url=os.getenv("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000").strip(),
         allowed_storage_host=allowed_host,

@@ -597,3 +597,30 @@ def test_parse_pdf_handles_owner_encrypted_pdf_with_empty_user_password() -> Non
     assert parsed.total_pages == 1
     assert parsed.raw_pdf_bytes is not None
 
+
+def test_google_genai_v3_client_timeout_and_httpx2_error_classification() -> None:
+    """Regression test: google-genai v3.x configures explicit HTTP timeout and classifies httpx2 failures."""
+    import httpx2
+    from app.config import Settings
+    from app.llm_provider import GeminiProvider, _is_quota_or_transient_error, _is_timeout_error
+
+    settings = Settings(
+        gemini_api_key="test-key-not-used-over-network",
+        gemini_primary_model="gemini-3.8-flash",
+        gemini_lite_model="gemini-3.1-flash-lite",
+        gemini_fallback_model="gemini-3.5-flash-lite",
+        internal_api_secret="x" * 32,
+        next_app_callback_url="http://127.0.0.1:3000",
+        allowed_storage_host="storage.example.com",
+        max_download_bytes=10 * 1024 * 1024,
+        ai_request_timeout_seconds=42,
+        callback_timeout_seconds=15,
+    )
+    provider = GeminiProvider(settings)
+    assert provider._client._api_client._http_options.timeout == 42_000
+    assert _is_timeout_error(httpx2.ReadTimeout("read timed out")) is True
+    assert _is_timeout_error(httpx2.ConnectTimeout("connect timed out")) is True
+    assert _is_quota_or_transient_error(httpx2.ConnectError("connection reset")) is True
+    assert _is_quota_or_transient_error(httpx2.RemoteProtocolError("peer closed")) is True
+    assert _is_quota_or_transient_error(RuntimeError("529 overloaded")) is True
+
