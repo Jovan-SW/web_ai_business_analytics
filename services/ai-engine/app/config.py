@@ -42,11 +42,14 @@ class Settings:
     gemini_primary_model: str
     gemini_lite_model: str
     gemini_fallback_model: str
+    gemini_chat_model: str
+    gemini_chat_max_output_tokens: int
     internal_api_secret: str
     next_app_callback_url: str
     allowed_storage_host: str
     max_download_bytes: int
     ai_request_timeout_seconds: int
+    chat_request_timeout_seconds: int
     callback_timeout_seconds: int
 
     @property
@@ -66,10 +69,13 @@ def get_settings() -> Settings:
         gemini_primary_model=os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.8-flash").strip(),
         gemini_lite_model=os.getenv("GEMINI_LITE_MODEL", "gemini-3.1-flash-lite").strip(),
         gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip(),
+        gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite").strip(),
+        gemini_chat_max_output_tokens=_parse_int("GEMINI_CHAT_MAX_OUTPUT_TOKENS", 1400, 256, 4096),
         internal_api_secret=os.getenv("INTERNAL_API_SECRET", "").strip(),
         next_app_callback_url=os.getenv("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000").strip(),
         allowed_storage_host=allowed_host,
         max_download_bytes=_parse_int("MAX_DOWNLOAD_BYTES", 10 * 1024 * 1024, 1024, 25 * 1024 * 1024),
         ai_request_timeout_seconds=_parse_int("AI_REQUEST_TIMEOUT_SECONDS", 65, 5, 120),
+        chat_request_timeout_seconds=_parse_int("CHAT_REQUEST_TIMEOUT_SECONDS", 55, 10, 120),
         callback_timeout_seconds=_parse_int("CALLBACK_TIMEOUT_SECONDS", 15, 3, 60),
     )

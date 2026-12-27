@@ -54,13 +54,13 @@ export function FloatingSharkMascot({
           exit={{ opacity: 0, scale: 0.86, y: 12 }}
           transition={{ duration: 0.28, ease: FLOAT_EASE }}
           className="jv-shark-dock"
-          aria-label="Jovix AI Chatbot Shortcut"
+          aria-label="Agent Shortcut"
         >
           <button
             type="button"
             onClick={handleOpenChat}
             onPointerEnter={() => floatingMascotRef.current?.triggerGreet()}
-            aria-label={`Open Jovix AI Chatbot (${activeMeta.label})`}
+            aria-label={`Open Agent (${activeMeta.label})`}
             className="jv-shark-fab"
           >
             <SharkMascotSvg

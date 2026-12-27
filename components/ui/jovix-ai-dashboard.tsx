@@ -67,6 +67,7 @@ import {
 import { FloatingSharkMascot } from "@/components/dashboard/copilot/FloatingSharkMascot";
 import { JovixChatbotView } from "@/components/dashboard/copilot/JovixChatbotView";
 import { SharkMascotSvg } from "@/components/dashboard/copilot/SharkMascotSvg";
+import { buildPersonalizedStarterPrompts } from "@/lib/copilot/starter-prompts";
 import type {
   DataSourceDTO,
   UserProfileDTO,
@@ -985,7 +986,7 @@ export function JovixAiDashboard({
   }[] = [
     {
       id: "copilot",
-      label: "Jovix AI",
+      label: "Agent",
       icon: Sparkles,
       isMascotHead: true,
     },
@@ -1010,7 +1011,7 @@ export function JovixAiDashboard({
   ];
 
   const viewTitle: Record<DashboardView, string> = {
-    copilot: "Jovix AI Copilot",
+    copilot: "Agent",
     overview: derived.businessName,
     financials: "Financial Statement",
     insights: "AI Insights",
@@ -1418,6 +1419,7 @@ export function JovixAiDashboard({
               ═════════════════════════════════════════════════════════════════ */}
           {view === "copilot" && (
             <JovixChatbotView
+              workspaceId={workspace.id}
               businessName={derived.businessName}
               industryLabel={derived.industryLabel}
               currency={derived.currency}
@@ -1433,6 +1435,7 @@ export function JovixAiDashboard({
                   : null
               }
               hasWarnings={derived.verificationWarnings.length > 0}
+              starterPrompts={buildPersonalizedStarterPrompts(derived)}
             />
           )}
 

@@ -224,6 +224,20 @@ export function useSharkMascotGsap({
 
     if (poseRef.current === "hello" && helloLoopRef.current) {
       helloLoopRef.current.restart(true);
+      const corePulse = svg.querySelector<SVGGElement>("[data-shark='core-pulse']");
+      const rightEye = svg.querySelector<SVGGElement>("[data-shark='eye-right-wink']");
+      if (corePulse) {
+        gsap
+          .timeline()
+          .to(corePulse, { scale: 1.24, opacity: 1, ...ZERO_ORIGIN, duration: 0.16, ease: "power2.out" })
+          .to(corePulse, { scale: 1.04, opacity: 0.9, ...ZERO_ORIGIN, duration: 0.34, ease: "sine.inOut" });
+      }
+      if (rightEye) {
+        gsap
+          .timeline()
+          .to(rightEye, { scaleY: 0.12, scaleX: 1.12, ...ZERO_ORIGIN, duration: 0.08, ease: "power2.in" })
+          .to(rightEye, { scaleY: 1, scaleX: 1, ...ZERO_ORIGIN, duration: 0.2, ease: "back.out(2)" });
+      }
       return;
     }
     if (poseRef.current === "happy") return;
