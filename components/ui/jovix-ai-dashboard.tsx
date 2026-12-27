@@ -64,6 +64,7 @@ import {
   VerificationWarningBanner,
   VerifiedHighlightsCard,
 } from "@/components/dashboard/AdaptiveDashboardBlocks";
+import { FloatingOctoMascot } from "@/components/dashboard/copilot/FloatingOctoMascot";
 import type {
   DataSourceDTO,
   UserProfileDTO,
@@ -4819,6 +4820,15 @@ export function JovixAiDashboard({
             />
           )}
         </Sheet>
+
+        {/* Floating Animated Octo Mascot (GSAP Rig — active only inside post-onboarding /dashboard) */}
+        <FloatingOctoMascot
+          businessName={derived.businessName}
+          isAnalyzing={
+            isTriggeringAi || isActiveJobStatus(latestJob?.status)
+          }
+          hasWarnings={derived.verificationWarnings.length > 0}
+        />
 
         {/* Live Toast */}
         <AnimatePresence>
