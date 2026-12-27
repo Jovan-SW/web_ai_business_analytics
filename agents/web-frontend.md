@@ -80,7 +80,7 @@ Every page, flow, or component MUST pass all six gates:
 | "Keep `min-h-9` on secondary text buttons so the card looks compact." | Touch targets under `44px` fail WCAG 2.5.5 / mobile ergonomics and cause mis-taps on real phones. Keep visual weight subtle while preserving a `>= 44px` hit box (padding or `min-h-11`). |
 
 **Red Flags — STOP Immediately:**
-- Importing `@/lib/neon` or any server-only module inside a `"use client"` file.
+- Importing server DB barrels (e.g., `@/lib/db`, `@/server/*`) or any server-only module inside a `"use client"` file.
 - Calling `Math.random()`, `Date.now()`, or timezone-unpinned `toLocale*` / `Intl.DateTimeFormat` during SSR render.
 - Mirroring props/state into another `useState` inside `useEffect` (derived-state antipattern).
 - Rendering AI/user strings with `dangerouslySetInnerHTML` without strict sanitization.

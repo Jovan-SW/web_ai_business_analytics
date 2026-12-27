@@ -64,7 +64,9 @@ import {
   VerificationWarningBanner,
   VerifiedHighlightsCard,
 } from "@/components/dashboard/AdaptiveDashboardBlocks";
-import { FloatingOctoMascot } from "@/components/dashboard/copilot/FloatingOctoMascot";
+import { FloatingSharkMascot } from "@/components/dashboard/copilot/FloatingSharkMascot";
+import { JovixChatbotView } from "@/components/dashboard/copilot/JovixChatbotView";
+import { SharkMascotSvg } from "@/components/dashboard/copilot/SharkMascotSvg";
 import type {
   DataSourceDTO,
   UserProfileDTO,
@@ -125,6 +127,7 @@ export interface JovixAiDashboardProps {
 }
 
 type DashboardView =
+  | "copilot"
   | "overview"
   | "financials"
   | "insights"
@@ -133,11 +136,12 @@ type DashboardView =
 type SourceFilter = "all" | "pdf" | "csv" | "xlsx";
 
 const VIEW_ORDER: Record<DashboardView, number> = {
-  overview: 0,
-  financials: 1,
-  insights: 2,
-  sources: 3,
-  settings: 4,
+  copilot: 0,
+  overview: 1,
+  financials: 2,
+  insights: 3,
+  sources: 4,
+  settings: 5,
 };
 
 const MAX_POLL_ATTEMPTS = 45;
@@ -976,8 +980,15 @@ export function JovixAiDashboard({
     id: DashboardView;
     label: string;
     icon: typeof LayoutGrid;
+    isMascotHead?: boolean;
     count?: number;
   }[] = [
+    {
+      id: "copilot",
+      label: "Jovix AI",
+      icon: Sparkles,
+      isMascotHead: true,
+    },
     { id: "overview", label: "Overview", icon: LayoutGrid },
     { id: "financials", label: "Financials", icon: BarChart3 },
     {
@@ -999,6 +1010,7 @@ export function JovixAiDashboard({
   ];
 
   const viewTitle: Record<DashboardView, string> = {
+    copilot: "Jovix AI Copilot",
     overview: derived.businessName,
     financials: "Financial Statement",
     insights: "AI Insights",
@@ -1070,7 +1082,7 @@ export function JovixAiDashboard({
           hoveredKey={dockHoveredKey}
           onHoverLeave={() => setDockHoveredKey(null)}
           ariaLabel="Primary workspace navigation"
-          className="jv-dock-shell fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
+          className="jv-dock-shell fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-full bg-[var(--jv-dock)] p-1.5 text-[var(--jv-on-dock)] shadow-[var(--jv-shadow-pop)] backdrop-blur-md sm:gap-1 lg:bottom-auto lg:left-5 lg:top-1/2 lg:translate-x-0 lg:-translate-y-1/2 lg:flex-col lg:gap-1.5 lg:py-2"
         >
           <Link
             href="/"
@@ -1099,9 +1111,24 @@ export function JovixAiDashboard({
                 onPointerEnter={() => setDockHoveredKey(item.id)}
                 onFocus={() => setDockHoveredKey(item.id)}
                 onClick={() => setView(item.id)}
-                className="jv-dock-btn"
+                className={`jv-dock-btn ${item.isMascotHead ? "jv-dock-btn-shark" : ""}`}
               >
-                <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                {item.isMascotHead ? (
+                  <SharkMascotSvg
+                    pose={
+                      active
+                        ? "happy"
+                        : isTriggeringAi || isActiveJobStatus(latestJob?.status)
+                          ? "thinking"
+                          : "idle"
+                    }
+                    variant="head"
+                    trackCursor={false}
+                    className="h-8 w-8"
+                  />
+                ) : (
+                  <Icon size={18} strokeWidth={2} aria-hidden="true" />
+                )}
                 {item.count ? (
                   <span className="jv-nav-badge absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#D97706] px-1 text-[10px] font-bold text-white lg:right-1 lg:top-1">
                     {item.count}
@@ -1385,6 +1412,29 @@ export function JovixAiDashboard({
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* ═════════════════════════════════════════════════════════════════
+              VIEW 0: JOVIX AI BUSINESS COPILOT (Hammerhead Shark Chatbot UI)
+              ═════════════════════════════════════════════════════════════════ */}
+          {view === "copilot" && (
+            <JovixChatbotView
+              businessName={derived.businessName}
+              industryLabel={derived.industryLabel}
+              currency={derived.currency}
+              dataSourcesCount={dataSources.length}
+              revenueSummary={
+                derived.monthlyRevenue !== null
+                  ? formatMoneyShort(derived.monthlyRevenue, derived.currency)
+                  : null
+              }
+              marginSummary={
+                derived.netMarginPct !== null
+                  ? formatPercent(derived.netMarginPct)
+                  : null
+              }
+              hasWarnings={derived.verificationWarnings.length > 0}
+            />
+          )}
 
           {/* ═════════════════════════════════════════════════════════════════
               VIEW 1: OVERVIEW (VisionOS 3D Spatial Layered Glass · Zero Empty Cards)
@@ -4821,9 +4871,10 @@ export function JovixAiDashboard({
           )}
         </Sheet>
 
-        {/* Floating Animated Octo Mascot (GSAP Rig — active only inside post-onboarding /dashboard) */}
-        <FloatingOctoMascot
-          businessName={derived.businessName}
+        {/* Floating Animated Hammerhead Shark Mascot — Click opens Chatbot Tab directly */}
+        <FloatingSharkMascot
+          onOpenChatbot={() => setView("copilot")}
+          hidden={view === "copilot"}
           isAnalyzing={
             isTriggeringAi || isActiveJobStatus(latestJob?.status)
           }
