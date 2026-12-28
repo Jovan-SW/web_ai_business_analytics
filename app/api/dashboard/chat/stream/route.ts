@@ -172,10 +172,11 @@ export async function POST(request: Request) {
     latestJob: state.latestJob,
   });
 
-  const { digest, contextVersionHash } = buildCopilotContextDigest({
+  const { digest, contextVersionHash, dashboardSync } = buildCopilotContextDigest({
     derived,
     workspace,
     dataSources: state.dataSources,
+    latestJob: state.latestJob,
     enrichedAnalysis: state.latestJob?.resultPayload ?? workspace.aiAnalysis ?? null,
   });
 
@@ -203,6 +204,13 @@ export async function POST(request: Request) {
       );
     }
 
+    // Detect ANY mid-session dashboard update (new/deleted docs, KPI overrides,
+    // onboarding edits, or completed AI re-analysis)
+    const contextChanged = Boolean(
+      existingSession.contextVersionHash &&
+        existingSession.contextVersionHash !== contextVersionHash
+    );
+
     const lastAtMs = existingSession.lastInteractionAt
       ? Date.parse(existingSession.lastInteractionAt)
       : NaN;
@@ -211,11 +219,15 @@ export async function POST(request: Request) {
       Number.isFinite(lastAtMs) &&
       Date.now() - lastAtMs < INTERACTION_TTL_MS;
 
-    if (chainStillFresh) {
+    // Only reuse Interactions API server-side chain when the dashboard snapshot
+    // has NOT changed. When the dashboard was updated, force a brand-new chain
+    // initialized with the 100% fresh <WORKSPACE_CONTEXT_DIGEST> + DB history
+    // so stale figures from Turn 1 can NEVER leak into new replies.
+    if (chainStillFresh && !contextChanged) {
       previousInteractionId = existingSession.lastInteractionId;
     }
 
-    // Always fetch bounded recent messages so expired chains can recover seamlessly
+    // Always fetch bounded recent messages so refreshed/expired chains keep full continuity
     if (existingSession.messageCount > 0) {
       fallbackHistory = await getRecentFallbackHistory(
         sessionUser.id,
@@ -224,12 +236,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Detect mid-session Workspace updates (new documents or edited KPIs)
-    if (
-      existingSession.contextVersionHash &&
-      existingSession.contextVersionHash !== contextVersionHash
-    ) {
-      contextDelta = buildContextDeltaMessage(derived);
+    if (contextChanged) {
+      contextDelta = buildContextDeltaMessage(derived, digest);
     }
   }
 
@@ -251,6 +259,14 @@ export async function POST(request: Request) {
       let emittedTerminal = false;
 
       try {
+        // Immediately signal server-verified thinking pose so mascot responds on frame 1
+        controller.enqueue(
+          formatSseFrame("status", {
+            message: `Agent sedang menganalisis konteks ${derived.businessName}...`,
+            mascotPose: "thinking",
+          })
+        );
+
         for await (const ev of streamCopilotFromEngine(
           {
             userId: sessionUser.id,
@@ -268,7 +284,12 @@ export async function POST(request: Request) {
           if (abortController.signal.aborted) break;
 
           if (ev.event === "status") {
-            controller.enqueue(formatSseFrame("status", ev.data));
+            controller.enqueue(
+              formatSseFrame("status", {
+                message: ev.data.message,
+                mascotPose: ev.data.mascot_pose ?? "thinking",
+              })
+            );
           } else if (ev.event === "text_delta") {
             controller.enqueue(formatSseFrame("text_delta", ev.data));
           } else if (ev.event === "done") {
@@ -319,11 +340,18 @@ export async function POST(request: Request) {
                 modelUsed: doneData.model_used,
                 contextUpdated: Boolean(contextDelta),
                 recoveredChain: Boolean(doneData.recovered_chain),
+                dashboardSync,
+                mascotPose: doneData.mascot_pose ?? "happy",
               })
             );
           } else if (ev.event === "error") {
             emittedTerminal = true;
-            controller.enqueue(formatSseFrame("error", ev.data));
+            controller.enqueue(
+              formatSseFrame("error", {
+                ...ev.data,
+                mascotPose: ev.data.mascot_pose ?? "caution",
+              })
+            );
           }
         }
 
@@ -360,6 +388,7 @@ export async function POST(request: Request) {
                 ? "Permintaan analisis melebihi batas waktu. Coba pertanyaan yang lebih singkat."
                 : "Terjadi kesalahan saat menyimpan atau memproses percakapan.",
               status: isTimeout ? 504 : 500,
+              mascotPose: "caution",
             })
           );
         }

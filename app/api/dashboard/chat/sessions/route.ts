@@ -60,6 +60,15 @@ export async function GET(request: Request) {
       latestJob: state.latestJob,
     });
 
+    const { dashboardSync } = buildCopilotContextDigest({
+      derived,
+      workspace: state.workspace,
+      dataSources: state.dataSources,
+      latestJob: state.latestJob,
+      enrichedAnalysis:
+        state.latestJob?.resultPayload ?? state.workspace.aiAnalysis ?? null,
+    });
+
     const sessions = await listChatSessions(sessionUser.id, state.workspace.id, 50);
     const starterPrompts = buildPersonalizedStarterPrompts(derived);
 
@@ -68,6 +77,7 @@ export async function GET(request: Request) {
         workspaceId: state.workspace.id,
         sessions,
         starterPrompts,
+        dashboardSync,
       },
       { status: 200, headers: NO_STORE_HEADERS }
     );
@@ -150,6 +160,9 @@ export async function POST(request: Request) {
       derived,
       workspace: state.workspace,
       dataSources: state.dataSources,
+      latestJob: state.latestJob,
+      enrichedAnalysis:
+        state.latestJob?.resultPayload ?? state.workspace.aiAnalysis ?? null,
     });
 
     const created = await createChatSession({

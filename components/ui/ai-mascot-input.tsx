@@ -106,6 +106,7 @@ export function AiMascotInput({
 
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isInputEngaged, setIsInputEngaged] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [micLevel, setMicLevel] = useState(0);
 
@@ -509,22 +510,39 @@ export function AiMascotInput({
     uploadAudioForTranscription,
   ]);
 
+  const hasDraftText = promptText.trim().length > 0;
   const isTyping =
     promptText.length > 0 || isListening || isTranscribing || isSending;
   const showDockedShark = !showWelcome || isTyping;
 
+  // Deterministic mascot state machine aligned with user & AI activity:
+  // 1. AI thinking/generating -> "thinking"
+  // 2. Mic active / transcribing -> "listening"
+  // 3. Backend/chat error ("caution") stays visible even if failed draft is restored until edited
+  // 4. User typing/writing a question -> "hello"
+  // 5. Backend/parent celebration (e.g. "happy" on answer complete) -> mascotPoseOverride
+  // 6. Voice permission/device error -> "caution"
+  // 7. User actively focused/clicked input ready to write -> "hello"
+  // 8. Quiet resting state -> "idle"
   const activeSharkPose: SharkPose = isSending
     ? "thinking"
     : isListening || isTranscribing
       ? "listening"
-      : mascotPoseOverride
-        ? mascotPoseOverride
-        : showWelcome && !isTyping
+      : mascotPoseOverride === "caution"
+        ? "caution"
+        : hasDraftText
           ? "hello"
-          : "idle";
+          : mascotPoseOverride
+            ? mascotPoseOverride
+            : voiceError
+              ? "caution"
+              : isInputEngaged
+                ? "hello"
+                : "idle";
 
   const handleSend = async () => {
     if (disabled || !promptText.trim() || isSending || isTranscribing) return;
+    setIsInputEngaged(false);
     if (isListening) {
       // Stop hardware mic without discarding current text and immediately submit
       dictationSessionIdRef.current += 1;
@@ -689,7 +707,11 @@ export function AiMascotInput({
             <textarea
               ref={textareaRef}
               value={promptText}
+              onFocus={() => setIsInputEngaged(true)}
+              onClick={() => setIsInputEngaged(true)}
+              onBlur={() => setIsInputEngaged(false)}
               onChange={(e) => {
+                setIsInputEngaged(true);
                 if (isListening) {
                   committedBaseRef.current = e.target.value;
                 }

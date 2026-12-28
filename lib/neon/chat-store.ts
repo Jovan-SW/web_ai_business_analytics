@@ -769,3 +769,42 @@ export async function createSessionAndPersistFirstTurn(params: {
     }),
   };
 }
+
+/**
+ * Proactively clears cached Gemini Interactions API chain pointers (`last_interaction_id`)
+ * for all Chat Sessions in a Workspace whenever the Dashboard is mutated (profile edit,
+ * KPI override, document upload/delete, or completed AI re-analysis).
+ *
+ * Intentionally preserves `context_version_hash` and all `chat_messages` so the user's
+ * next turn both forces a fresh Interactions API chain hydrated with the latest
+ * `<WORKSPACE_CONTEXT_DIGEST>` AND detects context drift to inject `[DASHBOARD_SYNC_UPDATE]`.
+ */
+export async function invalidateWorkspaceChatChains(
+  userId: string,
+  workspaceId: string
+): Promise<number> {
+  if (!isValidUuid(userId) || !isValidUuid(workspaceId)) return 0;
+
+  try {
+    const [rows] = await runAsUser(userId, (txn) => [
+      txn`
+        UPDATE public.chat_sessions
+        SET
+          last_interaction_id = NULL,
+          last_interaction_at = NULL
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND user_id = ${userId}::uuid
+          AND last_interaction_id IS NOT NULL
+        RETURNING id
+      `,
+    ]);
+    return Array.isArray(rows) ? rows.length : 0;
+  } catch (error) {
+    // Non-blocking: never prevent a dashboard save/upload from succeeding
+    console.warn("[chat-store] invalidateWorkspaceChatChains warning", {
+      workspaceId,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return 0;
+  }
+}

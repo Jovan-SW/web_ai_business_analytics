@@ -1252,9 +1252,19 @@ export function JovixAiDashboard({
         </LiquidDock>
 
         {/* Main Content Canvas */}
-        <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12 lg:pl-[92px] lg:pr-8">
-          {/* Top Bar */}
-          <header className="jv-topbar mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6 max-sm:mb-3 max-sm:flex-nowrap max-sm:gap-2.5">
+        <div
+          className={`relative z-10 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 ${
+            view === "copilot"
+              ? "w-full lg:mx-0 lg:max-w-none lg:pb-6 lg:pl-[90px] lg:pr-6"
+              : "mx-auto max-w-[1440px] lg:pb-12 lg:pl-[92px] lg:pr-8"
+          }`}
+        >
+          {/* Top Bar (Hidden on desktop for Agent tab because Agent renders the top nav bar alongside its full-height history sidebar; title hidden on Agent tab everywhere) */}
+          <header
+            className={`jv-topbar mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6 max-sm:mb-3 max-sm:flex-nowrap max-sm:gap-2.5 ${
+              view === "copilot" ? "lg:hidden" : ""
+            }`}
+          >
             <div className="flex min-w-0 items-center gap-3 max-sm:gap-2.5">
               <Link
                 href="/"
@@ -1263,18 +1273,20 @@ export function JovixAiDashboard({
               >
                 <JovixLogoMark className="h-5 w-5" />
               </Link>
-              <div className="jv-brand-3d-head min-w-0">
-                <div className="jv-eyebrow-3d flex items-center gap-2 max-sm:gap-1.5">
-                  <span className="jv-faint truncate text-[13px] font-semibold max-sm:text-[11.5px]">
-                    {derived.detectedBusinessType}
-                  </span>
+              {view !== "copilot" && (
+                <div className="jv-brand-3d-head min-w-0">
+                  <div className="jv-eyebrow-3d flex items-center gap-2 max-sm:gap-1.5">
+                    <span className="jv-faint truncate text-[13px] font-semibold max-sm:text-[11.5px]">
+                      {derived.detectedBusinessType}
+                    </span>
+                  </div>
+                  <RiseTitle
+                    key={view}
+                    text={viewTitle[view]}
+                    className="jv-title-3d mt-0.5 max-w-full"
+                  />
                 </div>
-                <RiseTitle
-                  key={view}
-                  text={viewTitle[view]}
-                  className="jv-title-3d mt-0.5 max-w-full"
-                />
-              </div>
+              )}
             </div>
 
             {/* Dual-edge gliding PillTabs (Desktop & Tablet) */}
@@ -1436,6 +1448,49 @@ export function JovixAiDashboard({
               }
               hasWarnings={derived.verificationWarnings.length > 0}
               starterPrompts={buildPersonalizedStarterPrompts(derived)}
+              desktopTopBar={
+                <header className="jv-topbar mb-5 hidden items-center justify-between gap-3 lg:flex">
+                  <div className="min-w-0 flex-1 flex justify-center">
+                    <PillTabs
+                      label="Dashboard views"
+                      items={navItems.map((n) => ({
+                        id: n.id,
+                        label: n.label,
+                        count: n.count,
+                      }))}
+                      value={view}
+                      onSelect={setView}
+                    />
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      href="/onboarding"
+                      className="jv-btn jv-btn-sm hidden xl:inline-flex"
+                    >
+                      <PencilLine
+                        size={14}
+                        className="jv-ic-pencil"
+                        aria-hidden="true"
+                      />
+                      Edit Setup
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setView("settings")}
+                      aria-label="Open workspace settings"
+                      className="jv-owner-btn flex min-h-[42px] items-center gap-2.5 rounded-full bg-[var(--jv-glass-2)] py-1 pl-1.5 pr-1.5 shadow-[inset_0_0_0_1px_var(--jv-line-2)] hover:bg-[var(--jv-glass-3)] xl:pr-3.5"
+                    >
+                      <span className="jv-owner-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--jv-primary)] text-xs font-bold text-[var(--jv-on-pill)]">
+                        {derived.ownerInitials}
+                      </span>
+                      <span className="hidden max-w-[140px] truncate text-[14px] font-semibold xl:inline">
+                        {derived.ownerName}
+                      </span>
+                    </button>
+                  </div>
+                </header>
+              }
             />
           )}
 

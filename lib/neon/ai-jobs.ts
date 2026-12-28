@@ -7,6 +7,7 @@ import {
   type AuthenticatedSessionUser,
 } from "./rls";
 import { isObjectStorageConfigured, s3 } from "./storage";
+import { invalidateWorkspaceChatChains } from "./chat-store";
 import type {
   AiBusinessAnalysisDTO,
   CompletenessSummaryDTO,
@@ -1498,6 +1499,8 @@ export async function applyAiCallbackUpdate(
           AND status = 'uploaded'
       `,
     ]);
+
+    await invalidateWorkspaceChatChains(input.userId, input.workspaceId);
 
     return { found: true, updated: true };
   }

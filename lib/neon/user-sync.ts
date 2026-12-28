@@ -9,6 +9,7 @@ import {
   getLatestIngestionJob,
   normalizeEnrichedAnalysis,
 } from "./ai-jobs";
+import { invalidateWorkspaceChatChains } from "./chat-store";
 import type {
   IngestionJobDTO,
   ManualMetricOverrideDTO,
@@ -588,6 +589,7 @@ export async function recordUploadedDataSource(params: {
     throw new Error("Failed to save uploaded source metadata");
   }
   const wsStatus = (wsRows?.[0] as { status?: string } | undefined)?.status ?? "draft";
+  await invalidateWorkspaceChatChains(params.userId, params.workspaceId);
   return {
     dataSource: toDataSourceDTO(row),
     workspaceStatus: wsStatus,
@@ -646,6 +648,7 @@ export async function deleteUploadedDataSource(
         WHERE id = ${row.workspace_id}::uuid
       `,
     ]);
+    await invalidateWorkspaceChatChains(userId, row.workspace_id);
   }
 
   return {
@@ -1057,6 +1060,10 @@ export async function saveOnboardingWorkspace(
     ? null
     : await getLatestIngestionJob(user.id, workspace.id);
 
+  if (inputsChanged) {
+    await invalidateWorkspaceChatChains(user.id, workspace.id);
+  }
+
   return { profile, workspace, dataSources, latestJob, inputsChanged };
 }
 
@@ -1260,6 +1267,8 @@ export async function applyWorkspaceMetricOverride(
       WHERE id = ${workspaceId}::uuid
     `,
   ]);
+
+  await invalidateWorkspaceChatChains(user.id, workspaceId);
 
   return getOnboardingState(user);
 }

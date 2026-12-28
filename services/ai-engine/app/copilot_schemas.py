@@ -93,8 +93,80 @@ class CopilotPrecomputedForecast(BaseModel):
     scenarios: list[CopilotScenarioCard] = Field(default_factory=list, max_length=4)
 
 
+class CopilotAnalysisSync(BaseModel):
+    status: Literal["synced", "processing", "failed", "manual_only"] = "synced"
+    job_status: str | None = Field(default=None, max_length=32)
+    job_progress_pct: int | None = None
+    job_status_message: str | None = Field(default=None, max_length=200)
+    last_analyzed_at: str | None = Field(default=None, max_length=64)
+    document_count: int = 0
+    override_count: int = 0
+    completeness_pct: int | None = None
+
+
+class CopilotActiveDocument(BaseModel):
+    file_name: str = Field(..., min_length=1, max_length=140)
+    source_type: str = Field(default="pdf", max_length=24)
+    period_label: str | None = Field(default=None, max_length=64)
+    status: str = Field(default="uploaded", max_length=32)
+    uploaded_at: str = Field(default="", max_length=64)
+
+
+class CopilotDocumentDiagnostics(BaseModel):
+    classification: str | None = Field(default=None, max_length=48)
+    detected_period: str | None = Field(default=None, max_length=64)
+    currency: str | None = Field(default=None, max_length=16)
+    is_multi_period: bool = False
+    page_count: int | None = None
+
+
+class CopilotDashboardKpiTile(BaseModel):
+    key: str = Field(..., min_length=1, max_length=80)
+    label: str = Field(..., min_length=1, max_length=140)
+    display_value: str = Field(..., min_length=1, max_length=80)
+    unit: str = Field(default="number", max_length=24)
+    source_type: str = Field(default="verified_document", max_length=40)
+    source_reference: str = Field(default="", max_length=200)
+    period_label: str | None = Field(default=None, max_length=64)
+    subline: str | None = Field(default=None, max_length=160)
+    needs_review: bool = False
+
+
+class CopilotUserOverride(BaseModel):
+    key: str = Field(..., min_length=1, max_length=80)
+    label: str = Field(..., min_length=1, max_length=140)
+    override_type: Literal["manual_input", "user_mapped_item", "resolved_conflict"] = "manual_input"
+    value: float
+    display_value: str = Field(..., min_length=1, max_length=80)
+    period_label: str | None = Field(default=None, max_length=64)
+    note: str | None = Field(default=None, max_length=200)
+    updated_at: str | None = Field(default=None, max_length=64)
+
+
+class CopilotMetricConflictCandidate(BaseModel):
+    value: float
+    source_reference: str = Field(default="", max_length=160)
+    period_column: str | None = Field(default=None, max_length=64)
+
+
+class CopilotMetricConflict(BaseModel):
+    metric_key: str = Field(..., min_length=1, max_length=80)
+    metric_label: str = Field(..., min_length=1, max_length=140)
+    period_label: str | None = Field(default=None, max_length=64)
+    candidates: list[CopilotMetricConflictCandidate] = Field(default_factory=list, max_length=4)
+
+
+class CopilotAllocationSegment(BaseModel):
+    label: str = Field(..., min_length=1, max_length=100)
+    value: float
+    share_pct: float | None = None
+    detail: str = Field(default="", max_length=160)
+
+
 class CopilotWorkspaceDigest(BaseModel):
     workspace_id: UUID
+    dashboard_updated_at: str | None = Field(default=None, max_length=64)
+    analysis_sync: CopilotAnalysisSync | None = None
     business_name: str = Field(..., min_length=1, max_length=160)
     industry: str = Field(default="other", max_length=64)
     industry_label: str = Field(default="Business", max_length=120)
@@ -107,6 +179,8 @@ class CopilotWorkspaceDigest(BaseModel):
     display_mode: str = Field(default="full_dashboard", max_length=32)
     health_score: int | None = None
     health_headline: str | None = Field(default=None, max_length=180)
+    health_summary: str | None = Field(default=None, max_length=280)
+    readiness_score: int | None = None
     business_fingerprint: CopilotBusinessFingerprint | None = None
     business_summary: str | None = Field(default=None, max_length=500)
 
@@ -117,18 +191,27 @@ class CopilotWorkspaceDigest(BaseModel):
     expense_ratio_pct: float | None = None
     target_margin_pct: float | None = None
     profit_gap_to_target: float | None = None
+    revenue_source_label: str | None = Field(default=None, max_length=120)
+    expenses_source_label: str | None = Field(default=None, max_length=120)
 
     cash_on_hand: float | None = None
+    cash_reserve_months: float | None = None
     runway_months: float | None = None
+    is_deficit_burn: bool | None = None
     monthly_revenue_target: float | None = None
+    revenue_target_pct: float | None = None
+    revenue_gap_to_target: float | None = None
     top_product_name: str | None = Field(default=None, max_length=140)
     top_product_revenue: float | None = None
+    top_product_share_pct: float | None = None
 
     active_customers: float | None = None
     new_customers_monthly: float | None = None
     monthly_orders: float | None = None
     repeat_customer_pct: float | None = None
     avg_order_value: float | None = None
+    revenue_per_customer: float | None = None
+    orders_per_customer: float | None = None
     estimated_cac: float | None = None
 
     primary_goal: str | None = Field(default=None, max_length=300)
@@ -136,7 +219,14 @@ class CopilotWorkspaceDigest(BaseModel):
     key_challenges: str | None = Field(default=None, max_length=800)
 
     document_names: list[str] = Field(default_factory=list, max_length=15)
+    active_documents: list[CopilotActiveDocument] = Field(default_factory=list, max_length=15)
+    document_diagnostics: CopilotDocumentDiagnostics | None = None
     document_summaries: list[CopilotDocumentSummary] = Field(default_factory=list, max_length=8)
+    dashboard_kpi_tiles: list[CopilotDashboardKpiTile] = Field(default_factory=list, max_length=8)
+    user_overrides: list[CopilotUserOverride] = Field(default_factory=list, max_length=16)
+    metric_conflicts: list[CopilotMetricConflict] = Field(default_factory=list, max_length=8)
+    allocation_title: str | None = Field(default=None, max_length=100)
+    allocation_segments: list[CopilotAllocationSegment] = Field(default_factory=list, max_length=8)
     unmapped_highlights: list[CopilotUnmappedHighlight] = Field(default_factory=list, max_length=10)
     kpi_dictionary: list[CopilotKpiItem] = Field(default_factory=list, max_length=12)
     precomputed_forecast_3m: CopilotPrecomputedForecast | None = None
@@ -162,7 +252,7 @@ class CopilotChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
     input_mode: Literal["text", "voice"] = "text"
     previous_interaction_id: str | None = Field(default=None, max_length=256)
-    context_delta: str | None = Field(default=None, max_length=1600)
+    context_delta: str | None = Field(default=None, max_length=2400)
     workspace_digest: CopilotWorkspaceDigest
     fallback_history: list[CopilotFallbackMessage] = Field(default_factory=list, max_length=12)
 

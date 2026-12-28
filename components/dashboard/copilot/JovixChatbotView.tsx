@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -10,7 +17,7 @@ import {
   KeyRound,
   LineChart,
   Loader2,
-  MoreHorizontal,
+  MoreVertical,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -61,6 +68,8 @@ export interface JovixChatbotViewProps {
   marginSummary?: string | null;
   hasWarnings?: boolean;
   starterPrompts?: StarterPromptDTO[];
+  /** Desktop-only top navigation bar rendered beside the full-height history sidebar */
+  desktopTopBar?: ReactNode;
 }
 
 interface UiChatMessage {
@@ -196,6 +205,219 @@ function formatScenarioAmount(value: number | null, currency: string): string {
 
 const SHEET_EASE = [0.16, 1, 0.3, 1] as const;
 
+interface ChatSessionActionMenuProps {
+  sessionId: string;
+  sessionTitle: string;
+  pinned: boolean;
+  isOpen: boolean;
+  compact?: boolean;
+  scrollContainerRef: React.RefObject<HTMLDivElement | null>;
+  onToggleOpen: (id: string) => void;
+  onClose: () => void;
+  onTogglePin: (id: string) => void;
+  onStartRename: (id: string, currentTitle: string) => void;
+  onDelete: (id: string) => void;
+}
+
+/**
+ * Far-right three-dot (`⋮`) action menu wrapping Pin, Edit Judul, and Hapus Riwayat.
+ * Auto-flips upward near the bottom of the scroll list to prevent overflow clipping
+ * and supports full WAI-ARIA menu keyboard navigation (ArrowUp/Down, Home/End, Escape).
+ */
+function ChatSessionActionMenu({
+  sessionId,
+  sessionTitle,
+  pinned,
+  isOpen,
+  compact = false,
+  scrollContainerRef,
+  onToggleOpen,
+  onClose,
+  onTogglePin,
+  onStartRename,
+  onDelete,
+}: ChatSessionActionMenuProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [openUpward, setOpenUpward] = useState(false);
+
+  const menuId = `jv-chat-row-menu-${sessionId}`;
+
+  // Close on click outside or Escape (restoring focus to trigger)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        wrapperRef.current &&
+        !wrapperRef.current.contains(e.target as Node)
+      ) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  // Move keyboard focus into first menu item when menu opens via keyboard/click
+  useEffect(() => {
+    if (!isOpen) return;
+    const raf = window.requestAnimationFrame(() => {
+      const firstItem = menuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"]'
+      );
+      firstItem?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [isOpen]);
+
+  const handleTriggerClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (!isOpen && triggerRef.current) {
+      const btnRect = triggerRef.current.getBoundingClientRect();
+      const containerBottom =
+        scrollContainerRef.current?.getBoundingClientRect().bottom ??
+        window.innerHeight;
+      setOpenUpward(containerBottom - btnRect.bottom < 156);
+    }
+    onToggleOpen(sessionId);
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]'
+      ) ?? []
+    );
+    if (items.length === 0) return;
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      items[(idx + 1) % items.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? menuId : undefined}
+        aria-label={`Opsi untuk ${sessionTitle}`}
+        title="Opsi percakapan"
+        onClick={handleTriggerClick}
+        className={`jv-chat-row-more inline-flex shrink-0 items-center justify-center rounded-lg ${
+          compact ? "h-8 w-8" : "h-11 w-11 rounded-xl"
+        } ${isOpen ? "is-open" : ""}`}
+      >
+        <MoreVertical size={compact ? 15 : 17} aria-hidden="true" />
+      </button>
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            ref={menuRef}
+            id={menuId}
+            role="menu"
+            aria-label={`Aksi untuk ${sessionTitle}`}
+            onKeyDown={handleMenuKeyDown}
+            initial={{ opacity: 0, scale: 0.95, y: openUpward ? 6 : -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: openUpward ? 4 : -4 }}
+            transition={{ duration: 0.14, ease: SHEET_EASE }}
+            className={`jv-chat-row-menu absolute right-0 z-40 w-[178px] rounded-xl p-1.5 ${
+              openUpward ? "bottom-full mb-1.5 origin-bottom-right" : "top-full mt-1.5 origin-top-right"
+            }`}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePin(sessionId);
+                onClose();
+              }}
+              className={`jv-chat-row-menuitem flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-semibold ${
+                compact ? "min-h-9 py-1.5" : "min-h-11 py-2"
+              }`}
+            >
+              {pinned ? (
+                <PinOff size={14} className="shrink-0 opacity-85" aria-hidden="true" />
+              ) : (
+                <Pin size={14} className="shrink-0 opacity-85" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {pinned ? "Lepas sematan" : "Sematkan"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+                onStartRename(sessionId, sessionTitle);
+              }}
+              className={`jv-chat-row-menuitem flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-semibold ${
+                compact ? "min-h-9 py-1.5" : "min-h-11 py-2"
+              }`}
+            >
+              <Pencil size={14} className="shrink-0 opacity-85" aria-hidden="true" />
+              <span className="truncate">Edit judul</span>
+            </button>
+
+            <div className="jv-chat-row-menu-sep my-1" role="separator" />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+                onDelete(sessionId);
+              }}
+              className={`jv-chat-row-menuitem is-danger flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-semibold ${
+                compact ? "min-h-9 py-1.5" : "min-h-11 py-2"
+              }`}
+            >
+              <Trash2 size={14} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">Hapus riwayat</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 interface MobileHistoryDrawerBodyProps {
   sessions: ChatSessionItem[];
   filteredSessions: ChatSessionItem[];
@@ -214,10 +436,8 @@ interface MobileHistoryDrawerBodyProps {
 
 /**
  * Touch-first mobile/tablet (< lg) counterpart to DesktopChatSidebar:
- * Matches the exact Gemini/ChatGPT typography-first visual language, expandable search,
- * airy Chat Baru row, Disematkan/Hari ini/Terbaru groups, and workspace footer,
- * while replacing hover-only icons with a clean tap-to-reveal `...` action tray
- * (Pin, Rename, Delete) meeting >=44x44px touch targets and 16px anti-zoom inputs.
+ * High-contrast theme-adaptive surface across all 4 dashboard palettes & light/dark modes,
+ * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Edit Judul, and Hapus Riwayat.
  */
 function MobileHistoryDrawerBody({
   sessions,
@@ -235,10 +455,11 @@ function MobileHistoryDrawerBody({
   onClose,
 }: MobileHistoryDrawerBodyProps) {
   const [searchOpen, setSearchOpen] = useState(false);
-  const [expandedActionId, setExpandedActionId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (searchOpen) {
@@ -248,6 +469,8 @@ function MobileHistoryDrawerBody({
     }
   }, [searchOpen]);
 
+  const closeMenu = useCallback(() => setOpenMenuId(null), []);
+
   const commitRename = (id: string) => {
     const trimmed = editingDraft.trim();
     if (trimmed) {
@@ -255,7 +478,7 @@ function MobileHistoryDrawerBody({
     }
     setEditingId(null);
     setEditingDraft("");
-    setExpandedActionId(null);
+    setOpenMenuId(null);
   };
 
   const pinnedItems = filteredSessions.filter((s) => s.pinned);
@@ -330,7 +553,7 @@ function MobileHistoryDrawerBody({
               <label className="jv-chat-history-search mt-2 flex items-center gap-2 rounded-xl px-3 py-2">
                 <Search
                   size={15}
-                  className="shrink-0 text-[var(--jv-faint)]"
+                  className="jv-chat-dside-sec-label shrink-0"
                   aria-hidden="true"
                 />
                 <input
@@ -340,7 +563,7 @@ function MobileHistoryDrawerBody({
                   onChange={(e) => onQueryChange(e.target.value)}
                   placeholder="Cari percakapan..."
                   aria-label="Cari riwayat percakapan"
-                  className="w-full min-w-0 bg-transparent text-[16px] font-medium text-[var(--jv-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-faint)] focus:outline-none"
+                  className="w-full min-w-0 bg-transparent text-[16px] font-medium text-[var(--jv-chat-sb-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-chat-sb-muted)] focus:outline-none"
                 />
               </label>
             </motion.div>
@@ -349,25 +572,31 @@ function MobileHistoryDrawerBody({
       </div>
 
       {/* Clean Typography-First Scrollable Session List */}
-      <div className="jv-scroll flex-1 overflow-y-auto px-2.5 py-1.5">
+      <div
+        ref={listScrollRef}
+        onScroll={() => {
+          if (openMenuId) setOpenMenuId(null);
+        }}
+        className="jv-scroll flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5"
+      >
         {sessions.length === 0 ? (
           <div className="px-3 py-10 text-center">
-            <p className="text-sm font-semibold text-[var(--jv-muted)]">
+            <p className="text-sm font-semibold text-[var(--jv-chat-sb-text)]">
               Belum ada riwayat chat
             </p>
-            <p className="jv-faint mt-1 text-xs leading-relaxed">
+            <p className="jv-chat-dside-sec-label mt-1 text-xs leading-relaxed">
               Mulai percakapan untuk menyimpan analisis di sini.
             </p>
           </div>
         ) : filteredSessions.length === 0 ? (
           <div className="px-3 py-10 text-center">
-            <p className="text-sm font-semibold text-[var(--jv-text)]">
+            <p className="text-sm font-semibold text-[var(--jv-chat-sb-text)]">
               Tidak ada hasil cocok
             </p>
             <button
               type="button"
               onClick={() => onQueryChange("")}
-              className="mt-2.5 min-h-11 px-3 text-xs font-semibold text-[var(--jv-primary-ink)]"
+              className="mt-2.5 min-h-11 px-3 text-xs font-bold text-[var(--jv-chat-sb-text)] underline underline-offset-2"
             >
               Reset pencarian
             </button>
@@ -376,20 +605,20 @@ function MobileHistoryDrawerBody({
           <div className="space-y-4">
             {sections.map((sec) => (
               <div key={sec.label}>
-                <p className="jv-faint px-2.5 pb-1.5 text-[11px] font-semibold tracking-wide">
+                <p className="jv-chat-dside-sec-label px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider">
                   {sec.label}
                 </p>
                 <ul className="m-0 list-none space-y-1 p-0">
                   {sec.items.map((session) => {
                     const isActive = session.id === activeSessionId;
                     const isEditing = editingId === session.id;
-                    const isMenuOpen = expandedActionId === session.id;
+                    const isMenuOpen = openMenuId === session.id;
                     return (
                       <li
                         key={session.id}
-                        className={`jv-chat-dside-row rounded-xl transition-colors ${
+                        className={`jv-chat-dside-row relative rounded-xl transition-colors ${
                           isActive ? "is-active" : ""
-                        }`}
+                        } ${isMenuOpen ? "z-30" : "z-0"}`}
                       >
                         {isEditing ? (
                           <div className="flex items-center gap-1.5 px-2 py-1.5">
@@ -408,7 +637,7 @@ function MobileHistoryDrawerBody({
                                 }
                               }}
                               aria-label="Ubah nama percakapan"
-                              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--jv-primary)] bg-[var(--jv-surface)] px-3 text-[16px] font-medium text-[var(--jv-text)] focus:outline-none"
+                              className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--jv-primary)] bg-[var(--jv-chat-sb-menu-bg)] px-3 text-[16px] font-medium text-[var(--jv-chat-sb-text)] focus:outline-none"
                             />
                             <button
                               type="button"
@@ -418,102 +647,66 @@ function MobileHistoryDrawerBody({
                             >
                               <Check size={16} aria-hidden="true" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(null);
+                                setEditingDraft("");
+                              }}
+                              aria-label="Batal ubah judul"
+                              className="jv-chat-dside-iconbtn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+                            >
+                              <X size={16} aria-hidden="true" />
+                            </button>
                           </div>
                         ) : (
-                          <>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                aria-current={isActive ? "true" : undefined}
-                                onClick={() => onSelectSession(session.id)}
-                                className="jv-chat-dside-titlebtn flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px]"
-                              >
-                                {session.pinned && (
-                                  <Pin
-                                    size={12}
-                                    className="shrink-0 text-[var(--jv-primary)]"
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <span className="jv-chat-dside-title block min-w-0 flex-1 whitespace-nowrap">
-                                  {session.title}
-                                </span>
-                              </button>
-
-                              <button
-                                type="button"
-                                aria-expanded={isMenuOpen}
-                                aria-label={`Opsi untuk ${session.title}`}
-                                onClick={() =>
-                                  setExpandedActionId((prev) =>
-                                    prev === session.id ? null : session.id
-                                  )
-                                }
-                                className="jv-chat-dside-iconbtn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
-                              >
-                                <MoreHorizontal size={16} aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            {/* Touch-Friendly Tap-Revealed Action Strip (Pin / Rename / Delete) */}
-                            <AnimatePresence initial={false}>
-                              {isMenuOpen && (
-                                <motion.div
-                                  initial={{ opacity: 0, height: 0 }}
-                                  animate={{ opacity: 1, height: "auto" }}
-                                  exit={{ opacity: 0, height: 0 }}
-                                  transition={{
-                                    duration: 0.16,
-                                    ease: SHEET_EASE,
-                                  }}
-                                  className="overflow-hidden"
-                                >
-                                  <div className="grid grid-cols-3 gap-1 px-2 pb-2 pt-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        onTogglePin(session.id);
-                                        setExpandedActionId(null);
-                                      }}
-                                      className="jv-chat-mside-act inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-[11.5px] font-semibold"
-                                    >
-                                      {session.pinned ? (
-                                        <PinOff size={13} aria-hidden="true" />
-                                      ) : (
-                                        <Pin size={13} aria-hidden="true" />
-                                      )}
-                                      <span>
-                                        {session.pinned ? "Lepas" : "Semat"}
-                                      </span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingId(session.id);
-                                        setEditingDraft(session.title);
-                                        setExpandedActionId(null);
-                                      }}
-                                      className="jv-chat-mside-act inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-[11.5px] font-semibold"
-                                    >
-                                      <Pencil size={13} aria-hidden="true" />
-                                      <span>Ubah</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        onDeleteSession(session.id);
-                                        setExpandedActionId(null);
-                                      }}
-                                      className="jv-chat-mside-act is-danger inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-[11.5px] font-semibold"
-                                    >
-                                      <Trash2 size={13} aria-hidden="true" />
-                                      <span>Hapus</span>
-                                    </button>
-                                  </div>
-                                </motion.div>
+                          <div className="flex items-center gap-0.5 pr-1">
+                            <button
+                              type="button"
+                              aria-current={isActive ? "true" : undefined}
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                onSelectSession(session.id);
+                              }}
+                              className="jv-chat-dside-titlebtn flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13.5px]"
+                            >
+                              {session.pinned && (
+                                <Pin
+                                  size={12}
+                                  className={`shrink-0 ${
+                                    isActive
+                                      ? "text-current opacity-90"
+                                      : "text-[var(--jv-primary)]"
+                                  }`}
+                                  aria-hidden="true"
+                                />
                               )}
-                            </AnimatePresence>
-                          </>
+                              <span className="block min-w-0 flex-1 truncate">
+                                {session.title}
+                              </span>
+                            </button>
+
+                            <ChatSessionActionMenu
+                              sessionId={session.id}
+                              sessionTitle={session.title}
+                              pinned={Boolean(session.pinned)}
+                              isOpen={isMenuOpen}
+                              compact={false}
+                              scrollContainerRef={listScrollRef}
+                              onToggleOpen={(id) =>
+                                setOpenMenuId((prev) =>
+                                  prev === id ? null : id
+                                )
+                              }
+                              onClose={closeMenu}
+                              onTogglePin={onTogglePin}
+                              onStartRename={(id, title) => {
+                                setEditingId(id);
+                                setEditingDraft(title);
+                              }}
+                              onDelete={onDeleteSession}
+                            />
+                          </div>
                         )}
                       </li>
                     );
@@ -526,11 +719,11 @@ function MobileHistoryDrawerBody({
       </div>
 
       {/* Quiet Grounded Workspace Footer */}
-      <div className="border-t border-[var(--jv-line)] px-3.5 py-3">
-        <p className="truncate text-[12.5px] font-semibold text-[var(--jv-text)]">
+      <div className="jv-chat-dside-footer px-3.5 py-3">
+        <p className="truncate text-[12.5px] font-bold text-[var(--jv-chat-sb-text)]">
           {businessName}
         </p>
-        <p className="jv-faint text-[11px]">
+        <p className="jv-chat-dside-sec-label text-[11px] font-medium">
           {dataSourcesCount} dokumen · {sessions.length} riwayat
         </p>
       </div>
@@ -556,13 +749,9 @@ interface DesktopChatSidebarProps {
 }
 
 /**
- * Desktop-only (lg+) collapsible AI chat sidebar inspired by flagship
- * ChatGPT / Gemini web workspaces:
- * - Collapsed: sleek 56px slim icon rail (Expand, New Chat, Search, History)
- * - Expanded: 272px airy typography-first sidebar with expandable search,
- *   pinned + recent sections, smooth title fade, hover Pin/Rename/Delete,
- *   and quiet workspace footer.
- * Mobile drawer (`HistorySidebarBody` + `.jv-chat-sidebar-mobile`) remains 100% separate.
+ * Desktop-only (lg+) collapsible AI chat sidebar:
+ * High-contrast theme-adaptive surface across all 4 dashboard palettes & light/dark modes,
+ * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Edit Judul, and Hapus Riwayat.
  */
 function DesktopChatSidebar({
   open,
@@ -581,9 +770,11 @@ function DesktopChatSidebar({
   onDeleteSession,
 }: DesktopChatSidebarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open && searchOpen) {
@@ -592,6 +783,8 @@ function DesktopChatSidebar({
       });
     }
   }, [open, searchOpen]);
+
+  const closeMenu = useCallback(() => setOpenMenuId(null), []);
 
   const handleOpenSearchFromRail = () => {
     if (!open) onToggleOpen();
@@ -605,6 +798,7 @@ function DesktopChatSidebar({
     }
     setEditingId(null);
     setEditingDraft("");
+    setOpenMenuId(null);
   };
 
   const pinnedItems = filteredSessions.filter((s) => s.pinned);
@@ -627,12 +821,12 @@ function DesktopChatSidebar({
       initial={false}
       animate={{ width: open ? 272 : 56 }}
       transition={{ duration: 0.24, ease: SHEET_EASE }}
-      className={`jv-chat-dside sticky top-5 hidden h-[calc(100dvh-152px)] max-h-[760px] shrink-0 overflow-hidden lg:flex lg:flex-col ${
+      className={`jv-chat-dside sticky top-6 hidden h-[calc(100dvh-48px)] shrink-0 overflow-hidden lg:flex lg:flex-col ${
         open ? "is-open" : "is-rail"
       }`}
     >
       {!open ? (
-        /* ── COLLAPSED 56px SLIM ICON RAIL (Gemini / ChatGPT style) ───────── */
+        /* ── COLLAPSED 56px SLIM ICON RAIL ────────────────────────────────── */
         <div className="flex h-full w-[56px] flex-col items-center justify-between py-3">
           <div className="flex flex-col items-center gap-1.5">
             <button
@@ -691,6 +885,7 @@ function DesktopChatSidebar({
               type="button"
               onClick={() => {
                 setSearchOpen(false);
+                setOpenMenuId(null);
                 onToggleOpen();
               }}
               aria-expanded={true}
@@ -722,12 +917,15 @@ function DesktopChatSidebar({
             </div>
           </div>
 
-          {/* Primary Clean Row Action: Chat Baru (Gemini / ChatGPT style) */}
+          {/* Primary Clean Row Action: Chat Baru */}
           <div className="px-2.5 pb-2">
             <button
               type="button"
-              onClick={onNewChat}
-              className={`jv-chat-dside-newrow flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-semibold transition-all ${
+              onClick={() => {
+                setOpenMenuId(null);
+                onNewChat();
+              }}
+              className={`jv-chat-dside-newrow flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] font-bold transition-all ${
                 activeSessionId === null ? "is-fresh" : ""
               }`}
             >
@@ -750,7 +948,7 @@ function DesktopChatSidebar({
                   <label className="jv-chat-history-search mt-2 flex items-center gap-2 rounded-xl px-2.5 py-1.5">
                     <Search
                       size={13.5}
-                      className="shrink-0 text-[var(--jv-faint)]"
+                      className="jv-chat-dside-sec-label shrink-0"
                       aria-hidden="true"
                     />
                     <input
@@ -766,7 +964,7 @@ function DesktopChatSidebar({
                       }}
                       placeholder="Cari percakapan..."
                       aria-label="Cari riwayat percakapan"
-                      className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[var(--jv-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-faint)] focus:outline-none"
+                      className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[var(--jv-chat-sb-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-chat-sb-muted)] focus:outline-none"
                     />
                   </label>
                 </motion.div>
@@ -775,25 +973,31 @@ function DesktopChatSidebar({
           </div>
 
           {/* Clean Typography-First Scrollable Chat History List */}
-          <div className="jv-scroll flex-1 overflow-y-auto px-2.5 py-1.5">
+          <div
+            ref={listScrollRef}
+            onScroll={() => {
+              if (openMenuId) setOpenMenuId(null);
+            }}
+            className="jv-scroll flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5"
+          >
             {sessions.length === 0 ? (
               <div className="px-3 py-8 text-center">
-                <p className="text-xs font-semibold text-[var(--jv-muted)]">
+                <p className="text-xs font-semibold text-[var(--jv-chat-sb-text)]">
                   Belum ada riwayat chat
                 </p>
-                <p className="jv-faint mt-1 text-[11.5px] leading-relaxed">
+                <p className="jv-chat-dside-sec-label mt-1 text-[11.5px] leading-relaxed">
                   Mulai percakapan untuk menyimpan analisis di sini.
                 </p>
               </div>
             ) : filteredSessions.length === 0 ? (
               <div className="px-3 py-8 text-center">
-                <p className="text-xs font-semibold text-[var(--jv-text)]">
+                <p className="text-xs font-semibold text-[var(--jv-chat-sb-text)]">
                   Tidak ada hasil cocok
                 </p>
                 <button
                   type="button"
                   onClick={() => onQueryChange("")}
-                  className="mt-2 text-xs font-semibold text-[var(--jv-primary-ink)] hover:underline"
+                  className="mt-2 text-xs font-bold text-[var(--jv-chat-sb-text)] underline underline-offset-2"
                 >
                   Reset pencarian
                 </button>
@@ -802,22 +1006,23 @@ function DesktopChatSidebar({
               <div className="space-y-4">
                 {sections.map((sec) => (
                   <div key={sec.label}>
-                    <p className="jv-faint px-2.5 pb-1.5 text-[11px] font-semibold tracking-wide">
+                    <p className="jv-chat-dside-sec-label px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-wider">
                       {sec.label}
                     </p>
-                    <ul className="m-0 list-none space-y-0.5 p-0">
+                    <ul className="m-0 list-none space-y-1 p-0">
                       {sec.items.map((session) => {
                         const isActive = session.id === activeSessionId;
                         const isEditing = editingId === session.id;
+                        const isMenuOpen = openMenuId === session.id;
                         return (
                           <li
                             key={session.id}
-                            className={`jv-chat-dside-row group relative flex items-center rounded-xl transition-colors ${
+                            className={`jv-chat-dside-row relative flex items-center rounded-xl transition-colors ${
                               isActive ? "is-active" : ""
-                            }`}
+                            } ${isMenuOpen ? "z-30" : "z-0"}`}
                           >
                             {isEditing ? (
-                              <div className="flex w-full items-center gap-1 px-2 py-1">
+                              <div className="flex w-full items-center gap-1 px-1.5 py-1">
                                 <input
                                   type="text"
                                   value={editingDraft}
@@ -825,7 +1030,6 @@ function DesktopChatSidebar({
                                   onChange={(e) =>
                                     setEditingDraft(e.target.value)
                                   }
-                                  onBlur={() => commitRename(session.id)}
                                   onKeyDown={(e) => {
                                     if (e.key === "Enter") {
                                       e.preventDefault();
@@ -836,75 +1040,78 @@ function DesktopChatSidebar({
                                     }
                                   }}
                                   aria-label="Ubah nama percakapan"
-                                  className="w-full min-w-0 rounded-lg border border-[var(--jv-primary)] bg-[var(--jv-surface)] px-2 py-1 text-[13px] font-medium text-[var(--jv-text)] focus:outline-none"
+                                  className="w-full min-w-0 rounded-lg border border-[var(--jv-primary)] bg-[var(--jv-chat-sb-menu-bg)] px-2 py-1 text-[13px] font-medium text-[var(--jv-chat-sb-text)] focus:outline-none"
                                 />
+                                <button
+                                  type="button"
+                                  onClick={() => commitRename(session.id)}
+                                  aria-label="Simpan judul"
+                                  title="Simpan"
+                                  className="jv-chat-dside-iconbtn is-accent inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                                >
+                                  <Check size={13.5} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditingDraft("");
+                                  }}
+                                  aria-label="Batal ubah judul"
+                                  title="Batal"
+                                  className="jv-chat-dside-iconbtn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                                >
+                                  <X size={13.5} aria-hidden="true" />
+                                </button>
                               </div>
                             ) : (
-                              <>
+                              <div className="flex w-full min-w-0 items-center gap-0.5 pr-1">
                                 <button
                                   type="button"
                                   aria-current={isActive ? "true" : undefined}
-                                  onClick={() => onSelectSession(session.id)}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onSelectSession(session.id);
+                                  }}
                                   className="jv-chat-dside-titlebtn flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left text-[13px]"
                                 >
                                   {session.pinned && (
                                     <Pin
                                       size={11.5}
-                                      className="shrink-0 text-[var(--jv-primary)]"
+                                      className={`shrink-0 ${
+                                        isActive
+                                          ? "text-current opacity-90"
+                                          : "text-[var(--jv-primary)]"
+                                      }`}
                                       aria-hidden="true"
                                     />
                                   )}
-                                  <span className="jv-chat-dside-title block min-w-0 flex-1 whitespace-nowrap">
+                                  <span className="block min-w-0 flex-1 truncate">
                                     {session.title}
                                   </span>
                                 </button>
 
-                                {/* Hover / Focus-Within Action Tray (Pin, Rename, Delete) */}
-                                <div className="jv-chat-dside-actions flex items-center gap-0.5 pr-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => onTogglePin(session.id)}
-                                    aria-label={
-                                      session.pinned
-                                        ? `Lepas sematan ${session.title}`
-                                        : `Sematkan ${session.title}`
-                                    }
-                                    title={
-                                      session.pinned
-                                        ? "Lepas sematan"
-                                        : "Sematkan"
-                                    }
-                                    className="jv-chat-dside-actbtn inline-flex h-7 w-7 items-center justify-center rounded-lg"
-                                  >
-                                    {session.pinned ? (
-                                      <PinOff size={12.5} aria-hidden="true" />
-                                    ) : (
-                                      <Pin size={12.5} aria-hidden="true" />
-                                    )}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingId(session.id);
-                                      setEditingDraft(session.title);
-                                    }}
-                                    aria-label={`Ubah judul ${session.title}`}
-                                    title="Ubah judul"
-                                    className="jv-chat-dside-actbtn inline-flex h-7 w-7 items-center justify-center rounded-lg"
-                                  >
-                                    <Pencil size={12.5} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onDeleteSession(session.id)}
-                                    aria-label={`Hapus ${session.title}`}
-                                    title="Hapus"
-                                    className="jv-chat-dside-actbtn is-danger inline-flex h-7 w-7 items-center justify-center rounded-lg"
-                                  >
-                                    <Trash2 size={12.5} aria-hidden="true" />
-                                  </button>
-                                </div>
-                              </>
+                                <ChatSessionActionMenu
+                                  sessionId={session.id}
+                                  sessionTitle={session.title}
+                                  pinned={Boolean(session.pinned)}
+                                  isOpen={isMenuOpen}
+                                  compact={true}
+                                  scrollContainerRef={listScrollRef}
+                                  onToggleOpen={(id) =>
+                                    setOpenMenuId((prev) =>
+                                      prev === id ? null : id
+                                    )
+                                  }
+                                  onClose={closeMenu}
+                                  onTogglePin={onTogglePin}
+                                  onStartRename={(id, title) => {
+                                    setEditingId(id);
+                                    setEditingDraft(title);
+                                  }}
+                                  onDelete={onDeleteSession}
+                                />
+                              </div>
                             )}
                           </li>
                         );
@@ -917,12 +1124,12 @@ function DesktopChatSidebar({
           </div>
 
           {/* Quiet Grounded Workspace Footer */}
-          <div className="border-t border-[var(--jv-line)] px-3.5 py-2.5">
-            <p className="truncate text-[12px] font-semibold text-[var(--jv-text)]">
+          <div className="jv-chat-dside-footer px-3.5 py-2.5">
+            <p className="truncate text-[12px] font-bold text-[var(--jv-chat-sb-text)]">
               {businessName}
             </p>
-            <p className="jv-faint text-[11px]">
-              {dataSourcesCount} {dataSourcesCount === 1 ? "dokumen" : "dokumen"} · {sessions.length} riwayat
+            <p className="jv-chat-dside-sec-label text-[11px] font-medium">
+              {dataSourcesCount} dokumen · {sessions.length} riwayat
             </p>
           </div>
         </div>
@@ -936,8 +1143,8 @@ export function JovixChatbotView({
   businessName,
   currency,
   dataSourcesCount,
-  hasWarnings = false,
   starterPrompts: propStarterPrompts,
+  desktopTopBar,
 }: JovixChatbotViewProps) {
   const [sessions, setSessions] = useState<ChatSessionItem[]>([]);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null);
@@ -1077,6 +1284,8 @@ export function JovixChatbotView({
   const handleCancel = useCallback(() => {
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
+    if (happyTimerRef.current) clearTimeout(happyTimerRef.current);
+    setCelebratePose(null);
     setIsProcessing(false);
     setStatusMessage(null);
   }, []);
@@ -1248,6 +1457,9 @@ export function JovixChatbotView({
             setStatusMessage(
               String(parsed.message ?? "Memproses analisis bisnis...")
             );
+            if (parsed.mascotPose === "thinking") {
+              setCelebratePose("thinking");
+            }
           } else if (eventName === "text_delta") {
             const delta = typeof parsed.delta === "string" ? parsed.delta : "";
             if (delta) {
@@ -1285,10 +1497,13 @@ export function JovixChatbotView({
             setActiveSessionId(savedSession.id);
             setStatusMessage(null);
             setIsProcessing(false);
-            setCelebratePose("happy");
+            const donePose: SharkPose =
+              parsed.mascotPose === "caution" ? "caution" : "happy";
+            setCelebratePose(donePose);
+            if (happyTimerRef.current) clearTimeout(happyTimerRef.current);
             happyTimerRef.current = setTimeout(() => {
               setCelebratePose(null);
-            }, 2600);
+            }, 6000);
           } else if (eventName === "error") {
             const msg = String(
               parsed.message ?? "Agent gagal memproses pertanyaan ini."
@@ -1314,6 +1529,11 @@ export function JovixChatbotView({
       removeOptimisticTurn();
       setIsProcessing(false);
       setStatusMessage(null);
+      setCelebratePose("caution");
+      if (happyTimerRef.current) clearTimeout(happyTimerRef.current);
+      happyTimerRef.current = setTimeout(() => {
+        setCelebratePose(null);
+      }, 4500);
       setChatError(
         error instanceof Error
           ? error.message
@@ -1490,9 +1710,27 @@ export function JovixChatbotView({
       ),
     [messages]
   );
+  const handleDraftChange = useCallback((nextVal: string) => {
+    setDraft(nextVal);
+    // Clear lingering happy/caution celebration the moment user starts composing a new question
+    if (nextVal.trim().length > 0) {
+      if (happyTimerRef.current) {
+        clearTimeout(happyTimerRef.current);
+        happyTimerRef.current = null;
+      }
+      setCelebratePose(null);
+    }
+  }, []);
+
   const hasConversation = visibleMessages.length > 0 || isProcessing || messagesLoading;
   const derivedPoseOverride: SharkPose | null =
-    celebratePose ?? (hasWarnings && !hasConversation ? "caution" : null);
+    isProcessing
+      ? "thinking"
+      : celebratePose
+        ? celebratePose
+        : chatError
+          ? "caution"
+          : null;
 
   return (
     <>
@@ -1505,10 +1743,11 @@ export function JovixChatbotView({
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, ease: SHEET_EASE }}
-        className="jv-chat-shell mx-auto flex w-full max-w-6xl items-stretch gap-5"
+        className="jv-chat-shell flex w-full items-stretch gap-0"
       >
         {/* =================================================================
             DESKTOP COLLAPSIBLE CHATGPT/GEMINI-STYLE SIDEBAR RAIL (lg+ ONLY)
+            Docked flush against the left LiquidDock sidebar navigation
            ================================================================= */}
         <DesktopChatSidebar
           open={desktopSidebarOpen}
@@ -1528,9 +1767,11 @@ export function JovixChatbotView({
         />
 
         {/* =================================================================
-            MAIN AGENT CANVAS (Welcome Stage / Active Chat + Mobile Tab)
+            MAIN AGENT CANVAS (Top Nav Bar on lg+ + Welcome Stage / Active Chat)
            ================================================================= */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-w-0 flex-1 flex-col lg:pl-6 lg:pr-2">
+          {desktopTopBar}
+
           {/* Mobile/Tablet Compact Top Bar: Left History Tab + Quick 1-Tap New Chat */}
           <div className="mb-2 flex items-center justify-between gap-2 lg:hidden">
             <button
@@ -1582,7 +1823,7 @@ export function JovixChatbotView({
                 )}
 
                 <AnimatePresence initial={false}>
-                  {visibleMessages.map((msg) => (
+                  {visibleMessages.map((msg, msgIndex) => (
                     <motion.article
                       key={msg.id}
                       initial={{ opacity: 0, y: 10 }}
@@ -1601,7 +1842,8 @@ export function JovixChatbotView({
                             pose={
                               msg.isStreaming
                                 ? "thinking"
-                                : celebratePose === "happy"
+                                : celebratePose === "happy" &&
+                                    msgIndex === visibleMessages.length - 1
                                   ? "happy"
                                   : "idle"
                             }
@@ -1714,7 +1956,7 @@ export function JovixChatbotView({
                                 <button
                                   key={f}
                                   type="button"
-                                  onClick={() => setDraft(f)}
+                                  onClick={() => handleDraftChange(f)}
                                   className="jv-chat-followup min-h-9 rounded-full px-3 py-1.5 text-left text-xs font-semibold transition-all max-sm:min-h-11"
                                 >
                                   {f}
@@ -1805,7 +2047,7 @@ export function JovixChatbotView({
             >
               <AiMascotInput
                 value={draft}
-                onChange={setDraft}
+                onChange={handleDraftChange}
                 isProcessing={isProcessing}
                 onSubmit={handleSubmit}
                 onCancel={handleCancel}
@@ -1829,7 +2071,7 @@ export function JovixChatbotView({
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setDraft(item.prompt)}
+                      onClick={() => handleDraftChange(item.prompt)}
                       className="jv-chat-starter group inline-flex min-h-10 shrink-0 snap-start items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold transition-all max-sm:min-h-11"
                     >
                       <Icon
