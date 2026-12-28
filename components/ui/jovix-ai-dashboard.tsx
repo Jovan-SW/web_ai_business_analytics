@@ -43,6 +43,7 @@ import {
   deriveDashboardData,
   formatIntDeterministic,
   formatMoneyFull,
+  serializeCsvRowsSafe,
   formatMoneyShort,
   formatPercent,
   type AdaptiveKpiTileItem,
@@ -811,17 +812,7 @@ export function JovixAiDashboard({
       }
     }
 
-    const csv = rows
-      .map((r) =>
-        r
-          .map((cell) =>
-            /[",\n]/.test(String(cell))
-              ? `"${String(cell).replace(/"/g, '""')}"`
-              : String(cell)
-          )
-          .join(",")
-      )
-      .join("\n");
+    const csv = serializeCsvRowsSafe(rows);
 
     const fileName = `jovix-${sanitizeSlug(derived.businessName)}-dashboard.csv`;
     try {

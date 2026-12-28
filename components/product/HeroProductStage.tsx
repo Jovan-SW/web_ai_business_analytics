@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState } from "react";
 import {
   motion,
   useScroll,
@@ -33,14 +33,6 @@ export function HeroProductStage({
   const [internalIndustry, setInternalIndustry] = useState<IndustryKey>("saas");
   const activeKey = controlledIndustry || internalIndustry;
   const currentData: IndustryData = PRODUCT_INDUSTRIES[activeKey] || PRODUCT_INDUSTRIES.saas;
-
-  // Flash state when industry changes
-  const [isReindexing, setIsReindexing] = useState(false);
-  useEffect(() => {
-    setIsReindexing(true);
-    const timer = setTimeout(() => setIsReindexing(false), 380);
-    return () => clearTimeout(timer);
-  }, [activeKey]);
 
   const handleSelectIndustry = (key: IndustryKey) => {
     if (onIndustryChange) {

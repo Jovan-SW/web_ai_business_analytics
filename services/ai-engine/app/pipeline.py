@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import weakref
 
 import httpx
 
 from .accounting import (
     find_expected_missing_keys_for_retry,
     process_raw_extraction_deterministically,
+    resolve_uploaded_file_name,
 )
 from .config import Settings
 from .llm_provider import (
@@ -35,6 +37,21 @@ from .schemas import (
 from .security import SecurityValidationError, download_storage_document
 
 logger = logging.getLogger("jovix.pipeline")
+
+_LOOP_SEMAPHORES: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, tuple[int, asyncio.Semaphore]
+] = weakref.WeakKeyDictionary()
+
+
+def _get_ingest_semaphore(limit: int) -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    safe_limit = max(1, min(int(limit or 4), 16))
+    cached = _LOOP_SEMAPHORES.get(loop)
+    if cached is None or cached[0] != safe_limit:
+        sem = asyncio.Semaphore(safe_limit)
+        _LOOP_SEMAPHORES[loop] = (safe_limit, sem)
+        return sem
+    return cached[1]
 
 
 async def post_callback(payload: CallbackPayload, settings: Settings) -> None:
@@ -113,9 +130,19 @@ def _assemble_enriched_payload(
         for m in verified_list
     ]
 
-    # Ensure every uploaded document has a summary entry even if LLM omitted it
-    summaries = list(extraction_doc_summaries)
-    summarized_names = {s.file_name.strip().lower() for s in summaries}
+    # Ensure every uploaded document has a summary entry with canonical filename matching data_sources
+    uploaded_names = [doc.file_name for doc in parsed_docs]
+    summaries: list[DocumentReadSummary] = []
+    summarized_names: set[str] = set()
+    for s in extraction_doc_summaries:
+        canonical_doc_name = (
+            resolve_uploaded_file_name(s.file_name, uploaded_names) or s.file_name
+        )
+        key_lower = canonical_doc_name.strip().lower()
+        if key_lower in summarized_names:
+            continue
+        summarized_names.add(key_lower)
+        summaries.append(s.model_copy(update={"file_name": canonical_doc_name}))
     for doc in parsed_docs:
         if doc.file_name.strip().lower() not in summarized_names:
             summaries.append(
@@ -327,7 +354,9 @@ async def run_ingest_job(request: IngestRequest, settings: Settings) -> None:
         )
 
     try:
-        enriched = await execute_analysis_core(request, settings, on_progress=notify)
+        semaphore = _get_ingest_semaphore(settings.max_concurrent_ingest_jobs)
+        async with semaphore:
+            enriched = await execute_analysis_core(request, settings, on_progress=notify)
         await post_callback(
             CallbackPayload(
                 job_id=request.job_id,

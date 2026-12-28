@@ -1,15 +1,9 @@
 import { createRealtime, rawSql } from "@neon/realtime/server";
-import { createRealtimeClient } from "@neon/realtime/client";
 
 export const realtimeServer = createRealtime({
   secret: process.env.NEON_REALTIME_SECRET || "",
   db: "neondb",
 });
-
-export const getRealtimeClient = () => {
-  const url = process.env.NEXT_PUBLIC_NEON_REALTIME_URL || process.env.NEON_REALTIME_URL || "";
-  return createRealtimeClient({ url });
-};
 
 export async function testRealtimeServer() {
   const secret = process.env.NEON_REALTIME_SECRET;

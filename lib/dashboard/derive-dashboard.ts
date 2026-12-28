@@ -22,15 +22,19 @@ import type {
   MetricConflictDTO,
   MetricSourceType,
   MetricUnitDTO,
+  ResolvedConflictOverrideDTO,
   UnmappedItemDTO,
+  UserMappedMetricDTO,
   VerificationWarningDTO,
   VerifiedMetricDTO,
 } from "@/lib/onboarding/ai-types";
 import {
+  CANONICAL_METRIC_META,
   createEmptyMetricOverrides,
   formatMetricValueCompact,
   normalizeCanonicalKey,
   reconcileMetricsWithOverrides,
+  validateCanonicalMetricValue,
 } from "./accounting-engine";
 
 export interface FinancialBarItem {
@@ -238,32 +242,206 @@ export function getInitials(name: string): string {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
-function isGuidedProfileCitation(sourceRef: string | null | undefined): boolean {
+const HAS_DOC_CITATION_MARKER_RE = /\.(?:pdf|csv|xlsx|xls)\b|\(\s*page\s+\d+/i;
+
+function normalizeCitationFileToken(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\.(?:pdf|csv|xlsx|xls)\b/gi, " ")
+    .replace(/[\s_.\-]+/g, " ")
+    .trim();
+}
+
+export function isGuidedProfileCitation(sourceRef: string | null | undefined): boolean {
   const lower = (sourceRef ?? "").trim().toLowerCase();
   if (!lower) return true;
+  if (HAS_DOC_CITATION_MARKER_RE.test(lower)) return false;
   return (
-    lower.includes("guided") ||
-    lower.includes("onboarding") ||
-    lower.includes("business profile") ||
-    lower.includes("business workspace") ||
-    lower.includes("narrative") ||
-    lower.includes("computed") ||
-    lower.includes("manual input")
+    lower.startsWith("onboarding") ||
+    lower.startsWith("sum of onboarding") ||
+    lower === "guided business profile" ||
+    lower === "business workspace" ||
+    lower === "business narrative" ||
+    lower === "manual input" ||
+    lower.startsWith("manual ") ||
+    lower.startsWith("computed")
   );
 }
 
-function isCitationBackedByActiveDocument(
+export function isCitationBackedByActiveDocument(
   sourceRef: string | null | undefined,
-  activeFileNamesLower: string[]
+  activeFileNamesLower: readonly string[]
 ): boolean {
   if (activeFileNamesLower.length === 0) return false;
   if (isGuidedProfileCitation(sourceRef)) return false;
   const lower = (sourceRef ?? "").trim().toLowerCase();
-  return (
-    activeFileNamesLower.some((fileName) => lower.includes(fileName)) ||
-    lower === "uploaded report" ||
-    lower === "uploaded document"
+  if (!lower) return false;
+  if (lower === "uploaded report" || lower === "uploaded document") {
+    return true;
+  }
+
+  const normalizedRef = normalizeCitationFileToken(lower);
+  for (const rawFileName of activeFileNamesLower) {
+    const fileLower = rawFileName.trim().toLowerCase();
+    if (!fileLower) continue;
+    if (lower.includes(fileLower) || fileLower.includes(lower)) {
+      return true;
+    }
+    const normalizedFileStem = normalizeCitationFileToken(fileLower);
+    if (
+      normalizedFileStem.length >= 3 &&
+      (normalizedRef.includes(normalizedFileStem) ||
+        normalizedFileStem.includes(normalizedRef))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const CSV_FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/;
+
+export function sanitizeCsvCell(cell: string | number | null | undefined): string {
+  if (cell === null || cell === undefined) return "";
+  if (typeof cell === "number") {
+    return Number.isFinite(cell) ? String(cell) : "";
+  }
+  let str = String(cell);
+  if (CSV_FORMULA_TRIGGER_RE.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function serializeCsvRowsSafe(
+  rows: ReadonlyArray<ReadonlyArray<string | number | null | undefined>>
+): string {
+  return rows
+    .map((row) => row.map((cell) => sanitizeCsvCell(cell)).join(","))
+    .join("\n");
+}
+
+export function resolveAuthoritativeUnmappedMapping(params: {
+  metricKey: string;
+  unmappedId: string;
+  enriched: Pick<EnrichedAiAnalysisDTO, "unmappedItems"> | null | undefined;
+  activeFileNamesLower: readonly string[];
+}):
+  | { ok: true; mapping: Omit<UserMappedMetricDTO, "updatedAt"> }
+  | { ok: false; error: string } {
+  const key = normalizeCanonicalKey(params.metricKey);
+  const meta = CANONICAL_METRIC_META[key];
+  if (!meta || meta.isDerivedOnly) {
+    return { ok: false, error: "Select a valid target metric for mapping." };
+  }
+
+  const candidates = params.enriched?.unmappedItems ?? [];
+  const item = candidates.find(
+    (u) =>
+      u.id === params.unmappedId &&
+      (isGuidedProfileCitation(u.sourceReference) ||
+        isCitationBackedByActiveDocument(u.sourceReference, params.activeFileNamesLower))
   );
+  if (!item) {
+    return {
+      ok: false,
+      error: "Unmapped document item was not found in your active analysis.",
+    };
+  }
+
+  const canonicalValue = meta.isExpenseMagnitude ? Math.abs(item.value) : item.value;
+  const validationError = validateCanonicalMetricValue(key, canonicalValue);
+  if (validationError) {
+    return { ok: false, error: validationError };
+  }
+
+  return {
+    ok: true,
+    mapping: {
+      unmappedId: item.id,
+      originalLabel: item.originalLabel,
+      value: canonicalValue,
+      rawValue: item.rawValue || String(canonicalValue),
+      sourceReference: item.sourceReference,
+      evidenceQuote: item.evidenceQuote ?? null,
+      pageNumber: item.pageNumber ?? null,
+      periodColumn: item.periodColumn ?? null,
+    },
+  };
+}
+
+export function resolveAuthoritativeConflictResolution(params: {
+  metricKey: string;
+  candidateValue: number;
+  candidateSourceReference: string | null;
+  enriched: Pick<EnrichedAiAnalysisDTO, "metricConflicts"> | null | undefined;
+  activeFileNamesLower: readonly string[];
+}):
+  | { ok: true; resolution: Omit<ResolvedConflictOverrideDTO, "updatedAt"> }
+  | { ok: false; error: string } {
+  const key = normalizeCanonicalKey(params.metricKey);
+  const meta = CANONICAL_METRIC_META[key];
+  if (!meta || meta.isDerivedOnly) {
+    return { ok: false, error: "Invalid metricKey for conflict resolution." };
+  }
+
+  const conflicts = params.enriched?.metricConflicts ?? [];
+  const matchingConflicts = conflicts.filter(
+    (c) => normalizeCanonicalKey(c.metricKey) === key
+  );
+  const activeCandidates = matchingConflicts.flatMap((c) =>
+    c.candidates.filter(
+      (cand) =>
+        isGuidedProfileCitation(cand.sourceReference) ||
+        isCitationBackedByActiveDocument(
+          cand.sourceReference,
+          params.activeFileNamesLower
+        )
+    )
+  );
+
+  const refLower = (params.candidateSourceReference ?? "").trim().toLowerCase();
+  const valueMatches = activeCandidates.filter(
+    (cand) =>
+      Math.abs(cand.value - params.candidateValue) <=
+      Math.max(0.01, Math.abs(cand.value) * 1e-6)
+  );
+  const matched =
+    (refLower
+      ? valueMatches.find(
+          (cand) => cand.sourceReference.trim().toLowerCase() === refLower
+        )
+      : undefined) ?? valueMatches[0];
+
+  if (!matched) {
+    return {
+      ok: false,
+      error: "Selected conflict candidate was not found in your active analysis.",
+    };
+  }
+
+  const canonicalValue = meta.isExpenseMagnitude
+    ? Math.abs(matched.value)
+    : matched.value;
+  const validationError = validateCanonicalMetricValue(key, canonicalValue);
+  if (validationError) {
+    return { ok: false, error: validationError };
+  }
+
+  return {
+    ok: true,
+    resolution: {
+      value: canonicalValue,
+      sourceReference: matched.sourceReference,
+      evidenceQuote: matched.evidenceQuote ?? null,
+      pageNumber: matched.pageNumber ?? null,
+      periodColumn: matched.periodColumn ?? null,
+    },
+  };
 }
 
 const VALID_CURRENCIES_SET = new Set<CurrencyCode>(["IDR", "USD", "SGD", "MYR", "EUR"]);
@@ -375,7 +553,7 @@ export function deriveDashboardData(params: {
     enriched?.verifiedMetrics && enriched.verifiedMetrics.length > 0
       ? enriched.verifiedMetrics.filter(
           (m) =>
-            m.sourceType === "deterministic_derived" ||
+            (m.sourceType === "deterministic_derived" && activeFileNamesLower.length > 0) ||
             isGuidedProfileCitation(m.sourceReference) ||
             isCitationBackedByActiveDocument(m.sourceReference, activeFileNamesLower)
         )
@@ -488,6 +666,17 @@ export function deriveDashboardData(params: {
     manualBaseline.repeat_customer_pct = { value: cm.repeatCustomerPct, sourceReference: "Onboarding customer metrics" };
   }
 
+  const activeConflicts: MetricConflictDTO[] = (enriched?.metricConflicts ?? [])
+    .map((c) => ({
+      ...c,
+      candidates: c.candidates.filter(
+        (cand) =>
+          isGuidedProfileCitation(cand.sourceReference) ||
+          isCitationBackedByActiveDocument(cand.sourceReference, activeFileNamesLower)
+      ),
+    }))
+    .filter((c) => c.candidates.length >= 2);
+
   // 3. Reconcile ALL sources strictly in priority order:
   //    manual_input > user_mapped_item > verified_document > deterministic_derived
   const reconciled = reconcileMetricsWithOverrides({
@@ -497,7 +686,7 @@ export function deriveDashboardData(params: {
     documentVerifiedMetrics: rawDocVerified,
     unmappedItems: activeUnmappedItems,
     backendWarnings: enriched?.verificationWarnings ?? [],
-    backendConflicts: enriched?.metricConflicts ?? [],
+    backendConflicts: activeConflicts,
     backendLockedMetrics: enriched?.lockedMetrics ?? [],
     expenseBreakdown,
     manualBaseline,

@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import { getOnboardingState } from "@/lib/neon/user-sync";
 import {
+  AiEmptyContextError,
+  AiRateLimitError,
   getLatestIngestionJob,
   startWorkspaceAiAnalysis,
 } from "@/lib/neon/ai-jobs";
@@ -93,10 +95,28 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ job }, { status: 202, headers: NO_STORE_HEADERS });
   } catch (error) {
+    if (error instanceof AiEmptyContextError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (error instanceof AiRateLimitError) {
+      return NextResponse.json(
+        { error: error.message },
+        {
+          status: 429,
+          headers: {
+            ...NO_STORE_HEADERS,
+            "Retry-After": String(error.retryAfterSeconds),
+          },
+        }
+      );
+    }
     console.error("[api/onboarding/analysis] POST failed", error);
     return NextResponse.json(
       { error: "Unable to start AI analysis right now." },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

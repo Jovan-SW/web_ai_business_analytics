@@ -17,6 +17,10 @@ import type {
   UserMappedMetricDTO,
 } from "@/lib/onboarding/ai-types";
 import {
+  extractOnboardingBaselineValues,
+  pruneShadowedMetricOverrides,
+} from "@/lib/onboarding/metric-overrides";
+import {
   getIndustryOption,
   hasAnyGuidedWorkspaceInput,
   normalizeDetailedProfile,
@@ -223,6 +227,38 @@ export async function syncAuthenticatedUser(
 ): Promise<UserProfileDTO> {
   const { primaryProvider, providers } = await resolveUserAuthProviders(user.id);
 
+  try {
+    return await upsertUserProfile(user, primaryProvider, providers);
+  } catch (error) {
+    const pgCode = (error as { code?: string } | null)?.code;
+    if (pgCode !== "23505") throw error;
+    if (!user.emailVerified) throw error;
+
+    // Email is still held by a profile whose Neon Auth user was deleted (orphan).
+    // Reclaim it via the SECURITY DEFINER guard (verifies caller owns the email in
+    // neon_auth AND the conflicting owner no longer exists), then retry once.
+    let reclaimed = 0;
+    try {
+      const [rows] = await runAsUser(user.id, (txn) => [
+        txn`SELECT public.reclaim_orphan_profile_email(${user.email}) AS reclaimed`,
+      ]);
+      reclaimed = Number((rows?.[0] as { reclaimed?: number } | undefined)?.reclaimed ?? 0);
+    } catch (reclaimErr) {
+      console.error("[user-sync] orphan email reclaim unavailable", {
+        code: (reclaimErr as { code?: string } | null)?.code,
+      });
+      throw error;
+    }
+    if (reclaimed <= 0) throw error;
+    return upsertUserProfile(user, primaryProvider, providers);
+  }
+}
+
+async function upsertUserProfile(
+  user: AuthenticatedSessionUser,
+  primaryProvider: string,
+  providers: string[]
+): Promise<UserProfileDTO> {
   const [profileRows] = await runAsUser(user.id, (txn) => [
     txn`
       INSERT INTO public.user_profiles (
@@ -636,7 +672,9 @@ export async function deleteUploadedDataSource(
       getIndustryOption(wsInfo?.industry).starterKpis
     );
 
-    // Atomically invalidate stale document AI extractions & detached job pointer
+    // Only wipe the AI snapshot when NO uploaded document remains. When other documents
+    // remain, keep the snapshot (deleted-file citations are already filtered out on read)
+    // so the dashboard never flashes empty while the background re-analysis refreshes it.
     await runAsUser(userId, (txn) => [
       txn`
         UPDATE public.workspaces
@@ -645,6 +683,17 @@ export async function deleteUploadedDataSource(
           latest_ingestion_job_id = NULL,
           kpi_dictionary = ${starterKpisJson}::jsonb,
           updated_at = NOW()
+        WHERE id = ${row.workspace_id}::uuid
+          AND NOT EXISTS (
+            SELECT 1
+            FROM public.data_sources
+            WHERE workspace_id = ${row.workspace_id}::uuid
+              AND source_type IN ('pdf', 'csv', 'xlsx')
+          )
+      `,
+      txn`
+        UPDATE public.workspaces
+        SET updated_at = NOW()
         WHERE id = ${row.workspace_id}::uuid
       `,
     ]);
@@ -704,6 +753,27 @@ export async function saveOnboardingWorkspace(
       ? payload.draftWorkspaceId
       : null;
 
+  for (let attempt = 0; attempt < MAX_OVERRIDE_CAS_ATTEMPTS; attempt++) {
+    const saved = await trySaveOnboardingWorkspaceOnce(
+      user,
+      payload,
+      validDraftId,
+      kpiJson
+    );
+    if (saved) {
+      return saved;
+    }
+  }
+
+  throw new MetricOverrideConflictError();
+}
+
+async function trySaveOnboardingWorkspaceOnce(
+  user: AuthenticatedSessionUser,
+  payload: OnboardingPayload,
+  validDraftId: string | null,
+  kpiJson: string
+): Promise<SaveOnboardingResult | null> {
   // 1. Resolve existing workspace + existing guided_form profile under RLS to detect exact edits/removals
   const [existingRows, existingGuidedRows] = await runAsUser(user.id, (txn) => [
     validDraftId
@@ -754,13 +824,38 @@ export async function saveOnboardingWorkspace(
             updated_at DESC
           LIMIT 1
         `,
-    txn`
-      SELECT workspace_id, extracted_summary
-      FROM public.data_sources
-      WHERE source_type = 'guided_form'
-      ORDER BY updated_at DESC
-      LIMIT 10
-    `,
+    validDraftId
+      ? txn`
+          SELECT id, workspace_id, extracted_summary
+          FROM public.data_sources
+          WHERE source_type = 'guided_form'
+            AND workspace_id = (
+              SELECT id
+              FROM public.workspaces
+              ORDER BY
+                CASE WHEN id = ${validDraftId}::uuid THEN 0 ELSE 1 END,
+                CASE WHEN status = 'active' THEN 0 ELSE 1 END,
+                updated_at DESC
+              LIMIT 1
+            )
+          ORDER BY updated_at DESC
+          LIMIT 1
+        `
+      : txn`
+          SELECT id, workspace_id, extracted_summary
+          FROM public.data_sources
+          WHERE source_type = 'guided_form'
+            AND workspace_id = (
+              SELECT id
+              FROM public.workspaces
+              ORDER BY
+                CASE WHEN status = 'active' THEN 0 ELSE 1 END,
+                updated_at DESC
+              LIMIT 1
+            )
+          ORDER BY updated_at DESC
+          LIMIT 1
+        `,
   ]);
 
   const existingWs = existingRows?.[0] as unknown as RawWorkspaceRow | undefined;
@@ -768,31 +863,50 @@ export async function saveOnboardingWorkspace(
   const resolvedWorkspaceId = targetWorkspaceId ?? crypto.randomUUID();
 
   const existingGuided = targetWorkspaceId
-    ? (existingGuidedRows as unknown as RawGuidedSummaryRow[]).find(
-        (g) => g.workspace_id === targetWorkspaceId
-      )
+    ? (
+        existingGuidedRows as unknown as Array<RawGuidedSummaryRow & { id: string }>
+      ).find((g) => g.workspace_id === targetWorkspaceId)
     : undefined;
+  const prevGuidedId = existingGuided?.id ?? null;
   const previousDetailedProfile = normalizeDetailedProfile(
     parseJsonObject(existingGuided?.extracted_summary)
   );
   const incomingNormalized = normalizeDetailedProfile(payload.detailedProfile);
-  // Preserve existing dashboard metricOverrides unless caller explicitly supplies them
+  // Preserve existing dashboard metricOverrides unless caller explicitly supplies them,
+  // then drop overrides that would shadow an Onboarding field the user just changed.
+  const mergedOverrides = {
+    manualValues: {
+      ...(previousDetailedProfile.metricOverrides?.manualValues ?? {}),
+      ...(incomingNormalized.metricOverrides?.manualValues ?? {}),
+    },
+    mappedUnmappedItems: {
+      ...(previousDetailedProfile.metricOverrides?.mappedUnmappedItems ?? {}),
+      ...(incomingNormalized.metricOverrides?.mappedUnmappedItems ?? {}),
+    },
+    resolvedConflicts: {
+      ...(previousDetailedProfile.metricOverrides?.resolvedConflicts ?? {}),
+      ...(incomingNormalized.metricOverrides?.resolvedConflicts ?? {}),
+    },
+  };
+  const prevBaseline = existingWs
+    ? extractOnboardingBaselineValues({
+        monthlyRevenue: parseNumeric(existingWs.monthly_revenue),
+        monthlyExpenses: parseNumeric(existingWs.monthly_expenses),
+        detailedProfile: previousDetailedProfile,
+      })
+    : {};
+  const nextBaseline = extractOnboardingBaselineValues({
+    monthlyRevenue: payload.monthlyRevenue,
+    monthlyExpenses: payload.monthlyExpenses,
+    detailedProfile: incomingNormalized,
+  });
   const normalizedIncomingDetailed: DetailedOnboardingProfile = {
     ...incomingNormalized,
-    metricOverrides: {
-      manualValues: {
-        ...(previousDetailedProfile.metricOverrides?.manualValues ?? {}),
-        ...(incomingNormalized.metricOverrides?.manualValues ?? {}),
-      },
-      mappedUnmappedItems: {
-        ...(previousDetailedProfile.metricOverrides?.mappedUnmappedItems ?? {}),
-        ...(incomingNormalized.metricOverrides?.mappedUnmappedItems ?? {}),
-      },
-      resolvedConflicts: {
-        ...(previousDetailedProfile.metricOverrides?.resolvedConflicts ?? {}),
-        ...(incomingNormalized.metricOverrides?.resolvedConflicts ?? {}),
-      },
-    },
+    metricOverrides: pruneShadowedMetricOverrides(
+      mergedOverrides,
+      prevBaseline,
+      nextBaseline
+    ),
   };
 
   const inputsChanged =
@@ -835,59 +949,230 @@ export async function saveOnboardingWorkspace(
     detailedProfile: normalizedIncomingDetailed,
   });
 
-  // 2. Single atomic RLS transaction: workspace upsert + AI invalidation + user completion + guided_form sync + docs read
-  const txResults = await runAsUser(user.id, (txn) => {
-    const upsertWorkspaceQuery = targetWorkspaceId
-      ? inputsChanged
-        ? txn`
-            UPDATE public.workspaces
-            SET
-              business_name = ${payload.businessName},
-              industry = ${payload.industry},
-              business_model = ${payload.businessModel},
-              currency = ${payload.currency},
-              reporting_cadence = ${payload.reportingCadence},
-              team_size = ${payload.teamSize},
-              monthly_revenue = ${payload.monthlyRevenue},
-              monthly_expenses = ${payload.monthlyExpenses},
-              target_margin_pct = ${payload.targetMarginPct},
-              primary_goal = ${payload.primaryGoal},
-              business_story = ${payload.businessStory},
-              key_challenges = ${payload.keyChallenges},
-              onboarding_mode = ${payload.onboardingMode},
-              kpi_dictionary = ${kpiJson}::jsonb,
-              ai_analysis = NULL,
-              latest_ingestion_job_id = NULL,
-              status = ${"active"},
-              updated_at = NOW()
-            WHERE id = ${targetWorkspaceId}::uuid
-            RETURNING
-              id,
-              business_name,
-              industry,
-              business_model,
-              currency,
-              reporting_cadence,
-              team_size,
-              monthly_revenue,
-              monthly_expenses,
-              target_margin_pct,
-              primary_goal,
-              business_story,
-              key_challenges,
-              onboarding_mode,
-              kpi_dictionary,
-              ai_analysis,
-              status,
-              updated_at
-          `
+  // 2. Single atomic RLS transaction with workspace row lock + guided_form CAS so concurrent
+  //    dashboard metric overrides in another tab are never silently overwritten.
+  let txResults: Record<string, unknown>[][];
+  try {
+    txResults = await runAsUser(user.id, (txn) => {
+      const setupQueries = targetWorkspaceId
+        ? [
+            txn`SET LOCAL lock_timeout = '4000ms'`,
+            txn`
+              SELECT id
+              FROM public.workspaces
+              WHERE id = ${targetWorkspaceId}::uuid
+              FOR UPDATE
+            `,
+          ]
+        : [txn`SET LOCAL lock_timeout = '4000ms'`];
+
+      const upsertWorkspaceQuery = targetWorkspaceId
+        ? inputsChanged
+          ? prevGuidedId
+            ? txn`
+                UPDATE public.workspaces
+                SET
+                  business_name = ${payload.businessName},
+                  industry = ${payload.industry},
+                  business_model = ${payload.businessModel},
+                  currency = ${payload.currency},
+                  reporting_cadence = ${payload.reportingCadence},
+                  team_size = ${payload.teamSize},
+                  monthly_revenue = ${payload.monthlyRevenue},
+                  monthly_expenses = ${payload.monthlyExpenses},
+                  target_margin_pct = ${payload.targetMarginPct},
+                  primary_goal = ${payload.primaryGoal},
+                  business_story = ${payload.businessStory},
+                  key_challenges = ${payload.keyChallenges},
+                  onboarding_mode = ${payload.onboardingMode},
+                  kpi_dictionary = ${kpiJson}::jsonb,
+                  ai_analysis = NULL,
+                  latest_ingestion_job_id = NULL,
+                  status = ${"active"},
+                  updated_at = NOW()
+                WHERE id = ${targetWorkspaceId}::uuid
+                  AND EXISTS (
+                    SELECT 1
+                    FROM public.data_sources
+                    WHERE id = ${prevGuidedId}::uuid
+                      AND workspace_id = ${targetWorkspaceId}::uuid
+                      AND source_type = 'guided_form'
+                  )
+                RETURNING
+                  id,
+                  business_name,
+                  industry,
+                  business_model,
+                  currency,
+                  reporting_cadence,
+                  team_size,
+                  monthly_revenue,
+                  monthly_expenses,
+                  target_margin_pct,
+                  primary_goal,
+                  business_story,
+                  key_challenges,
+                  onboarding_mode,
+                  kpi_dictionary,
+                  ai_analysis,
+                  status,
+                  updated_at
+              `
+            : txn`
+                UPDATE public.workspaces
+                SET
+                  business_name = ${payload.businessName},
+                  industry = ${payload.industry},
+                  business_model = ${payload.businessModel},
+                  currency = ${payload.currency},
+                  reporting_cadence = ${payload.reportingCadence},
+                  team_size = ${payload.teamSize},
+                  monthly_revenue = ${payload.monthlyRevenue},
+                  monthly_expenses = ${payload.monthlyExpenses},
+                  target_margin_pct = ${payload.targetMarginPct},
+                  primary_goal = ${payload.primaryGoal},
+                  business_story = ${payload.businessStory},
+                  key_challenges = ${payload.keyChallenges},
+                  onboarding_mode = ${payload.onboardingMode},
+                  kpi_dictionary = ${kpiJson}::jsonb,
+                  ai_analysis = NULL,
+                  latest_ingestion_job_id = NULL,
+                  status = ${"active"},
+                  updated_at = NOW()
+                WHERE id = ${targetWorkspaceId}::uuid
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM public.data_sources
+                    WHERE workspace_id = ${targetWorkspaceId}::uuid
+                      AND source_type = 'guided_form'
+                  )
+                RETURNING
+                  id,
+                  business_name,
+                  industry,
+                  business_model,
+                  currency,
+                  reporting_cadence,
+                  team_size,
+                  monthly_revenue,
+                  monthly_expenses,
+                  target_margin_pct,
+                  primary_goal,
+                  business_story,
+                  key_challenges,
+                  onboarding_mode,
+                  kpi_dictionary,
+                  ai_analysis,
+                  status,
+                  updated_at
+              `
+          : prevGuidedId
+            ? txn`
+                UPDATE public.workspaces
+                SET
+                  onboarding_mode = ${payload.onboardingMode},
+                  status = ${"active"},
+                  updated_at = NOW()
+                WHERE id = ${targetWorkspaceId}::uuid
+                  AND EXISTS (
+                    SELECT 1
+                    FROM public.data_sources
+                    WHERE id = ${prevGuidedId}::uuid
+                      AND workspace_id = ${targetWorkspaceId}::uuid
+                      AND source_type = 'guided_form'
+                  )
+                RETURNING
+                  id,
+                  business_name,
+                  industry,
+                  business_model,
+                  currency,
+                  reporting_cadence,
+                  team_size,
+                  monthly_revenue,
+                  monthly_expenses,
+                  target_margin_pct,
+                  primary_goal,
+                  business_story,
+                  key_challenges,
+                  onboarding_mode,
+                  kpi_dictionary,
+                  ai_analysis,
+                  status,
+                  updated_at
+              `
+            : txn`
+                UPDATE public.workspaces
+                SET
+                  onboarding_mode = ${payload.onboardingMode},
+                  status = ${"active"},
+                  updated_at = NOW()
+                WHERE id = ${targetWorkspaceId}::uuid
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM public.data_sources
+                    WHERE workspace_id = ${targetWorkspaceId}::uuid
+                      AND source_type = 'guided_form'
+                  )
+                RETURNING
+                  id,
+                  business_name,
+                  industry,
+                  business_model,
+                  currency,
+                  reporting_cadence,
+                  team_size,
+                  monthly_revenue,
+                  monthly_expenses,
+                  target_margin_pct,
+                  primary_goal,
+                  business_story,
+                  key_challenges,
+                  onboarding_mode,
+                  kpi_dictionary,
+                  ai_analysis,
+                  status,
+                  updated_at
+              `
         : txn`
-            UPDATE public.workspaces
-            SET
-              onboarding_mode = ${payload.onboardingMode},
-              status = ${"active"},
-              updated_at = NOW()
-            WHERE id = ${targetWorkspaceId}::uuid
+            INSERT INTO public.workspaces (
+              id,
+              user_id,
+              business_name,
+              industry,
+              business_model,
+              currency,
+              reporting_cadence,
+              team_size,
+              monthly_revenue,
+              monthly_expenses,
+              target_margin_pct,
+              primary_goal,
+              business_story,
+              key_challenges,
+              onboarding_mode,
+              kpi_dictionary,
+              status
+            )
+            VALUES (
+              ${resolvedWorkspaceId}::uuid,
+              ${user.id}::uuid,
+              ${payload.businessName},
+              ${payload.industry},
+              ${payload.businessModel},
+              ${payload.currency},
+              ${payload.reportingCadence},
+              ${payload.teamSize},
+              ${payload.monthlyRevenue},
+              ${payload.monthlyExpenses},
+              ${payload.targetMarginPct},
+              ${payload.primaryGoal},
+              ${payload.businessStory},
+              ${payload.keyChallenges},
+              ${payload.onboardingMode},
+              ${kpiJson}::jsonb,
+              ${"active"}
+            )
             RETURNING
               id,
               business_name,
@@ -907,147 +1192,144 @@ export async function saveOnboardingWorkspace(
               ai_analysis,
               status,
               updated_at
-          `
-      : txn`
-          INSERT INTO public.workspaces (
-            id,
-            user_id,
-            business_name,
-            industry,
-            business_model,
-            currency,
-            reporting_cadence,
-            team_size,
-            monthly_revenue,
-            monthly_expenses,
-            target_margin_pct,
-            primary_goal,
-            business_story,
-            key_challenges,
-            onboarding_mode,
-            kpi_dictionary,
-            status
-          )
-          VALUES (
-            ${resolvedWorkspaceId}::uuid,
-            ${user.id}::uuid,
-            ${payload.businessName},
-            ${payload.industry},
-            ${payload.businessModel},
-            ${payload.currency},
-            ${payload.reportingCadence},
-            ${payload.teamSize},
-            ${payload.monthlyRevenue},
-            ${payload.monthlyExpenses},
-            ${payload.targetMarginPct},
-            ${payload.primaryGoal},
-            ${payload.businessStory},
-            ${payload.keyChallenges},
-            ${payload.onboardingMode},
-            ${kpiJson}::jsonb,
-            ${"active"}
-          )
-          RETURNING
-            id,
-            business_name,
-            industry,
-            business_model,
-            currency,
-            reporting_cadence,
-            team_size,
-            monthly_revenue,
-            monthly_expenses,
-            target_margin_pct,
-            primary_goal,
-            business_story,
-            key_challenges,
-            onboarding_mode,
-            kpi_dictionary,
-            ai_analysis,
-            status,
-            updated_at
-        `;
+          `;
 
-    const markCompleteQuery = txn`
-      UPDATE public.user_profiles
-      SET
-        onboarding_completed = TRUE,
-        updated_at = NOW()
-      WHERE user_id = ${user.id}::uuid
-      RETURNING
-        user_id,
-        email,
-        full_name,
-        avatar_url,
-        email_verified,
-        primary_auth_provider,
-        auth_providers,
-        onboarding_completed
-    `;
-
-    const deleteGuidedQuery = txn`
-      DELETE FROM public.data_sources
-      WHERE workspace_id = ${resolvedWorkspaceId}::uuid
-        AND source_type = 'guided_form'
-    `;
-
-    const selectSourcesQuery = txn`
-      SELECT
-        id,
-        workspace_id,
-        source_type,
-        file_name,
-        mime_type,
-        file_size_bytes,
-        period_label,
-        status,
-        created_at
-      FROM public.data_sources
-      WHERE workspace_id = ${resolvedWorkspaceId}::uuid
-        AND source_type IN ('pdf', 'csv', 'xlsx')
-      ORDER BY created_at DESC
-      LIMIT 20
-    `;
-
-    if (hasGuidedContext) {
-      const insertGuidedQuery = txn`
-        INSERT INTO public.data_sources (
-          workspace_id,
+      const markCompleteQuery = txn`
+        UPDATE public.user_profiles
+        SET
+          onboarding_completed = TRUE,
+          updated_at = NOW()
+        WHERE user_id = ${user.id}::uuid
+        RETURNING
           user_id,
+          email,
+          full_name,
+          avatar_url,
+          email_verified,
+          primary_auth_provider,
+          auth_providers,
+          onboarding_completed
+      `;
+
+      const syncGuidedQuery = hasGuidedContext
+        ? prevGuidedId
+          ? txn`
+              WITH del AS (
+                DELETE FROM public.data_sources
+                WHERE workspace_id = ${resolvedWorkspaceId}::uuid
+                  AND source_type = 'guided_form'
+                  AND EXISTS (
+                    SELECT 1
+                    FROM public.data_sources
+                    WHERE id = ${prevGuidedId}::uuid
+                      AND workspace_id = ${resolvedWorkspaceId}::uuid
+                      AND source_type = 'guided_form'
+                  )
+                RETURNING id
+              )
+              INSERT INTO public.data_sources (
+                workspace_id,
+                user_id,
+                source_type,
+                file_name,
+                status,
+                extracted_summary
+              )
+              SELECT
+                ${resolvedWorkspaceId}::uuid,
+                ${user.id}::uuid,
+                ${"guided_form"},
+                ${"Guided Business Profile"},
+                ${"ready_preview"},
+                ${guidedSummary}::jsonb
+              WHERE EXISTS (SELECT 1 FROM del)
+              RETURNING id
+            `
+          : txn`
+              INSERT INTO public.data_sources (
+                workspace_id,
+                user_id,
+                source_type,
+                file_name,
+                status,
+                extracted_summary
+              )
+              SELECT
+                ${resolvedWorkspaceId}::uuid,
+                ${user.id}::uuid,
+                ${"guided_form"},
+                ${"Guided Business Profile"},
+                ${"ready_preview"},
+                ${guidedSummary}::jsonb
+              WHERE NOT EXISTS (
+                SELECT 1
+                FROM public.data_sources
+                WHERE workspace_id = ${resolvedWorkspaceId}::uuid
+                  AND source_type = 'guided_form'
+              )
+              RETURNING id
+            `
+        : prevGuidedId
+          ? txn`
+              DELETE FROM public.data_sources
+              WHERE workspace_id = ${resolvedWorkspaceId}::uuid
+                AND source_type = 'guided_form'
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.data_sources
+                  WHERE id = ${prevGuidedId}::uuid
+                    AND workspace_id = ${resolvedWorkspaceId}::uuid
+                    AND source_type = 'guided_form'
+                )
+              RETURNING id
+            `
+          : txn`SELECT 1 AS noop`;
+
+      const selectSourcesQuery = txn`
+        SELECT
+          id,
+          workspace_id,
           source_type,
           file_name,
+          mime_type,
+          file_size_bytes,
+          period_label,
           status,
-          extracted_summary
-        )
-        VALUES (
-          ${resolvedWorkspaceId}::uuid,
-          ${user.id}::uuid,
-          ${"guided_form"},
-          ${"Guided Business Profile"},
-          ${"ready_preview"},
-          ${guidedSummary}::jsonb
-        )
+          created_at
+        FROM public.data_sources
+        WHERE workspace_id = ${resolvedWorkspaceId}::uuid
+          AND source_type IN ('pdf', 'csv', 'xlsx')
+        ORDER BY created_at DESC
+        LIMIT 20
       `;
+
       return [
+        ...setupQueries,
         upsertWorkspaceQuery,
         markCompleteQuery,
-        deleteGuidedQuery,
-        insertGuidedQuery,
+        syncGuidedQuery,
         selectSourcesQuery,
       ];
-    }
+    });
+  } catch (error) {
+    const pgCode = (error as { code?: string } | null)?.code;
+    if (pgCode === "23505" || pgCode === "55P03") return null;
+    throw error;
+  }
 
-    return [
-      upsertWorkspaceQuery,
-      markCompleteQuery,
-      deleteGuidedQuery,
-      selectSourcesQuery,
-    ];
-  });
+  const baseIdx = targetWorkspaceId ? 2 : 1;
+  const savedWorkspaceRow = txResults[baseIdx]?.[0] as unknown as
+    | RawWorkspaceRow
+    | undefined;
+  if (!savedWorkspaceRow) {
+    // CAS miss: another writer mutated guided_form concurrently -> retry cleanly
+    return null;
+  }
 
-  const savedWorkspaceRow = txResults[0]?.[0] as unknown as RawWorkspaceRow | undefined;
-  const savedProfileRow = txResults[1]?.[0] as unknown as RawUserProfileRow | undefined;
-  const sourceRows = (hasGuidedContext ? txResults[4] : txResults[3]) ?? [];
+  const savedProfileRow = txResults[baseIdx + 1]?.[0] as unknown as
+    | RawUserProfileRow
+    | undefined;
+  const sourceRows = txResults[baseIdx + 3] ?? [];
 
   if (!savedWorkspaceRow || !savedProfileRow) {
     throw new Error("Failed to save onboarding workspace");
@@ -1092,10 +1374,20 @@ export type MetricOverrideMutation =
       resolution: Omit<ResolvedConflictOverrideDTO, "updatedAt">;
     };
 
+export class MetricOverrideConflictError extends Error {
+  constructor() {
+    super("Concurrent metric update conflict");
+    this.name = "MetricOverrideConflictError";
+  }
+}
+
+const MAX_OVERRIDE_CAS_ATTEMPTS = 3;
+
 /**
  * Atomically persists dashboard micro-manual inputs, 1-click unmapped item mappings,
- * or conflict resolutions strictly inside the authenticated user's RLS context without
- * discarding verified AI document extractions.
+ * or conflict resolutions strictly inside the authenticated user's RLS context.
+ * Uses a workspace row lock + compare-and-swap on the guided_form row id so two
+ * concurrent edits can never silently overwrite each other (lost update).
  */
 export async function applyWorkspaceMetricOverride(
   user: AuthenticatedSessionUser,
@@ -1107,6 +1399,26 @@ export async function applyWorkspaceMetricOverride(
       ? requestedWorkspaceId
       : null;
 
+  for (let attempt = 0; attempt < MAX_OVERRIDE_CAS_ATTEMPTS; attempt++) {
+    const appliedWorkspaceId = await tryApplyMetricOverrideOnce(
+      user,
+      validRequestedId,
+      mutation
+    );
+    if (appliedWorkspaceId) {
+      await invalidateWorkspaceChatChains(user.id, appliedWorkspaceId);
+      return getOnboardingState(user);
+    }
+  }
+  throw new MetricOverrideConflictError();
+}
+
+/** Returns the workspace id on success, or `null` when a concurrent writer won the CAS. */
+async function tryApplyMetricOverrideOnce(
+  user: AuthenticatedSessionUser,
+  validRequestedId: string | null,
+  mutation: MetricOverrideMutation
+): Promise<string | null> {
   const [wsRows, guidedRows] = await runAsUser(user.id, (txn) => [
     validRequestedId
       ? txn`
@@ -1141,13 +1453,30 @@ export async function applyWorkspaceMetricOverride(
             updated_at DESC
           LIMIT 1
         `,
-    txn`
-      SELECT workspace_id, extracted_summary
-      FROM public.data_sources
-      WHERE source_type = 'guided_form'
-      ORDER BY updated_at DESC
-      LIMIT 10
-    `,
+    validRequestedId
+      ? txn`
+          SELECT id, workspace_id, extracted_summary
+          FROM public.data_sources
+          WHERE source_type = 'guided_form'
+            AND workspace_id = ${validRequestedId}::uuid
+          ORDER BY updated_at DESC
+          LIMIT 1
+        `
+      : txn`
+          SELECT id, workspace_id, extracted_summary
+          FROM public.data_sources
+          WHERE source_type = 'guided_form'
+            AND workspace_id = (
+              SELECT id
+              FROM public.workspaces
+              ORDER BY
+                CASE WHEN status = 'active' THEN 0 ELSE 1 END,
+                updated_at DESC
+              LIMIT 1
+            )
+          ORDER BY updated_at DESC
+          LIMIT 1
+        `,
   ]);
 
   const ws = wsRows?.[0] as
@@ -1169,9 +1498,10 @@ export async function applyWorkspaceMetricOverride(
   }
 
   const workspaceId = ws.id;
-  const existingGuided = (guidedRows as unknown as RawGuidedSummaryRow[]).find(
-    (g) => g.workspace_id === workspaceId
-  );
+  const existingGuided = (
+    guidedRows as unknown as Array<RawGuidedSummaryRow & { id: string }>
+  ).find((g) => g.workspace_id === workspaceId);
+  const prevGuidedId = existingGuided?.id ?? null;
   const existingSummaryObj = parseJsonObject(existingGuided?.extracted_summary) ?? {};
   const detailed = normalizeDetailedProfile(existingSummaryObj);
   const nowIso = new Date().toISOString();
@@ -1237,38 +1567,89 @@ export async function applyWorkspaceMetricOverride(
     detailedProfile: nextDetailed,
   });
 
-  await runAsUser(user.id, (txn) => [
-    txn`
-      DELETE FROM public.data_sources
-      WHERE workspace_id = ${workspaceId}::uuid
-        AND source_type = 'guided_form'
-    `,
-    txn`
-      INSERT INTO public.data_sources (
-        workspace_id,
-        user_id,
-        source_type,
-        file_name,
-        status,
-        extracted_summary
-      )
-      VALUES (
-        ${workspaceId}::uuid,
-        ${user.id}::uuid,
-        ${"guided_form"},
-        ${"Guided Business Profile"},
-        ${"ready_preview"},
-        ${nextSummaryJson}::jsonb
-      )
-    `,
-    txn`
-      UPDATE public.workspaces
-      SET updated_at = NOW()
-      WHERE id = ${workspaceId}::uuid
-    `,
-  ]);
+  // Single batch transaction: lock workspace row, then CAS-replace the guided_form row
+  // only if it is still the exact row we read (or still absent). A concurrent writer that
+  // committed first makes the INSERT affect 0 rows -> caller retries with fresh state.
+  let results: Record<string, unknown>[][];
+  try {
+    results = await runAsUser(user.id, (txn) => [
+      txn`SET LOCAL lock_timeout = '4000ms'`,
+      txn`
+        SELECT id
+        FROM public.workspaces
+        WHERE id = ${workspaceId}::uuid
+        FOR UPDATE
+      `,
+      prevGuidedId
+        ? txn`
+            WITH del AS (
+              DELETE FROM public.data_sources
+              WHERE workspace_id = ${workspaceId}::uuid
+                AND source_type = 'guided_form'
+                AND EXISTS (
+                  SELECT 1
+                  FROM public.data_sources
+                  WHERE id = ${prevGuidedId}::uuid
+                    AND workspace_id = ${workspaceId}::uuid
+                    AND source_type = 'guided_form'
+                )
+              RETURNING id
+            )
+            INSERT INTO public.data_sources (
+              workspace_id,
+              user_id,
+              source_type,
+              file_name,
+              status,
+              extracted_summary
+            )
+            SELECT
+              ${workspaceId}::uuid,
+              ${user.id}::uuid,
+              ${"guided_form"},
+              ${"Guided Business Profile"},
+              ${"ready_preview"},
+              ${nextSummaryJson}::jsonb
+            WHERE EXISTS (SELECT 1 FROM del)
+            RETURNING id
+          `
+        : txn`
+            INSERT INTO public.data_sources (
+              workspace_id,
+              user_id,
+              source_type,
+              file_name,
+              status,
+              extracted_summary
+            )
+            SELECT
+              ${workspaceId}::uuid,
+              ${user.id}::uuid,
+              ${"guided_form"},
+              ${"Guided Business Profile"},
+              ${"ready_preview"},
+              ${nextSummaryJson}::jsonb
+            WHERE NOT EXISTS (
+              SELECT 1
+              FROM public.data_sources
+              WHERE workspace_id = ${workspaceId}::uuid
+                AND source_type = 'guided_form'
+            )
+            RETURNING id
+          `,
+      txn`
+        UPDATE public.workspaces
+        SET updated_at = NOW()
+        WHERE id = ${workspaceId}::uuid
+      `,
+    ]);
+  } catch (error) {
+    const pgCode = (error as { code?: string } | null)?.code;
+    // 23505: concurrent insert hit the guided_form unique index; 55P03: lock timeout
+    if (pgCode === "23505" || pgCode === "55P03") return null;
+    throw error;
+  }
 
-  await invalidateWorkspaceChatChains(user.id, workspaceId);
-
-  return getOnboardingState(user);
+  const insertedRows = results[2] ?? [];
+  return insertedRows.length > 0 ? workspaceId : null;
 }

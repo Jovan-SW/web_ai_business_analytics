@@ -46,6 +46,24 @@ const ASSETS_BUCKET = "assets";
 const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes short-lived URL
 const ACTIVE_JOB_COOLDOWN_MS = 90_000; // Prevent double-submit quota burn
 const FASTAPI_DISPATCH_TIMEOUT_MS = 3_500;
+const MAX_INGEST_JOBS_PER_MINUTE = 6;
+
+export class AiRateLimitError extends Error {
+  public readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds = 30) {
+    super("Too many AI analysis requests in a short window. Please wait a moment.");
+    this.name = "AiRateLimitError";
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export class AiEmptyContextError extends Error {
+  constructor() {
+    super("Add business details or upload a document before running AI analysis.");
+    this.name = "AiEmptyContextError";
+  }
+}
 
 interface RawIngestionJobRow {
   id: string;
@@ -1003,75 +1021,83 @@ export async function prepareWorkspaceAiAnalysis(
     throw new Error("Invalid workspace ID");
   }
 
-  // 1. Load workspace, uploaded documents, guided detailed profile, and active in-flight job under RLS
-  const [wsRows, docRows, activeJobRows, guidedRows] = await runAsUser(user.id, (txn) => [
-    txn`
-      SELECT
-        id,
-        business_name,
-        industry,
-        business_model,
-        currency,
-        reporting_cadence,
-        team_size,
-        monthly_revenue,
-        monthly_expenses,
-        target_margin_pct,
-        primary_goal,
-        business_story,
-        key_challenges,
-        kpi_dictionary
-      FROM public.workspaces
-      WHERE id = ${workspaceId}::uuid
-      LIMIT 1
-    `,
-    txn`
-      SELECT
-        id,
-        source_type,
-        file_name,
-        mime_type,
-        storage_key,
-        period_label
-      FROM public.data_sources
-      WHERE workspace_id = ${workspaceId}::uuid
-        AND source_type IN ('pdf', 'csv', 'xlsx')
-      ORDER BY created_at DESC
-      LIMIT 10
-    `,
-    txn`
-      SELECT
-        j.id,
-        j.workspace_id,
-        j.trigger_type,
-        j.status,
-        j.progress_pct,
-        j.status_message,
-        j.model_used,
-        j.input_snapshot,
-        j.result_payload,
-        j.error_code,
-        j.error_message,
-        j.created_at,
-        j.updated_at,
-        j.completed_at
-      FROM public.workspaces w
-      JOIN public.ingestion_jobs j
-        ON j.id = w.latest_ingestion_job_id
-       AND j.workspace_id = w.id
-      WHERE w.id = ${workspaceId}::uuid
-        AND j.status IN ('queued', 'reading', 'extracting')
-      LIMIT 1
-    `,
-    txn`
-      SELECT extracted_summary
-      FROM public.data_sources
-      WHERE workspace_id = ${workspaceId}::uuid
-        AND source_type = 'guided_form'
-      ORDER BY updated_at DESC
-      LIMIT 1
-    `,
-  ]);
+  // 1. Load workspace, uploaded documents, guided detailed profile, active in-flight jobs, and 60s rate count under RLS
+  const [wsRows, docRows, activeJobRows, guidedRows, recentCountRows] = await runAsUser(
+    user.id,
+    (txn) => [
+      txn`
+        SELECT
+          id,
+          business_name,
+          industry,
+          business_model,
+          currency,
+          reporting_cadence,
+          team_size,
+          monthly_revenue,
+          monthly_expenses,
+          target_margin_pct,
+          primary_goal,
+          business_story,
+          key_challenges,
+          kpi_dictionary
+        FROM public.workspaces
+        WHERE id = ${workspaceId}::uuid
+        LIMIT 1
+      `,
+      txn`
+        SELECT
+          id,
+          source_type,
+          file_name,
+          mime_type,
+          storage_key,
+          period_label
+        FROM public.data_sources
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND source_type IN ('pdf', 'csv', 'xlsx')
+        ORDER BY created_at DESC
+        LIMIT 10
+      `,
+      txn`
+        SELECT
+          j.id,
+          j.workspace_id,
+          j.trigger_type,
+          j.status,
+          j.progress_pct,
+          j.status_message,
+          j.model_used,
+          j.input_snapshot,
+          j.result_payload,
+          j.error_code,
+          j.error_message,
+          j.created_at,
+          j.updated_at,
+          j.completed_at
+        FROM public.ingestion_jobs j
+        WHERE j.workspace_id = ${workspaceId}::uuid
+          AND j.status IN ('queued', 'reading', 'extracting')
+          AND j.created_at > NOW() - INTERVAL '10 minutes'
+        ORDER BY j.created_at DESC
+        LIMIT 1
+      `,
+      txn`
+        SELECT extracted_summary
+        FROM public.data_sources
+        WHERE workspace_id = ${workspaceId}::uuid
+          AND source_type = 'guided_form'
+        ORDER BY updated_at DESC
+        LIMIT 1
+      `,
+      txn`
+        SELECT count(*)::int AS recent_count
+        FROM public.ingestion_jobs
+        WHERE user_id = ${user.id}::uuid
+          AND created_at > NOW() - INTERVAL '60 seconds'
+      `,
+    ]
+  );
 
   const workspace = wsRows?.[0] as unknown as RawWorkspaceForAiRow | undefined;
   if (!workspace) {
@@ -1098,8 +1124,8 @@ export async function prepareWorkspaceAiAnalysis(
       detailedProfile,
     });
 
-  // Skip auto-dispatch when user deliberately cleared all optional inputs & removed all documents
-  if (!hasAnalyzableContext && triggerType !== "reanalyze") {
+  // Never call Gemini when the workspace has neither uploaded documents nor guided business inputs
+  if (!hasAnalyzableContext) {
     return { job: null, dispatch: null };
   }
 
@@ -1139,19 +1165,26 @@ export async function prepareWorkspaceAiAnalysis(
     documentNames: docs.map((d) => d.file_name).filter(Boolean),
   });
 
-  // Deduplicate rapid double-clicks only when an active pointer job has identical inputs (< 90s)
+  // Deduplicate rapid double-clicks when an active in-flight job exists on this workspace (< 90s)
   const existingActive = activeJobRows?.[0] as unknown as RawIngestionJobRow | undefined;
   if (existingActive) {
     const existingSnap = parseJsonField(existingActive.input_snapshot);
     const sameInputs = existingSnap?.fingerprint === inputFingerprint;
     const createdAtMs = new Date(existingActive.created_at).getTime();
     if (
-      sameInputs &&
+      (sameInputs || triggerType === "reanalyze") &&
       Number.isFinite(createdAtMs) &&
       Date.now() - createdAtMs < ACTIVE_JOB_COOLDOWN_MS
     ) {
       return { job: toIngestionJobDTO(existingActive), dispatch: null };
     }
+  }
+
+  const recentJobCount = Number(
+    (recentCountRows?.[0] as { recent_count?: number } | undefined)?.recent_count ?? 0
+  );
+  if (recentJobCount >= MAX_INGEST_JOBS_PER_MINUTE) {
+    throw new AiRateLimitError(30);
   }
 
   // 2. Create queued job + point workspace.latest_ingestion_job_id atomically in ONE RLS transaction
@@ -1348,7 +1381,7 @@ export async function startWorkspaceAiAnalysis(
 ): Promise<IngestionJobDTO> {
   const prepared = await prepareWorkspaceAiAnalysis(user, workspaceId, triggerType);
   if (!prepared.job) {
-    throw new Error("Add business details or upload a document before running AI analysis.");
+    throw new AiEmptyContextError();
   }
   if (!prepared.dispatch) {
     return prepared.job;

@@ -143,7 +143,7 @@ class RawExtractedMetric(BaseModel):
     )
     source_file_name: str | None = Field(
         default=None,
-        description="Exact file name where this fact was read (or 'Guided business profile').",
+        description="Exact uploaded file name where this fact was read (or 'Business narrative' ONLY when zero documents were uploaded).",
     )
     confidence: Literal["high", "medium", "low"] = "medium"
     missing_reason: str | None = Field(
@@ -211,13 +211,34 @@ class RawUnmappedItem(BaseModel):
 
 
 class RawPeriodRow(BaseModel):
-    period_label: str = Field(...)
-    raw_revenue: str | None = Field(default=None)
-    raw_expenses: str | None = Field(default=None)
-    raw_profit: str | None = Field(default=None)
-    evidence_quote: str | None = Field(default=None)
-    page_number: int | None = Field(default=None)
-    source_file_name: str | None = Field(default=None)
+    period_label: str = Field(
+        ...,
+        description="Period header or label exactly as printed in the document (e.g. 'Jan 2025', 'Q4 2025', 'FY 2024').",
+    )
+    raw_revenue: str | None = Field(
+        default=None,
+        description="EXACT verbatim revenue string for this period, or null if absent.",
+    )
+    raw_expenses: str | None = Field(
+        default=None,
+        description="EXACT verbatim total/operating expense string for this period, or null if absent.",
+    )
+    raw_profit: str | None = Field(
+        default=None,
+        description="EXACT verbatim profit/loss string for this period, or null if absent.",
+    )
+    evidence_quote: str | None = Field(
+        default=None,
+        description="MANDATORY verbatim document quote containing the period_label and EVERY non-null numeric string (raw_revenue, raw_expenses, raw_profit) populated on this row.",
+    )
+    page_number: int | None = Field(
+        default=None,
+        description="Original 1-indexed PDF page number where this period row appears (required for PDFs, null otherwise).",
+    )
+    source_file_name: str | None = Field(
+        default=None,
+        description="Exact uploaded file name where this period row was read.",
+    )
 
     @field_validator("period_label", mode="before")
     @classmethod
@@ -231,10 +252,16 @@ class RawPeriodRow(BaseModel):
 
 
 class RawExpenseItem(BaseModel):
-    category: str = Field(...)
-    raw_amount: str = Field(...)
-    evidence_quote: str | None = Field(default=None)
-    page_number: int | None = Field(default=None)
+    category: str = Field(..., description="Exact expense category label from the document")
+    raw_amount: str = Field(..., description="EXACT verbatim expense numeric string as printed")
+    evidence_quote: str | None = Field(
+        default=None,
+        description="MANDATORY verbatim row quote from the document containing both category and raw_amount.",
+    )
+    page_number: int | None = Field(
+        default=None,
+        description="Original 1-indexed PDF page number where this expense row appears (required for PDFs).",
+    )
     period_column: str | None = Field(default=None)
     source_file_name: str | None = Field(default=None)
 
@@ -255,10 +282,16 @@ class RawExpenseItem(BaseModel):
 
 
 class RawChannelItem(BaseModel):
-    channel_name: str = Field(...)
-    raw_revenue: str = Field(...)
-    evidence_quote: str | None = Field(default=None)
-    page_number: int | None = Field(default=None)
+    channel_name: str = Field(..., description="Exact sales channel or segment label from the document")
+    raw_revenue: str = Field(..., description="EXACT verbatim channel revenue numeric string as printed")
+    evidence_quote: str | None = Field(
+        default=None,
+        description="MANDATORY verbatim row quote from the document containing both channel_name and raw_revenue.",
+    )
+    page_number: int | None = Field(
+        default=None,
+        description="Original 1-indexed PDF page number where this channel row appears (required for PDFs).",
+    )
     period_column: str | None = Field(default=None)
     source_file_name: str | None = Field(default=None)
 

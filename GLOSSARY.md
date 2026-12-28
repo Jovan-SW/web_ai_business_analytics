@@ -15,8 +15,28 @@ A raw business document or manual input record attached to a **Workspace** from 
 _Avoid_: Upload, attachment, raw file
 
 **Verified Metric**:
-A grounded numeric business fact belonging to a **Workspace**, traced to a **Data Source**, user mapping, or deterministic formula rather than model estimation.
+A grounded numeric business fact belonging to a **Workspace**, traced to an **Evidence Quote** in a **Data Source**, an **Onboarding Baseline**, a **Metric Override**, or a deterministic formula rather than model estimation.
 _Avoid_: AI estimate, guessed KPI, synthetic metric
+
+**Evidence Quote**:
+Verbatim text and page or period citation from a **Data Source** proving that a **Verified Metric** or **Unmapped Line Item** was explicitly stated rather than estimated.
+_Avoid_: AI proof, inferred citation, model justification
+
+**Unmapped Line Item**:
+A numeric business figure backed by an **Evidence Quote** in a **Data Source** that does not automatically match a canonical **Verified Metric** until mapped through a **Metric Override**.
+_Avoid_: Extra metric, raw row, leftover number
+
+**Onboarding Baseline**:
+Structured business figures and narrative entered directly by the user during **Workspace** setup, serving as manual ground truth unless superseded by a newer **Metric Override** on the dashboard.
+_Avoid_: Default numbers, starter estimate, guided dump
+
+**Metric Override**:
+An explicit user decision on the dashboard to supply a manual figure, map a verified **Unmapped Line Item**, or resolve a **Metric Conflict** for a **Verified Metric**, active until cleared or superseded by a newer **Onboarding Baseline** edit on that same figure.
+_Avoid_: Patch, forced KPI, raw override
+
+**Metric Conflict**:
+A discrepancy where two **Data Sources** report materially different figures for the same **Verified Metric** and period, surfaced for explicit user resolution rather than silent averaging.
+_Avoid_: Duplicate metric, parse error
 
 ### Business Copilot
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedSessionUser } from "@/lib/neon/rls";
+import { hasValidAudioMagicBytes } from "@/lib/copilot/audio-validation";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -152,8 +153,16 @@ export async function POST(request: Request) {
     );
   }
 
-  const base64Audio = Buffer.from(arrayBuffer).toString("base64");
+  const audioBytes = new Uint8Array(arrayBuffer);
   const normalizedMime = normalizeAudioMime(baseMime);
+  if (!hasValidAudioMagicBytes(audioBytes, normalizedMime)) {
+    return NextResponse.json(
+      { error: "Kontainer file audio tidak valid atau tidak sesuai format." },
+      { status: 415, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  const base64Audio = Buffer.from(arrayBuffer).toString("base64");
 
   // Auto-detect ANY spoken language verbatim (Indonesian, English, Mandarin, Japanese, Korean, Arabic, etc.)
   const instruction =

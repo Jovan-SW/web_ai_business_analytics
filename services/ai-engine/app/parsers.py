@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import zipfile
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -19,6 +20,10 @@ MAX_TEXT_CHARS_PER_DOC = 18_000
 MAX_SAMPLE_ROWS = 15
 SCANNED_PDF_MIN_CHARS_PER_PAGE = 40
 MAX_MULTIMODAL_PDF_BYTES = 12 * 1024 * 1024
+MAX_XLSX_ZIP_ENTRIES = 250
+MAX_XLSX_SINGLE_UNCOMPRESSED_BYTES = 25 * 1024 * 1024
+MAX_XLSX_TOTAL_UNCOMPRESSED_BYTES = 45 * 1024 * 1024
+MAX_XLSX_COMPRESSION_RATIO = 100.0
 
 # Multilingual financial / KPI table page scoring keywords (EN + ID + accounting terms)
 _HIGH_SIGNAL_FINANCIAL_PATTERNS: list[tuple[int, re.Pattern[str]]] = [
@@ -169,8 +174,103 @@ def parse_csv_bytes(data: bytes, file_name: str, period_label: str | None) -> Pa
     )
 
 
+def _verify_safe_xlsx_zip(data: bytes, file_name: str) -> None:
+    """
+    Guards openpyxl against ZIP decompression bombs and XML DTD/Entity bombs
+    (Billion Laughs / XXE) before XML parsing begins.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+            infos = zf.infolist()
+            if not infos:
+                raise DocumentParseError(f"{file_name} is an empty archive.")
+            if len(infos) > MAX_XLSX_ZIP_ENTRIES:
+                raise DocumentParseError(
+                    f"{file_name} contains too many internal archive entries."
+                )
+
+            total_uncompressed = 0
+            has_content_types = False
+            for info in infos:
+                norm_name = info.filename.replace("\\", "/")
+                if norm_name == "[Content_Types].xml":
+                    has_content_types = True
+                if info.file_size < 0 or info.file_size > MAX_XLSX_SINGLE_UNCOMPRESSED_BYTES:
+                    raise DocumentParseError(
+                        f"{file_name} exceeds the safe uncompressed worksheet size limit."
+                    )
+                if (
+                    info.file_size > 1_048_576
+                    and info.compress_size > 0
+                    and (info.file_size / info.compress_size) > MAX_XLSX_COMPRESSION_RATIO
+                ):
+                    raise DocumentParseError(
+                        f"{file_name} exceeded safe archive compression ratio limits."
+                    )
+                total_uncompressed += info.file_size
+                if total_uncompressed > MAX_XLSX_TOTAL_UNCOMPRESSED_BYTES:
+                    raise DocumentParseError(
+                        f"{file_name} exceeds the maximum total uncompressed workbook size."
+                    )
+
+                lower_entry = norm_name.lower()
+                if lower_entry.endswith((".xml", ".rels")):
+                    with zf.open(info, "r") as entry_stream:
+                        carry = b""
+                        read_bytes = 0
+                        while True:
+                            chunk = entry_stream.read(65536)
+                            if not chunk:
+                                break
+                            read_bytes += len(chunk)
+                            if read_bytes > MAX_XLSX_SINGLE_UNCOMPRESSED_BYTES:
+                                raise DocumentParseError(
+                                    f"{file_name} exceeded streamed XML size limit."
+                                )
+                            window = (carry + chunk).lower()
+                            if b"<!doctype" in window or b"<!entity" in window:
+                                raise DocumentParseError(
+                                    f"{file_name} contains disallowed XML DTD/entity declarations."
+                                )
+                            carry = chunk[-32:]
+
+            if not has_content_types:
+                raise DocumentParseError(
+                    f"{file_name} is not a valid Excel (.xlsx) OpenXML workbook."
+                )
+    except DocumentParseError:
+        raise
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise DocumentParseError(
+            f"{file_name} could not be opened as a valid Excel (.xlsx) workbook."
+        ) from exc
+
+
+def _looks_like_recoverable_pdf(data: bytes) -> bool:
+    """
+    Verifies minimum structural PDF markers before allowing pypdf-rejected files
+    to fall back to multimodal Gemini (blocks arbitrary garbage prefixed with %PDF-).
+    """
+    if len(data) < 64 or len(data) > MAX_MULTIMODAL_PDF_BYTES:
+        return False
+    if not (data.startswith(b"%PDF-1.") or data.startswith(b"%PDF-2.")):
+        return False
+    tail = data[-8192:]
+    if b"%%EOF" not in tail and b"%%EOF" not in data:
+        return False
+    has_obj = b" obj" in data and b"endobj" in data
+    has_page_marker = b"/Page" in data or b"/Pages" in data or b"/Catalog" in data
+    return has_obj and has_page_marker
+
+
 def parse_xlsx_bytes(data: bytes, file_name: str, period_label: str | None) -> ParsedDocument:
-    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    _verify_safe_xlsx_zip(data, file_name)
+    try:
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:
+        raise DocumentParseError(
+            f"{file_name} could not be parsed as a valid Excel (.xlsx) workbook."
+        ) from exc
     sheet_names = wb.sheetnames[:6]
     text_sections: list[str] = []
     stat_sections: list[str] = []
@@ -196,6 +296,10 @@ def parse_xlsx_bytes(data: bytes, file_name: str, period_label: str | None) -> P
             sample_text, stats_text = _summarize_tabular_rows(headers, body_rows)
             text_sections.append(f"[Sheet: {sheet_name} ({len(body_rows)} rows)]\n{sample_text}")
             stat_sections.append(f"[Sheet: {sheet_name}]\n{stats_text}")
+    except Exception as exc:
+        raise DocumentParseError(
+            f"{file_name} contains unreadable worksheet cells."
+        ) from exc
     finally:
         wb.close()
 
@@ -332,8 +436,9 @@ def parse_pdf_bytes(data: bytes, file_name: str, period_label: str | None) -> Pa
     except DocumentParseError:
         raise
     except Exception as exc:
-        # Exotic PDF xref/structure that pypdf rejects can often still be read directly by Gemini multimodal
-        if len(data) <= MAX_MULTIMODAL_PDF_BYTES and data[:5] == b"%PDF-":
+        # Exotic PDF xref/structure that pypdf rejects can still be read by Gemini multimodal
+        # ONLY if it passes structural PDF markers (rejecting arbitrary binary garbage prefixed with %PDF-).
+        if _looks_like_recoverable_pdf(data):
             notes.append(
                 f"{file_name}: Local PDF pre-scan skipped ({type(exc).__name__}); sent directly to Jovix AI document reader."
             )

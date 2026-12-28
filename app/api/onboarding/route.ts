@@ -4,6 +4,7 @@ import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import {
   getOnboardingState,
   getWorkspaceSaveContext,
+  MetricOverrideConflictError,
   saveOnboardingWorkspace,
 } from "@/lib/neon/user-sync";
 import { prepareWorkspaceAiAnalysis } from "@/lib/neon/ai-jobs";
@@ -145,6 +146,15 @@ export async function POST(request: Request) {
       { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
+    if (error instanceof MetricOverrideConflictError) {
+      return NextResponse.json(
+        {
+          error:
+            "Another dashboard update just completed simultaneously. Please click Save again.",
+        },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
     console.error("[api/onboarding] POST failed", error);
     return NextResponse.json(
       { error: "We could not save your business profile. Please try again." },

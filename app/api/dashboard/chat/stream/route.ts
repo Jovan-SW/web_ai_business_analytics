@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import { getOnboardingState } from "@/lib/neon/user-sync";
 import {
+  countRecentUserChatMessages,
   createSessionAndPersistFirstTurn,
   deriveChatSessionTitle,
   getChatSessionById,
@@ -16,6 +17,10 @@ import {
   buildCopilotContextDigest,
 } from "@/lib/copilot/context-digest";
 import { streamCopilotFromEngine } from "@/lib/copilot/interactions-bridge";
+import {
+  acquireSessionStreamLock,
+  releaseSessionStreamLock,
+} from "@/lib/copilot/stream-guard";
 import type { ChatInputMode } from "@/lib/copilot/types";
 
 const NO_STORE_HEADERS = {
@@ -164,6 +169,26 @@ export async function POST(request: Request) {
     );
   }
 
+  try {
+    const persistedRecentTurns = await countRecentUserChatMessages(sessionUser.id, 60);
+    if (persistedRecentTurns >= RATE_LIMIT_MAX_REQUESTS) {
+      return NextResponse.json(
+        { error: "Terlalu banyak permintaan dalam waktu singkat. Coba sebentar lagi." },
+        {
+          status: 429,
+          headers: {
+            ...NO_STORE_HEADERS,
+            "Retry-After": "30",
+          },
+        }
+      );
+    }
+  } catch (rateErr) {
+    console.warn("[chat/stream] DB rate check warning", {
+      code: (rateErr as { code?: string } | null)?.code,
+    });
+  }
+
   const workspace = state.workspace;
   const derived = deriveDashboardData({
     profile: state.profile,
@@ -243,10 +268,31 @@ export async function POST(request: Request) {
 
   const traceSessionId = existingSession?.id ?? crypto.randomUUID();
   const autoTitle = deriveChatSessionTitle(rawMessage);
+  const streamLockKey = `${sessionUser.id}:${existingSession?.id ?? `new:${workspace.id}`}`;
+  if (!acquireSessionStreamLock(streamLockKey)) {
+    return NextResponse.json(
+      {
+        error:
+          "Percakapan ini masih memproses respons sebelumnya. Tunggu hingga selesai sebelum mengirim pesan baru.",
+      },
+      { status: 409, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  let lockReleased = false;
+  const releaseLockOnce = () => {
+    if (!lockReleased) {
+      lockReleased = true;
+      releaseSessionStreamLock(streamLockKey);
+    }
+  };
 
   // Phase 2 (External Interactions API Stream — ZERO DB transaction held open!)
   // Phase 3 (Short Atomic RLS Write before `done` event)
   const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      releaseLockOnce();
+    },
     async start(controller) {
       const abortController = new AbortController();
       const timeoutHandle = setTimeout(() => {
@@ -393,6 +439,7 @@ export async function POST(request: Request) {
           );
         }
       } finally {
+        releaseLockOnce();
         clearTimeout(timeoutHandle);
         request.signal.removeEventListener("abort", onClientAbort);
         try {

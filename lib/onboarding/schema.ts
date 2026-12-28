@@ -891,3 +891,53 @@ export function validateOnboardingPayload(
     },
   };
 }
+
+/**
+ * Validates and normalizes post-auth internal redirect targets.
+ * Blocks protocol-relative URLs, backslashes (`/\evil.com`), ASCII control characters,
+ * external origins, and `/sign-in` or `/sign-up` redirect loops.
+ */
+export function sanitizeRedirectPath(
+  target: string | null | undefined,
+  fallback = "/onboarding"
+): string {
+  if (typeof target !== "string") return fallback;
+  const trimmed = target.trim();
+  if (!trimmed || !trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return fallback;
+  }
+  if (
+    trimmed.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed) ||
+    trimmed.includes("://")
+  ) {
+    return fallback;
+  }
+  try {
+    const parsed = new URL(trimmed, "http://jovix.local");
+    if (parsed.origin !== "http://jovix.local") {
+      return fallback;
+    }
+    const pathname = parsed.pathname;
+    if (
+      !pathname.startsWith("/") ||
+      pathname.startsWith("//") ||
+      pathname.includes("\\") ||
+      /[\u0000-\u001F\u007F]/.test(pathname)
+    ) {
+      return fallback;
+    }
+    const pathLower = pathname.toLowerCase();
+    if (
+      pathLower === "/sign-in" ||
+      pathLower.startsWith("/sign-in/") ||
+      pathLower === "/sign-up" ||
+      pathLower.startsWith("/sign-up/")
+    ) {
+      return fallback;
+    }
+    return `${pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}

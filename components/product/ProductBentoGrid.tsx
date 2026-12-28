@@ -189,12 +189,16 @@ function ContextualAiBusinessBotCard({
 
   useEffect(() => {
     if (!isInView) return;
-    setChatStep(0);
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
 
     const timeouts: NodeJS.Timeout[] = [];
+    timeouts.push(
+      setTimeout(() => {
+        setChatStep(0);
+        if (scrollRef.current) {
+          scrollRef.current.scrollTop = 0;
+        }
+      }, 0)
+    );
 
     // Conversation 0
     timeouts.push(setTimeout(() => setChatStep(1), 250));

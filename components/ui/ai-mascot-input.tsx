@@ -51,6 +51,45 @@ export interface AiMascotInputProps {
   containerClassName?: string;
 }
 
+const MAX_DICTATION_DURATION_MS = 90_000;
+const MAX_DICTATION_BYTES = 3_800_000; // Auto-commit safely below 4 MB server cap
+
+interface BrowserSpeechAlternative {
+  transcript: string;
+}
+
+interface BrowserSpeechResult {
+  readonly isFinal: boolean;
+  readonly length: number;
+  [index: number]: BrowserSpeechAlternative;
+}
+
+interface BrowserSpeechEvent {
+  readonly results: ArrayLike<BrowserSpeechResult>;
+}
+
+interface BrowserSpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: BrowserSpeechEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognitionInstance;
+
+function getBrowserSpeechRecognitionCtor(): BrowserSpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
+
 function joinSpeechSegments(base: string, addition: string): string {
   const b = base.trim();
   const a = addition.trim();
@@ -120,14 +159,16 @@ export function AiMascotInput({
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const meterRafRef = useRef<number | null>(null);
-  const liveSyncTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechRecognitionRef = useRef<BrowserSpeechRecognitionInstance | null>(null);
   const transcribeAbortRef = useRef<AbortController | null>(null);
 
   const audioChunksRef = useRef<Blob[]>([]);
+  const audioBytesTotalRef = useRef(0);
   const audioMimeRef = useRef<string>("audio/webm");
   const transcribeInFlightRef = useRef(false);
   const speechEnergyDetectedRef = useRef(false);
-  const lastUploadedByteSizeRef = useRef(0);
+  const nativeTranscriptRef = useRef("");
 
   const isListeningRef = useRef(false);
   const usedVoiceRef = useRef(false);
@@ -143,9 +184,21 @@ export function AiMascotInput({
     controlledProcessing !== undefined ? controlledProcessing : internalSending;
 
   const cleanupMediaResources = useCallback(() => {
-    if (liveSyncTimerRef.current) {
-      clearInterval(liveSyncTimerRef.current);
-      liveSyncTimerRef.current = null;
+    if (maxDurationTimerRef.current) {
+      clearTimeout(maxDurationTimerRef.current);
+      maxDurationTimerRef.current = null;
+    }
+    if (speechRecognitionRef.current) {
+      const rec = speechRecognitionRef.current;
+      speechRecognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // Ignore if already stopped
+      }
     }
     if (meterRafRef.current !== null) {
       cancelAnimationFrame(meterRafRef.current);
@@ -163,25 +216,22 @@ export function AiMascotInput({
   }, []);
 
   const uploadAudioForTranscription = useCallback(
-    async (sessionId: number, isFinalFlush: boolean) => {
+    async (sessionId: number) => {
       if (sessionId !== dictationSessionIdRef.current) return;
       if (audioChunksRef.current.length === 0) return;
-      if (transcribeInFlightRef.current && !isFinalFlush) return;
 
       const mime = audioMimeRef.current || "audio/webm";
       const blob = new Blob(audioChunksRef.current, { type: mime });
       if (blob.size < 1200) return;
-      if (!isFinalFlush && blob.size === lastUploadedByteSizeRef.current) return;
 
-      if (isFinalFlush && transcribeAbortRef.current) {
+      if (transcribeAbortRef.current) {
         transcribeAbortRef.current.abort();
       }
 
       const controller = new AbortController();
       transcribeAbortRef.current = controller;
       transcribeInFlightRef.current = true;
-      lastUploadedByteSizeRef.current = blob.size;
-      if (isFinalFlush) setIsTranscribing(true);
+      setIsTranscribing(true);
 
       try {
         const ext = mime.includes("mp4")
@@ -201,16 +251,14 @@ export function AiMascotInput({
         if (sessionId !== dictationSessionIdRef.current) return;
 
         if (!resp.ok) {
-          if (isFinalFlush) {
-            let msg = "Gagal mengubah suara menjadi teks. Coba ulangi.";
-            try {
-              const errJson = (await resp.json()) as { error?: string };
-              if (errJson?.error) msg = errJson.error;
-            } catch {
-              // Ignore
-            }
-            setVoiceError(msg);
+          let msg = "Gagal mengubah suara menjadi teks. Coba ulangi.";
+          try {
+            const errJson = (await resp.json()) as { error?: string };
+            if (errJson?.error) msg = errJson.error;
+          } catch {
+            // Ignore
           }
+          setVoiceError(msg);
           return;
         }
 
@@ -230,8 +278,7 @@ export function AiMascotInput({
       } catch (err) {
         if (
           !controller.signal.aborted &&
-          sessionId === dictationSessionIdRef.current &&
-          isFinalFlush
+          sessionId === dictationSessionIdRef.current
         ) {
           setVoiceError(
             err instanceof Error
@@ -244,7 +291,7 @@ export function AiMascotInput({
           transcribeAbortRef.current = null;
         }
         transcribeInFlightRef.current = false;
-        if (isFinalFlush && sessionId === dictationSessionIdRef.current) {
+        if (sessionId === dictationSessionIdRef.current) {
           setIsTranscribing(false);
         }
       }
@@ -253,24 +300,33 @@ export function AiMascotInput({
   );
 
   /**
-   * Stops recording cleanly, turns off mic hardware, and finalizes the
-   * multilingual speech transcript inside the textarea.
+   * Stops recording cleanly, turns off mic hardware, commits live browser speech
+   * immediately when available, or performs a single bounded `/transcribe` call on Done.
    */
   const stopAndCommitListening = useCallback(() => {
     const activeSessionId = dictationSessionIdRef.current;
     isListeningRef.current = false;
     setIsListening(false);
 
+    const hasNativeSpeech = nativeTranscriptRef.current.trim().length > 0;
     const recorder = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
     if (recorder && recorder.state !== "inactive") {
       recorder.onstop = () => {
         cleanupMediaResources();
-        if (
-          activeSessionId === dictationSessionIdRef.current &&
-          audioChunksRef.current.length > 0
-        ) {
-          void uploadAudioForTranscription(activeSessionId, true);
+        if (activeSessionId !== dictationSessionIdRef.current) return;
+        if (hasNativeSpeech) {
+          usedVoiceRef.current = true;
+          handlePromptChange(
+            joinSpeechSegments(
+              committedBaseRef.current,
+              nativeTranscriptRef.current
+            )
+          );
+          return;
+        }
+        if (audioChunksRef.current.length > 0) {
+          void uploadAudioForTranscription(activeSessionId);
         }
       };
       try {
@@ -281,7 +337,7 @@ export function AiMascotInput({
     } else {
       cleanupMediaResources();
     }
-  }, [cleanupMediaResources, uploadAudioForTranscription]);
+  }, [cleanupMediaResources, handlePromptChange, uploadAudioForTranscription]);
 
   /**
    * Cancels microphone dictation IMMEDIATELY: aborts any active upload,
@@ -297,8 +353,22 @@ export function AiMascotInput({
       setVoiceError(null);
       usedVoiceRef.current = false;
       audioChunksRef.current = [];
-      lastUploadedByteSizeRef.current = 0;
+      audioBytesTotalRef.current = 0;
+      nativeTranscriptRef.current = "";
       speechEnergyDetectedRef.current = false;
+
+      if (speechRecognitionRef.current) {
+        const rec = speechRecognitionRef.current;
+        speechRecognitionRef.current = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try {
+          rec.abort();
+        } catch {
+          // Ignore abort errors
+        }
+      }
 
       if (transcribeAbortRef.current) {
         transcribeAbortRef.current.abort();
@@ -386,7 +456,8 @@ export function AiMascotInput({
     preDictationPromptRef.current = latestPromptRef.current;
     committedBaseRef.current = latestPromptRef.current.trim();
     audioChunksRef.current = [];
-    lastUploadedByteSizeRef.current = 0;
+    audioBytesTotalRef.current = 0;
+    nativeTranscriptRef.current = "";
     speechEnergyDetectedRef.current = false;
 
     setIsListening(true);
@@ -466,22 +537,70 @@ export function AiMascotInput({
           mySessionId === dictationSessionIdRef.current
         ) {
           audioChunksRef.current.push(ev.data);
+          audioBytesTotalRef.current += ev.data.size;
+          if (
+            audioBytesTotalRef.current >= MAX_DICTATION_BYTES &&
+            isListeningRef.current
+          ) {
+            stopAndCommitListening();
+          }
         }
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start(800);
 
-      // Stream live incremental auto-language transcription every 2.0s while speaking
-      liveSyncTimerRef.current = setInterval(() => {
+      // Zero-quota progressive browser SpeechRecognition for instant live preview;
+      // falls back to a single final `/api/dashboard/chat/transcribe` call on Done.
+      const SpeechCtor = getBrowserSpeechRecognitionCtor();
+      if (SpeechCtor) {
+        try {
+          const recognition = new SpeechCtor();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.onresult = (event: BrowserSpeechEvent) => {
+            if (
+              !isListeningRef.current ||
+              mySessionId !== dictationSessionIdRef.current
+            ) {
+              return;
+            }
+            const parts: string[] = [];
+            for (let i = 0; i < event.results.length; i++) {
+              const res = event.results[i];
+              const chunk = res?.[0]?.transcript?.trim();
+              if (chunk) parts.push(chunk);
+            }
+            const combined = parts.join(" ").trim();
+            if (combined) {
+              nativeTranscriptRef.current = combined;
+              usedVoiceRef.current = true;
+              handlePromptChange(
+                joinSpeechSegments(committedBaseRef.current, combined)
+              );
+              if (textareaRef.current) {
+                textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
+              }
+            }
+          };
+          recognition.onerror = () => {
+            // Silent fallback to single on-stop `/api/dashboard/chat/transcribe`
+          };
+          speechRecognitionRef.current = recognition;
+          recognition.start();
+        } catch {
+          // Browser disallowed SpeechRecognition; MediaRecorder fallback handles Done
+        }
+      }
+
+      maxDurationTimerRef.current = setTimeout(() => {
         if (
           isListeningRef.current &&
-          mySessionId === dictationSessionIdRef.current &&
-          speechEnergyDetectedRef.current
+          mySessionId === dictationSessionIdRef.current
         ) {
-          void uploadAudioForTranscription(mySessionId, false);
+          stopAndCommitListening();
         }
-      }, 2000);
+      }, MAX_DICTATION_DURATION_MS);
     } catch (err) {
       if (mySessionId !== dictationSessionIdRef.current) return;
       cleanupMediaResources();
@@ -506,8 +625,9 @@ export function AiMascotInput({
   }, [
     cleanupMediaResources,
     disabled,
+    handlePromptChange,
     isTranscribing,
-    uploadAudioForTranscription,
+    stopAndCommitListening,
   ]);
 
   const hasDraftText = promptText.trim().length > 0;

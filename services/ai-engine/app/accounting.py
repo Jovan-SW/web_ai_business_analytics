@@ -417,6 +417,62 @@ def _apply_scale(
     return round(parsed.value * float(scale_factor), 2)
 
 
+_DOC_EXT_SUFFIX_RE = re.compile(r"\.(?:pdf|csv|xlsx)$", re.IGNORECASE)
+_FILENAME_SEP_RE = re.compile(r"[\s_.\-]+")
+
+
+def _normalize_filename_token(name: str) -> str:
+    base = (name or "").strip().replace("\\", "/").split("/")[-1]
+    stem = _DOC_EXT_SUFFIX_RE.sub("", base)
+    return _FILENAME_SEP_RE.sub("_", stem.lower()).strip("_")
+
+
+def resolve_uploaded_file_name(
+    raw_name: str | None,
+    uploaded_names: list[str],
+) -> str | None:
+    """
+    Maps an LLM-reported `source_file_name` strictly to one of the workspace's actual
+    uploaded filenames (handling space-vs-underscore sanitization differences cleanly),
+    while refusing spoofed labels like 'Guided business profile' when documents exist.
+    """
+    if not uploaded_names:
+        return None
+
+    candidate = (raw_name or "").strip()
+    if not candidate:
+        return uploaded_names[0] if len(uploaded_names) == 1 else None
+
+    if candidate in uploaded_names:
+        return candidate
+
+    cand_lower = candidate.lower()
+    for u in uploaded_names:
+        if u.lower() == cand_lower:
+            return u
+
+    cand_token = _normalize_filename_token(candidate)
+    if cand_token:
+        for u in uploaded_names:
+            u_token = _normalize_filename_token(u)
+            if u_token and (
+                cand_token == u_token
+                or (len(u_token) >= 6 and (u_token in cand_token or cand_token in u_token))
+            ):
+                return u
+
+    if len(uploaded_names) == 1 and cand_lower in {
+        "uploaded document",
+        "uploaded report",
+        "document",
+        "report",
+        "financial report",
+    }:
+        return uploaded_names[0]
+
+    return None
+
+
 def _format_citation(
     file_name: str | None,
     page_number: int | None,
@@ -1063,8 +1119,9 @@ def process_raw_extraction_deterministically(
     7. Builds consolidated locked metrics & automatic display mode.
     """
     resolved_currency = (extraction.currency or workspace.currency or "IDR").upper()[:10]
+    uploaded_names = list(is_pdf_map.keys())
+    has_uploaded_docs = len(uploaded_names) > 0
     default_is_pdf = any(is_pdf_map.values())
-    default_file_name = next(iter(is_pdf_map.keys()), "Uploaded document")
 
     diagnostics = DocumentDiagnostics(
         document_type=extraction.document_type,
@@ -1146,11 +1203,6 @@ def process_raw_extraction_deterministically(
                     missing_reasons[key] = raw_m.missing_reason.strip()[:220]
                 continue
 
-            file_name = (raw_m.source_file_name or "").strip() or default_file_name
-            is_guided = "guided" in file_name.lower() or "profile" in file_name.lower()
-            is_pdf = False if is_guided else is_pdf_map.get(file_name, default_is_pdf)
-            doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
-
             parsed_num = parse_accounting_number(
                 raw_m.raw_value,
                 decimal_separator=extraction.decimal_separator,
@@ -1163,8 +1215,16 @@ def process_raw_extraction_deterministically(
                     missing_reasons[key] = raw_m.missing_reason.strip()[:220]
                 continue
 
-            # Evidence Verification Gate (strict for documents)
-            if not is_guided:
+            if has_uploaded_docs:
+                canonical_file = resolve_uploaded_file_name(raw_m.source_file_name, uploaded_names)
+                if canonical_file is None:
+                    rejected_count += 1
+                    continue
+                is_pdf = is_pdf_map.get(canonical_file, default_is_pdf)
+                doc_total_pages = total_pages_map.get(
+                    canonical_file,
+                    total_pages if is_pdf else None,
+                )
                 ok_ev, _reason = verify_evidence_quote(
                     raw_m.raw_value,
                     raw_m.evidence_quote,
@@ -1176,6 +1236,28 @@ def process_raw_extraction_deterministically(
                 if not ok_ev:
                     rejected_count += 1
                     continue
+                source_type_val: MetricSourceType = "verified_document"
+                period_col = raw_m.period_column or extraction.selected_period_column
+                citation = _format_citation(canonical_file, raw_m.page_number, period_col)
+                effective_page = raw_m.page_number
+            else:
+                # Zero uploaded documents (narrative-only mode): still require verbatim quote match
+                # against the user's narrative text so LLM can never invent unquoted figures.
+                ok_ev, _reason = verify_evidence_quote(
+                    raw_m.raw_value,
+                    raw_m.evidence_quote,
+                    parsed_value=parsed_num.value,
+                    page_number=None,
+                    is_pdf_source=False,
+                    total_pages=None,
+                )
+                if not ok_ev:
+                    rejected_count += 1
+                    continue
+                source_type_val = "manual_input"
+                period_col = raw_m.period_column or extraction.selected_period_column
+                citation = "Business narrative"
+                effective_page = None
 
             scaled_val = _apply_scale(
                 parsed_num,
@@ -1189,12 +1271,6 @@ def process_raw_extraction_deterministically(
             if spec.is_expense_magnitude:
                 scaled_val = abs(scaled_val)
 
-            period_col = raw_m.period_column or extraction.selected_period_column
-            citation = (
-                "Guided business profile"
-                if is_guided
-                else _format_citation(file_name, raw_m.page_number, period_col)
-            )
             rec = VerifiedMetricRecord(
                 key=key,
                 label=spec.label,
@@ -1202,10 +1278,10 @@ def process_raw_extraction_deterministically(
                 raw_value=str(raw_m.raw_value).strip(),
                 display_value=format_metric_display(scaled_val, spec.unit, resolved_currency),
                 unit=spec.unit,
-                source_type="manual_input" if is_guided else "verified_document",
+                source_type=source_type_val,
                 source_reference=citation,
                 evidence_quote=(raw_m.evidence_quote or "").strip()[:280] or None,
-                page_number=raw_m.page_number if not is_guided else None,
+                page_number=effective_page,
                 period_label=extraction.detected_period,
                 period_column=period_col,
                 confidence=raw_m.confidence,
@@ -1230,9 +1306,18 @@ def process_raw_extraction_deterministically(
     seen_unmapped: set[str] = set()
     all_raw_unmapped = list(extraction.unmapped_items) + list(retry_unmapped or [])
     for raw_u in all_raw_unmapped[:20]:
-        file_name = (raw_u.source_file_name or "").strip() or default_file_name
-        is_pdf = is_pdf_map.get(file_name, default_is_pdf)
-        doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
+        if has_uploaded_docs:
+            canonical_u_file = resolve_uploaded_file_name(raw_u.source_file_name, uploaded_names)
+            if canonical_u_file is None:
+                rejected_count += 1
+                continue
+            file_name = canonical_u_file
+            is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+            doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
+        else:
+            file_name = "Business narrative"
+            is_pdf = False
+            doc_total_pages = None
         parsed_u = parse_accounting_number(
             raw_u.raw_value,
             decimal_separator=extraction.decimal_separator,
@@ -1261,7 +1346,7 @@ def process_raw_extraction_deterministically(
         if scaled_u is None:
             continue
         period_col = raw_u.period_column or extraction.selected_period_column
-        source_ref = _format_citation(file_name, raw_u.page_number, period_col)
+        source_ref = _format_citation(file_name, raw_u.page_number if has_uploaded_docs else None, period_col)
         uid = _make_unmapped_id(raw_u.original_label, source_ref, raw_u.raw_value)
         if uid in seen_unmapped:
             continue
@@ -1283,7 +1368,7 @@ def process_raw_extraction_deterministically(
                 display_value=format_metric_display(scaled_u, raw_u.unit, resolved_currency),
                 unit=raw_u.unit,
                 evidence_quote=raw_u.evidence_quote.strip()[:280],
-                page_number=raw_u.page_number,
+                page_number=raw_u.page_number if has_uploaded_docs else None,
                 period_column=period_col,
                 source_reference=source_ref,
                 suggested_metric_key=suggested_norm,
@@ -1291,47 +1376,56 @@ def process_raw_extraction_deterministically(
             )
         )
 
-    # Parse & verify period series deterministically
+    # Parse & verify period series deterministically (every non-null figure MUST match evidence_quote)
     period_series: list[FinancialPeriodPoint] = []
     for raw_p in extraction.period_series[:24]:
-        file_name = (raw_p.source_file_name or "").strip() or default_file_name
-        is_pdf = is_pdf_map.get(file_name, default_is_pdf)
-        if is_pdf and (not raw_p.evidence_quote or len(raw_p.evidence_quote.strip()) < 3):
-            continue
-        p_rev = _apply_scale(
-            parse_accounting_number(
-                raw_p.raw_revenue,
+        if has_uploaded_docs:
+            canonical_p_file = resolve_uploaded_file_name(raw_p.source_file_name, uploaded_names)
+            if canonical_p_file is None:
+                rejected_count += 1
+                continue
+            file_name = canonical_p_file
+            is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+            doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
+        else:
+            file_name = "Business narrative"
+            is_pdf = False
+            doc_total_pages = None
+
+        def _parse_verified_period_num(raw_val: str | None) -> float | None:
+            nonlocal rejected_count
+            if raw_val is None or str(raw_val).strip().lower() in _MISSING_TOKENS:
+                return None
+            parsed_v = parse_accounting_number(
+                raw_val,
                 decimal_separator=extraction.decimal_separator,
                 thousands_separator=extraction.thousands_separator,
                 unit="currency",
                 currency=resolved_currency,
-            ),
-            scale_factor=extraction.scale_factor,
-            apply_monetary_scale=True,
-        )
-        p_exp_raw = _apply_scale(
-            parse_accounting_number(
-                raw_p.raw_expenses,
-                decimal_separator=extraction.decimal_separator,
-                thousands_separator=extraction.thousands_separator,
-                unit="currency",
-                currency=resolved_currency,
-            ),
-            scale_factor=extraction.scale_factor,
-            apply_monetary_scale=True,
-        )
+            )
+            if parsed_v.value is None:
+                return None
+            ok_p, _ = verify_evidence_quote(
+                raw_val,
+                raw_p.evidence_quote,
+                parsed_value=parsed_v.value,
+                page_number=raw_p.page_number,
+                is_pdf_source=is_pdf,
+                total_pages=doc_total_pages,
+            )
+            if not ok_p:
+                rejected_count += 1
+                return None
+            return _apply_scale(
+                parsed_v,
+                scale_factor=extraction.scale_factor,
+                apply_monetary_scale=True,
+            )
+
+        p_rev = _parse_verified_period_num(raw_p.raw_revenue)
+        p_exp_raw = _parse_verified_period_num(raw_p.raw_expenses)
         p_exp = abs(p_exp_raw) if p_exp_raw is not None else None
-        p_prof = _apply_scale(
-            parse_accounting_number(
-                raw_p.raw_profit,
-                decimal_separator=extraction.decimal_separator,
-                thousands_separator=extraction.thousands_separator,
-                unit="currency",
-                currency=resolved_currency,
-            ),
-            scale_factor=extraction.scale_factor,
-            apply_monetary_scale=True,
-        )
+        p_prof = _parse_verified_period_num(raw_p.raw_profit)
         if p_prof is None and p_rev is not None and p_exp is not None:
             p_prof = round(p_rev - p_exp, 2)
         if p_rev is None and p_exp is None and p_prof is None:
@@ -1342,15 +1436,29 @@ def process_raw_extraction_deterministically(
                 revenue=p_rev,
                 expenses=p_exp,
                 profit=p_prof,
-                source_reference=_format_citation(file_name, raw_p.page_number, None),
+                source_reference=_format_citation(
+                    file_name,
+                    raw_p.page_number if has_uploaded_docs else None,
+                    None,
+                ),
             )
         )
 
     # Parse & verify expense breakdown deterministically (preserving explicit 0 if non-negative)
     expense_breakdown: list[ExpenseBreakdownItem] = []
     for raw_e in extraction.expense_breakdown[:12]:
-        file_name = (raw_e.source_file_name or "").strip() or default_file_name
-        is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+        if has_uploaded_docs:
+            canonical_e_file = resolve_uploaded_file_name(raw_e.source_file_name, uploaded_names)
+            if canonical_e_file is None:
+                rejected_count += 1
+                continue
+            file_name = canonical_e_file
+            is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+            doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
+        else:
+            file_name = "Business narrative"
+            is_pdf = False
+            doc_total_pages = None
         parsed_e = parse_accounting_number(
             raw_e.raw_amount,
             decimal_separator=extraction.decimal_separator,
@@ -1366,7 +1474,7 @@ def process_raw_extraction_deterministically(
             parsed_value=parsed_e.value,
             page_number=raw_e.page_number,
             is_pdf_source=is_pdf,
-            total_pages=total_pages_map.get(file_name),
+            total_pages=doc_total_pages,
         )
         if not ok_ev:
             rejected_count += 1
@@ -1382,15 +1490,29 @@ def process_raw_extraction_deterministically(
             ExpenseBreakdownItem(
                 category=raw_e.category.strip()[:80],
                 amount=abs(scaled_e),
-                source_reference=_format_citation(file_name, raw_e.page_number, raw_e.period_column),
+                source_reference=_format_citation(
+                    file_name,
+                    raw_e.page_number if has_uploaded_docs else None,
+                    raw_e.period_column,
+                ),
             )
         )
 
     # Parse & verify sales channels deterministically
     sales_channels: list[SalesChannelItem] = []
     for raw_c in extraction.sales_channels[:10]:
-        file_name = (raw_c.source_file_name or "").strip() or default_file_name
-        is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+        if has_uploaded_docs:
+            canonical_c_file = resolve_uploaded_file_name(raw_c.source_file_name, uploaded_names)
+            if canonical_c_file is None:
+                rejected_count += 1
+                continue
+            file_name = canonical_c_file
+            is_pdf = is_pdf_map.get(file_name, default_is_pdf)
+            doc_total_pages = total_pages_map.get(file_name, total_pages if is_pdf else None)
+        else:
+            file_name = "Business narrative"
+            is_pdf = False
+            doc_total_pages = None
         parsed_c = parse_accounting_number(
             raw_c.raw_revenue,
             decimal_separator=extraction.decimal_separator,
@@ -1406,7 +1528,7 @@ def process_raw_extraction_deterministically(
             parsed_value=parsed_c.value,
             page_number=raw_c.page_number,
             is_pdf_source=is_pdf,
-            total_pages=total_pages_map.get(file_name),
+            total_pages=doc_total_pages,
         )
         if not ok_ev:
             rejected_count += 1
@@ -1422,9 +1544,13 @@ def process_raw_extraction_deterministically(
             SalesChannelItem(
                 channel_name=raw_c.channel_name.strip()[:80],
                 revenue=scaled_c,
-                source_reference=_format_citation(file_name, raw_c.page_number, raw_c.period_column),
+                source_reference=_format_citation(
+                    file_name,
+                    raw_c.page_number if has_uploaded_docs else None,
+                    raw_c.period_column,
+                ),
                 evidence_quote=(raw_c.evidence_quote or "").strip()[:240] or None,
-                page_number=raw_c.page_number,
+                page_number=raw_c.page_number if has_uploaded_docs else None,
             )
         )
 

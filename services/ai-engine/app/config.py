@@ -15,14 +15,27 @@ load_dotenv(_SERVICE_DIR / ".env", override=False)
 load_dotenv(_MONOREPO_ROOT / ".env", override=False)
 
 
-def _extract_host(url_or_host: str) -> str:
+def _extract_storage_origin(url_or_host: str) -> tuple[str, str, int | None]:
     raw = (url_or_host or "").strip()
     if not raw:
-        return ""
+        return ("https", "", None)
     if "://" not in raw:
-        return raw.split("/")[0].lower()
+        host_part = raw.split("/")[0].lower()
+        if ":" in host_part:
+            h, p_raw = host_part.rsplit(":", 1)
+            try:
+                return ("https", h, int(p_raw))
+            except ValueError:
+                return ("https", h, None)
+        return ("https", host_part, None)
     parsed = urlparse(raw)
-    return (parsed.hostname or "").lower()
+    scheme = (parsed.scheme or "https").lower()
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    return (scheme, host, port)
 
 
 def _parse_int(name: str, default: int, minimum: int, maximum: int) -> int:
@@ -38,19 +51,22 @@ def _parse_int(name: str, default: int, minimum: int, maximum: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    gemini_api_key: str
-    gemini_primary_model: str
-    gemini_lite_model: str
-    gemini_fallback_model: str
-    gemini_chat_model: str
-    gemini_chat_max_output_tokens: int
-    internal_api_secret: str
-    next_app_callback_url: str
-    allowed_storage_host: str
-    max_download_bytes: int
-    ai_request_timeout_seconds: int
-    chat_request_timeout_seconds: int
-    callback_timeout_seconds: int
+    gemini_api_key: str = ""
+    gemini_primary_model: str = "gemini-3.8-flash"
+    gemini_lite_model: str = "gemini-3.1-flash-lite"
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
+    gemini_chat_max_output_tokens: int = 1400
+    internal_api_secret: str = ""
+    next_app_callback_url: str = "http://127.0.0.1:3000"
+    allowed_storage_host: str = ""
+    allowed_storage_scheme: str = "https"
+    allowed_storage_port: int | None = None
+    max_download_bytes: int = 10 * 1024 * 1024
+    ai_request_timeout_seconds: int = 65
+    chat_request_timeout_seconds: int = 55
+    callback_timeout_seconds: int = 15
+    max_concurrent_ingest_jobs: int = 4
 
     @property
     def callback_endpoint(self) -> str:
@@ -60,7 +76,7 @@ class Settings:
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    allowed_host = _extract_host(
+    allowed_scheme, allowed_host, allowed_port = _extract_storage_origin(
         os.getenv("ALLOWED_STORAGE_HOST") or os.getenv("AWS_ENDPOINT_URL_S3") or ""
     )
 
@@ -74,8 +90,11 @@ def get_settings() -> Settings:
         internal_api_secret=os.getenv("INTERNAL_API_SECRET", "").strip(),
         next_app_callback_url=os.getenv("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000").strip(),
         allowed_storage_host=allowed_host,
+        allowed_storage_scheme=allowed_scheme,
+        allowed_storage_port=allowed_port,
         max_download_bytes=_parse_int("MAX_DOWNLOAD_BYTES", 10 * 1024 * 1024, 1024, 25 * 1024 * 1024),
         ai_request_timeout_seconds=_parse_int("AI_REQUEST_TIMEOUT_SECONDS", 65, 5, 120),
         chat_request_timeout_seconds=_parse_int("CHAT_REQUEST_TIMEOUT_SECONDS", 55, 10, 120),
         callback_timeout_seconds=_parse_int("CALLBACK_TIMEOUT_SECONDS", 15, 3, 60),
+        max_concurrent_ingest_jobs=_parse_int("MAX_CONCURRENT_INGEST_JOBS", 4, 1, 16),
     )

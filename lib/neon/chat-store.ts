@@ -421,24 +421,78 @@ export async function updateChatSession(params: {
 }
 
 /**
- * Deletes a strictly owned Chat Session (cascading all its Chat Messages) under RLS.
+ * Deletes a strictly owned Chat Session (cascading all its Chat Messages) under RLS,
+ * returning any stored Gemini `interaction_id` handles so the caller can asynchronously
+ * purge them from Google's Interactions storage.
  */
 export async function deleteChatSession(
   userId: string,
   sessionId: string
-): Promise<boolean> {
-  if (!isValidUuid(userId) || !isValidUuid(sessionId)) return false;
+): Promise<{ deleted: boolean; interactionIds: string[] }> {
+  if (!isValidUuid(userId) || !isValidUuid(sessionId)) {
+    return { deleted: false, interactionIds: [] };
+  }
 
-  const [rows] = await runAsUser(userId, (txn) => [
+  const [msgRows, deletedRows] = await runAsUser(userId, (txn) => [
+    txn`
+      SELECT DISTINCT interaction_id
+      FROM public.chat_messages
+      WHERE session_id = ${sessionId}::uuid
+        AND user_id = ${userId}::uuid
+        AND interaction_id IS NOT NULL
+      LIMIT 100
+    `,
     txn`
       DELETE FROM public.chat_sessions
       WHERE id = ${sessionId}::uuid
         AND user_id = ${userId}::uuid
-      RETURNING id
+      RETURNING id, last_interaction_id
     `,
   ]);
 
-  return Array.isArray(rows) && rows.length > 0;
+  const deletedRow = deletedRows?.[0] as
+    | { id?: string; last_interaction_id?: string | null }
+    | undefined;
+  if (!deletedRow?.id) {
+    return { deleted: false, interactionIds: [] };
+  }
+
+  const ids = new Set<string>();
+  if (
+    typeof deletedRow.last_interaction_id === "string" &&
+    deletedRow.last_interaction_id.trim()
+  ) {
+    ids.add(deletedRow.last_interaction_id.trim());
+  }
+  for (const r of (msgRows ?? []) as Array<{ interaction_id?: unknown }>) {
+    if (typeof r.interaction_id === "string" && r.interaction_id.trim()) {
+      ids.add(r.interaction_id.trim());
+    }
+  }
+
+  return { deleted: true, interactionIds: Array.from(ids) };
+}
+
+/**
+ * Counts how many user Chat Messages this user persisted within the recent sliding window
+ * so Copilot stream rate-limiting holds across multiple serverless instances.
+ */
+export async function countRecentUserChatMessages(
+  userId: string,
+  windowSeconds = 60
+): Promise<number> {
+  if (!isValidUuid(userId)) return 0;
+  const safeSec = Math.max(1, Math.min(3600, Math.round(windowSeconds)));
+  const [rows] = await runAsUser(userId, (txn) => [
+    txn`
+      SELECT count(*)::int AS total
+      FROM public.chat_messages
+      WHERE user_id = ${userId}::uuid
+        AND role = 'user'
+        AND created_at > NOW() - (${safeSec} * INTERVAL '1 second')
+    `,
+  ]);
+  return Number((rows?.[0] as { total?: number } | undefined)?.total ?? 0);
 }
 
 /**

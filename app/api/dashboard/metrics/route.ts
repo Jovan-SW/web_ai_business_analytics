@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import {
   applyWorkspaceMetricOverride,
+  getOnboardingState,
+  MetricOverrideConflictError,
   type MetricOverrideMutation,
 } from "@/lib/neon/user-sync";
 import {
@@ -10,7 +12,12 @@ import {
   isEditableCanonicalMetricKey,
   normalizeCanonicalKey,
   parseAccountingNumberTS,
+  validateCanonicalMetricValue,
 } from "@/lib/dashboard/accounting-engine";
+import {
+  resolveAuthoritativeConflictResolution,
+  resolveAuthoritativeUnmappedMapping,
+} from "@/lib/dashboard/derive-dashboard";
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
@@ -115,21 +122,16 @@ export async function POST(request: Request) {
       }
       const meta = CANONICAL_METRIC_META[key];
       const parsedVal = parseAccountingNumberTS(obj.value, { unit: meta.unit });
-      if (parsedVal === null || !Number.isFinite(parsedVal) || Math.abs(parsedVal) > 1e15) {
+      if (parsedVal === null) {
         return NextResponse.json(
           { error: `Enter a valid number for ${meta.label}.` },
           { status: 422, headers: NO_STORE_HEADERS }
         );
       }
-      if (meta.unit === "percent" && (parsedVal < 0 || parsedVal > 100)) {
+      const rangeError = validateCanonicalMetricValue(key, parsedVal);
+      if (rangeError) {
         return NextResponse.json(
-          { error: `${meta.label} must be between 0% and 100%.` },
-          { status: 422, headers: NO_STORE_HEADERS }
-        );
-      }
-      if ((meta.unit === "number" || meta.isExpenseMagnitude) && parsedVal < 0) {
-        return NextResponse.json(
-          { error: `${meta.label} cannot be negative.` },
+          { error: rangeError },
           { status: 422, headers: NO_STORE_HEADERS }
         );
       }
@@ -161,33 +163,59 @@ export async function POST(request: Request) {
     }
 
     const unmappedId = clampText(input.unmappedId, 64);
-    const originalLabel = clampText(input.originalLabel, 120);
-    const value = parseAccountingNumberTS(input.value, {
-      unit: CANONICAL_METRIC_META[key].unit,
-    });
-    if (!unmappedId || !originalLabel || value === null || Math.abs(value) > 1e15) {
+    if (!unmappedId) {
       return NextResponse.json(
         { error: "Invalid unmapped item payload." },
         { status: 422, headers: NO_STORE_HEADERS }
       );
     }
-    const pageNumRaw = typeof input.pageNumber === "number" ? input.pageNumber : Number(input.pageNumber);
-    const pageNumber =
-      Number.isInteger(pageNumRaw) && pageNumRaw >= 1 && pageNumRaw <= 5000 ? pageNumRaw : null;
+
+    let currentState;
+    try {
+      currentState = await getOnboardingState(sessionUser);
+    } catch (error) {
+      console.error("[api/dashboard/metrics] failed loading state for map_unmapped", error);
+      return NextResponse.json(
+        { error: "Unable to verify document item right now." },
+        { status: 500, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (
+      !currentState.workspace ||
+      (rawWorkspaceId && rawWorkspaceId !== currentState.workspace.id)
+    ) {
+      return NextResponse.json(
+        { error: "Workspace not found." },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const enriched =
+      currentState.latestJob?.resultPayload ??
+      currentState.workspace.aiAnalysis ??
+      null;
+    const activeFileNamesLower = currentState.dataSources
+      .map((d) => (d.fileName ?? "").trim().toLowerCase())
+      .filter(Boolean);
+
+    const resolved = resolveAuthoritativeUnmappedMapping({
+      metricKey: key,
+      unmappedId,
+      enriched,
+      activeFileNamesLower,
+    });
+    if (!resolved.ok) {
+      return NextResponse.json(
+        { error: resolved.error },
+        { status: 422, headers: NO_STORE_HEADERS }
+      );
+    }
 
     mutation = {
       action: "map_unmapped",
       metricKey: key,
-      mapping: {
-        unmappedId,
-        originalLabel,
-        value,
-        rawValue: clampText(input.rawValue, 64) ?? String(value),
-        sourceReference: clampText(input.sourceReference, 160) ?? "Uploaded document",
-        evidenceQuote: clampText(input.evidenceQuote, 280),
-        pageNumber,
-        periodColumn: clampText(input.periodColumn, 64),
-      },
+      mapping: resolved.mapping,
     };
   } else if (action === "resolve_conflict") {
     const rawKey = clampText(input.metricKey, 64);
@@ -201,26 +229,60 @@ export async function POST(request: Request) {
     const value = parseAccountingNumberTS(input.value, {
       unit: CANONICAL_METRIC_META[key].unit,
     });
-    if (value === null || Math.abs(value) > 1e15) {
+    if (value === null || !Number.isFinite(value)) {
       return NextResponse.json(
         { error: "Invalid conflict resolution value." },
         { status: 422, headers: NO_STORE_HEADERS }
       );
     }
-    const pageNumRaw = typeof input.pageNumber === "number" ? input.pageNumber : Number(input.pageNumber);
-    const pageNumber =
-      Number.isInteger(pageNumRaw) && pageNumRaw >= 1 && pageNumRaw <= 5000 ? pageNumRaw : null;
+
+    let currentState;
+    try {
+      currentState = await getOnboardingState(sessionUser);
+    } catch (error) {
+      console.error("[api/dashboard/metrics] failed loading state for resolve_conflict", error);
+      return NextResponse.json(
+        { error: "Unable to verify conflict candidate right now." },
+        { status: 500, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (
+      !currentState.workspace ||
+      (rawWorkspaceId && rawWorkspaceId !== currentState.workspace.id)
+    ) {
+      return NextResponse.json(
+        { error: "Workspace not found." },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const enriched =
+      currentState.latestJob?.resultPayload ??
+      currentState.workspace.aiAnalysis ??
+      null;
+    const activeFileNamesLower = currentState.dataSources
+      .map((d) => (d.fileName ?? "").trim().toLowerCase())
+      .filter(Boolean);
+
+    const resolved = resolveAuthoritativeConflictResolution({
+      metricKey: key,
+      candidateValue: value,
+      candidateSourceReference: clampText(input.sourceReference, 160),
+      enriched,
+      activeFileNamesLower,
+    });
+    if (!resolved.ok) {
+      return NextResponse.json(
+        { error: resolved.error },
+        { status: 422, headers: NO_STORE_HEADERS }
+      );
+    }
 
     mutation = {
       action: "resolve_conflict",
       metricKey: key,
-      resolution: {
-        value,
-        sourceReference: clampText(input.sourceReference, 160) ?? "Selected source",
-        evidenceQuote: clampText(input.evidenceQuote, 280),
-        pageNumber,
-        periodColumn: clampText(input.periodColumn, 64),
-      },
+      resolution: resolved.resolution,
     };
   } else if (action === "clear_override") {
     const rawKey = clampText(input.metricKey, 64);
@@ -249,6 +311,12 @@ export async function POST(request: Request) {
     revalidatePath("/onboarding");
     return NextResponse.json(state, { status: 200, headers: NO_STORE_HEADERS });
   } catch (error) {
+    if (error instanceof MetricOverrideConflictError) {
+      return NextResponse.json(
+        { error: "Another metric update just completed. Please retry." },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
     const msg = error instanceof Error ? error.message : "";
     if (msg === "Workspace not found") {
       return NextResponse.json(

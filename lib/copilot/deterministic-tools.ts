@@ -159,6 +159,7 @@ export function runWhatIfSimulationTS(
 
   let simExp = Math.max(0, baseExp * (1 + expPct / 100));
   let matchedCategory: string | null = null;
+  let categorySavings: number | null = null;
 
   if (targetCategory && digest.expense_breakdown.length > 0) {
     const needle = targetCategory.trim().toLowerCase();
@@ -167,7 +168,9 @@ export function runWhatIfSimulationTS(
     );
     if (match) {
       matchedCategory = match.category;
-      simExp = Math.max(0, baseExp + match.amount * (expPct / 100));
+      const categoryDelta = match.amount * (expPct / 100);
+      categorySavings = -categoryDelta;
+      simExp = Math.max(0, baseExp + categoryDelta);
     }
   }
 
@@ -175,6 +178,15 @@ export function runWhatIfSimulationTS(
   const simProfit = simRev - simExp;
   const baseMargin = baseRev > 0 ? (baseProfit / baseRev) * 100 : 0;
   const simMargin = simRev > 0 ? (simProfit / simRev) * 100 : 0;
+
+  let newRunway: number | null = null;
+  if (digest.cash_on_hand !== null && digest.cash_on_hand > 0) {
+    if (simProfit < 0) {
+      newRunway = digest.cash_on_hand / Math.abs(simProfit);
+    } else if (simExp > 0) {
+      newRunway = digest.cash_on_hand / simExp;
+    }
+  }
 
   const scenario: ChatScenarioCardDTO = {
     name: `What-If (${matchedCategory ?? "Total"} ${expPct >= 0 ? "+" : ""}${expPct.toFixed(1)}% biaya, ${revPct >= 0 ? "+" : ""}${revPct.toFixed(1)}% omzet)`,
@@ -190,6 +202,7 @@ export function runWhatIfSimulationTS(
     status: "ok",
     currency: digest.currency,
     matched_category: matchedCategory,
+    category_savings: round2(categorySavings),
     before: {
       revenue: round2(baseRev),
       expenses: round2(baseExp),
@@ -201,10 +214,15 @@ export function runWhatIfSimulationTS(
       expenses: round2(simExp),
       profit: round2(simProfit),
       net_margin_pct: round2(simMargin),
+      estimated_runway_months: round2(newRunway),
     },
     delta: {
       profit_change: round2(simProfit - baseProfit),
       margin_change_pp: round2(simMargin - baseMargin),
+      meets_target_margin:
+        digest.target_margin_pct !== null
+          ? simMargin >= digest.target_margin_pct
+          : null,
     },
     scenario,
   };

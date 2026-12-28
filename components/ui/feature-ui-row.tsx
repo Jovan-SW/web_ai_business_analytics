@@ -210,7 +210,9 @@ export interface TimelineVisualProps {
 export function TimelineVisual({ title, stages, total, note }: TimelineVisualProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.3 });
-  let acc = 0;
+  const stageOffsets = stages.map((_, idx) =>
+    stages.slice(0, idx).reduce((sum, item) => sum + item.count, 0)
+  );
 
   return (
     <motion.div
@@ -257,8 +259,7 @@ export function TimelineVisual({ title, stages, total, note }: TimelineVisualPro
         />
 
         {stages.map((s, i) => {
-          const start = acc;
-          acc += s.count;
+          const start = stageOffsets[i] ?? 0;
           return (
             <motion.div
               key={s.label}

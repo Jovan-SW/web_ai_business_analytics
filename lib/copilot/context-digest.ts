@@ -6,6 +6,7 @@ import {
 import {
   formatMoneyShort,
   formatPercent,
+  isCitationBackedByActiveDocument,
   type DerivedDashboardData,
 } from "@/lib/dashboard/derive-dashboard";
 import type {
@@ -216,25 +217,16 @@ export function buildCopilotContextDigest(params: {
 
   // Strictly match document summaries against currently active uploaded files
   // so deleted documents can NEVER leak ghost figures into Copilot answers.
-  const activeFileNamesLower = new Set(
-    dataSources
-      .map((d) => (d.fileName ?? "").trim().toLowerCase())
-      .filter(Boolean)
-  );
+  const activeFileNamesList = dataSources
+    .map((d) => (d.fileName ?? "").trim().toLowerCase())
+    .filter(Boolean);
   const activeDocumentSummaries =
-    activeFileNamesLower.size === 0
+    activeFileNamesList.length === 0
       ? []
       : (enriched?.analysis.documentSummaries ?? [])
-          .filter((doc) => {
-            const lower = doc.fileName.trim().toLowerCase();
-            if (activeFileNamesLower.has(lower)) return true;
-            for (const activeName of activeFileNamesLower) {
-              if (activeName.includes(lower) || lower.includes(activeName)) {
-                return true;
-              }
-            }
-            return false;
-          })
+          .filter((doc) =>
+            isCitationBackedByActiveDocument(doc.fileName, activeFileNamesList)
+          )
           .slice(0, 5)
           .map((doc) => ({
             file_name: doc.fileName.slice(0, 120),
@@ -403,7 +395,7 @@ export function buildCopilotContextDigest(params: {
       key: m.key.slice(0, 80),
       label: m.label.slice(0, 140),
       value: roundSafe(m.value),
-      display_value: String(m.value ?? "").slice(0, 80),
+      display_value: (m.displayValue || String(m.value ?? "")).slice(0, 80),
       unit: m.unit,
       source_type: m.sourceType,
       source_reference: (m.sourceReference ?? "").slice(0, 200),

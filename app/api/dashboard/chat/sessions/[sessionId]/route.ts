@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getAuthenticatedSessionUser, isValidUuid } from "@/lib/neon/rls";
 import {
   deleteChatSession,
@@ -191,12 +191,34 @@ export async function DELETE(_request: Request, context: RouteContext) {
   }
 
   try {
-    const deleted = await deleteChatSession(sessionUser.id, sessionId);
-    if (!deleted) {
+    const result = await deleteChatSession(sessionUser.id, sessionId);
+    if (!result.deleted) {
       return NextResponse.json(
         { error: "Chat session not found." },
         { status: 404, headers: NO_STORE_HEADERS }
       );
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+    const safeInteractionIds = result.interactionIds
+      .filter((id) => /^[A-Za-z0-9._-]{4,200}$/.test(id))
+      .slice(0, 50);
+
+    if (apiKey && safeInteractionIds.length > 0) {
+      after(async () => {
+        await Promise.allSettled(
+          safeInteractionIds.map((id) =>
+            fetch(
+              `https://generativelanguage.googleapis.com/v1/interactions/${encodeURIComponent(id)}`,
+              {
+                method: "DELETE",
+                headers: { "x-goog-api-key": apiKey },
+                signal: AbortSignal.timeout(4_000),
+              }
+            )
+          )
+        );
+      });
     }
 
     return NextResponse.json(

@@ -1,6 +1,7 @@
 "use server";
 
 import { sql } from "@/lib/neon/db";
+import { getAuthenticatedSessionUser } from "@/lib/neon/rls";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -11,8 +12,10 @@ export interface AccountLookupResult {
 
 /**
  * Checks whether a Neon Auth user already exists for the given email.
- * Reads the `neon_auth.user` table that Neon Auth provisions in the project database,
- * so the sign-in form can send new visitors to registration first.
+ * SECURITY: this Server Action is publicly reachable, so it only answers for an
+ * already-authenticated caller. Anonymous callers always receive `{ exists: null }`
+ * ("lookup unavailable"), which the auth form treats as "continue with Neon Auth",
+ * eliminating unauthenticated account/email enumeration.
  */
 export async function checkAccountExists(
   rawEmail: string
@@ -20,6 +23,11 @@ export async function checkAccountExists(
   const email = String(rawEmail ?? "").trim().toLowerCase();
 
   if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
+    return { exists: null };
+  }
+
+  const sessionUser = await getAuthenticatedSessionUser();
+  if (!sessionUser || sessionUser.email !== email) {
     return { exists: null };
   }
 

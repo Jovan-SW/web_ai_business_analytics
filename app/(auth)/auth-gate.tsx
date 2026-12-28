@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { getAuthenticatedSessionUser } from "@/lib/neon/rls";
 import { syncAuthenticatedUser } from "@/lib/neon/user-sync";
+import { sanitizeRedirectPath } from "@/lib/onboarding/schema";
 import { AuthUI, type AuthMode } from "@/components/ui/auth-ui";
 
 export type AuthSearchParams = Promise<{
@@ -15,16 +16,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 function safeRedirect(value: string | undefined): string {
-  if (
-    !value ||
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.startsWith("/sign-in") ||
-    value.startsWith("/sign-up")
-  ) {
-    return DEFAULT_AUTH_REDIRECT;
-  }
-  return value;
+  return sanitizeRedirectPath(value, DEFAULT_AUTH_REDIRECT);
 }
 
 /**

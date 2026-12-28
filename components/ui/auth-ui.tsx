@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { authClient } from "@/lib/neon/auth-client";
 import { checkAccountExists } from "@/lib/neon/account-actions";
+import { sanitizeRedirectPath } from "@/lib/onboarding/schema";
 
 /* =========================================================================
    Typewriter
@@ -296,16 +297,7 @@ async function runAuthCall<T>(call: Promise<T>): Promise<T> {
 const DEFAULT_AUTH_REDIRECT = "/onboarding";
 
 function getSafeRedirect(target: string | undefined): string {
-  if (
-    !target ||
-    !target.startsWith("/") ||
-    target.startsWith("//") ||
-    target.startsWith("/sign-in") ||
-    target.startsWith("/sign-up")
-  ) {
-    return DEFAULT_AUTH_REDIRECT;
-  }
-  return target;
+  return sanitizeRedirectPath(target, DEFAULT_AUTH_REDIRECT);
 }
 
 function NoticeBanner({ notice }: { notice: Notice }) {

@@ -10,7 +10,7 @@ Dokumen ini adalah peta ringkas dan aturan khusus repositori `web_ai_business_an
 - **Alur Utama User:**
   1. User **login / register** menggunakan **Neon Auth** (`/sign-in`, `/sign-up`, `/api/auth/[...path]`).
   2. User mengunggah **data mentah** (PDF, CSV/Excel, atau format file bisnis lainnya) atau menginput data bisnis secara langsung.
-  3. **AI Pipeline** (`Neon AI Gateway` + Vercel AI SDK `ai`) mengekstrak, menganalisis, dan mengubah data mentah tersebut secara otomatis menjadi **Dashboard KPI** interaktif beserta insight bisnis.
+  3. **AI Pipeline** (`services/ai-engine` Python FastAPI + Google GenAI / Gemini Multimodal & Interactions API, serta `Neon AI Gateway` + Vercel AI SDK `ai`) mengekstrak, memverifikasi bukti kutipan (*evidence gate*), menghitung derivasi akuntansi deterministik, dan mengubah data mentah menjadi **Dashboard KPI** interaktif beserta **Jovix Copilot** kontekstual.
   4. Data terstruktur, metrik KPI, dan riwayat dashboard disimpan di **Neon Serverless Postgres**, sedangkan file mentah tersimpan privat di **Neon Object Storage** (bucket `"assets"`).
 
 ---
@@ -22,13 +22,14 @@ Dokumen ini adalah peta ringkas dan aturan khusus repositori `web_ai_business_an
 - **UI & Motion:** `@radix-ui/react-label`, `@radix-ui/react-slot`, `framer-motion`, `lucide-react`, `class-variance-authority`, `clsx`, `tailwind-merge` (`cn()` di `lib/utils.ts`).
 - **Status Modul:** Web-only (belum ada modul mobile → `agents/mobile-app.md` otomatis **`SKIPPED`**). Belum ada unit/E2E test runner di `package.json`.
 - **Peta Direktori Inti:**
-  - `app/`: `layout.tsx`, `globals.css`, `page.tsx`, `(auth)/` (`auth-gate.tsx`, `sign-in/`, `sign-up/`), `api/auth/[...path]/route.ts`.
-  - `components/`: `navbar/`, `ui/`, `product/`, `problem-solution/`, `how-it-works/`, `faq/`, `footer/`.
-  - `lib/neon/`: `db.ts`, `auth-server.ts`, `auth-client.ts`, `account-actions.ts`, `ai.ts`, `realtime.ts`, `storage.ts`, `index.ts` (*server-only*).
+  - `app/`: `layout.tsx`, `globals.css`, `page.tsx`, `(auth)/`, `onboarding/`, `dashboard/`, `api/auth/[...path]/`, `api/onboarding/`, `api/dashboard/`, `api/internal/ai/callback/`.
+  - `components/`: `navbar/`, `ui/`, `onboarding/`, `dashboard/copilot/`, `product/`, `problem-solution/`, `how-it-works/`, `faq/`, `footer/`.
+  - `lib/`: `neon/` (`db.ts`, `rls.ts`, `auth-server.ts`, `auth-client.ts`, `account-actions.ts`, `user-sync.ts`, `ai-jobs.ts`, `chat-store.ts`, `ai.ts`, `realtime.ts` *server-only*, `realtime-client.ts` *client-safe*, `storage.ts`, `index.ts` *server-only*), `onboarding/`, `dashboard/`, `copilot/`.
+  - `services/ai-engine/`: Python FastAPI multimodal document extraction (`app/pipeline.py`, `app/accounting.py`, `app/parsers.py`, `app/security.py`) & stateful Interactions API Copilot (`app/copilot_service.py`, `app/copilot_tools.py`).
 - **Design System Jovix (`app/globals.css`):**
   - Alabaster `#F7F5F0` (bg), Surface `#FFFFFF`, Sand `#EFECE6`, Charcoal `#18221E` (text), Forest Teal `#134E4A` / `#0F3F3C` (brand), Amber AI `#D97706` (accent), Terracotta `#C2410C`. Gaya visual bersih (*Swiss editorial precision*) & mobile-first.
 - **Environment Variables:**
-  - *Server secrets/config:* `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `NEON_AUTH_JWKS_URL`, `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_REALTIME_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+  - *Server secrets/config:* `DATABASE_URL`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`, `NEON_AUTH_JWKS_URL`, `GEMINI_API_KEY`, `AI_ENGINE_URL`, `INTERNAL_API_SECRET`, `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_REALTIME_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
   - *Public:* `NEXT_PUBLIC_NEON_REALTIME_URL`. *(Catatan: `.gitignore` memuat `.env*`; tambah `!.env.example` jika membuat template env.)*
 
 ---
@@ -36,7 +37,7 @@ Dokumen ini adalah peta ringkas dan aturan khusus repositori `web_ai_business_an
 ## 3. Titik Rawan Khusus Repo Ini (Wajib Dipatuhi)
 
 1. **Next.js 16 (`cacheComponents: true`):** Setiap Server Component yang membaca `cookies()`, `headers()`, `searchParams`, atau `auth.getSession()` **wajib** dibungkus `<Suspense>` (ikuti `app/(auth)/sign-in/page.tsx`). `params` & `searchParams` berupa `Promise` wajib di-`await`.
-2. **Batas Server vs Client (`lib/neon/`):** Komponen `"use client"` **dilarang** mengimpor `@/lib/neon` atau `@/lib/neon/realtime` (berisi secret server). Gunakan hanya `@/lib/neon/auth-client` atau Server Actions. Jika butuh realtime di browser, pisahkan client helper ke file khusus client.
+2. **Batas Server vs Client (`lib/neon/`):** Komponen `"use client"` **dilarang** mengimpor `@/lib/neon` atau `@/lib/neon/realtime` (berisi secret server). Gunakan hanya `@/lib/neon/auth-client`, `@/lib/neon/realtime-client`, atau Server Actions.
 3. **Database & Anti-IDOR:** Selalu gunakan parameterized tagged-template `sql\`...\`` (`@neondatabase/serverless`), nol string concatenation. Dilarang mengubah tabel internal `neon_auth."user"`; buat tabel bisnis (file, dataset, KPI, dashboard) di schema `public` dengan `user_id` dan selalu verifikasi kepemilikan via `auth.getSession()` di server.
 4. **Upload File & AI Pipeline:** Pertahankan bucket `"assets"` tetap `private` di `neon.ts`; validasi MIME (PDF/CSV/XLSX/dll.), ukuran file, dan isolasi prefix key per `userId` (anti *path traversal*); gunakan presigned URL berbatas waktu dan pasang timeout untuk panggilan AI Gateway.
 5. **Asimetri Dev vs Build:** `npm run dev` memakai `@tailwindcss/turbopack`, sedangkan `npm run build` memakai `next build --webpack`.

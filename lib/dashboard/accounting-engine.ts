@@ -361,6 +361,12 @@ const KEY_ALIAS_MAP: Record<string, string> = {
   monthly_revenue_target: "revenue_target",
   food_cost_pct: "cogs_ratio_pct",
   operating_expense_ratio: "expense_ratio_pct",
+  billable_revenue: "revenue",
+  production_revenue: "revenue",
+  clinic_revenue: "revenue",
+  avg_revenue_visit: "avg_order_value",
+  patient_retention: "repeat_customer_pct",
+  unit_cogs: "cogs_ratio_pct",
 };
 
 export function normalizeCanonicalKey(rawKey: string): string {
@@ -373,6 +379,50 @@ export function isEditableCanonicalMetricKey(key: string): boolean {
   const meta = CANONICAL_METRIC_META[key];
   return Boolean(meta && !meta.isDerivedOnly);
 }
+
+export function validateCanonicalMetricValue(
+  rawKey: string,
+  value: number
+): string | null {
+  const key = normalizeCanonicalKey(rawKey);
+  const meta = CANONICAL_METRIC_META[key];
+  if (!meta || meta.isDerivedOnly) {
+    return `Metric '${rawKey}' is not an editable canonical metric.`;
+  }
+  if (!Number.isFinite(value) || Math.abs(value) > 1e15) {
+    return `Value for '${meta.label}' is out of valid numeric bounds.`;
+  }
+  if (meta.unit === "percent" && (value < 0 || value > 100)) {
+    return `${meta.label} must be between 0% and 100%.`;
+  }
+  if ((meta.unit === "number" || meta.isExpenseMagnitude) && value < 0) {
+    return `${meta.label} cannot be negative.`;
+  }
+  return null;
+}
+
+const INLINE_SCALE_SUFFIX_FACTORS: Record<string, number> = {
+  trillion: 1e12,
+  triliun: 1e12,
+  t: 1e12,
+  billion: 1e9,
+  miliar: 1e9,
+  milyar: 1e9,
+  bn: 1e9,
+  b: 1e9,
+  million: 1e6,
+  juta: 1e6,
+  jt: 1e6,
+  mn: 1e6,
+  m: 1e6,
+  thousand: 1e3,
+  ribu: 1e3,
+  rb: 1e3,
+  k: 1e3,
+};
+
+const INLINE_SCALE_SUFFIX_RE =
+  /^([0-9.,\s'_]+?)\s*(trillion|triliun|billion|miliar|milyar|million|juta|thousand|ribu|bn|mn|jt|rb|t|b|m|k)\.?$/i;
 
 const MISSING_TOKENS = new Set([
   "",
@@ -450,6 +500,16 @@ export function parseAccountingNumberTS(
     cleaned = cleaned.slice(0, -1).trim();
   }
 
+  let scaleFactor = 1;
+  if (options?.unit !== "percent" && options?.unit !== "ratio") {
+    const scaleMatch = cleaned.match(INLINE_SCALE_SUFFIX_RE);
+    if (scaleMatch) {
+      const suffixKey = scaleMatch[2].toLowerCase();
+      scaleFactor = INLINE_SCALE_SUFFIX_FACTORS[suffixKey] ?? 1;
+      cleaned = scaleMatch[1].trim();
+    }
+  }
+
   cleaned = cleaned.replace(/[\s'_]/g, "");
   const tokenMatch = cleaned.match(/\d+(?:[.,]\d+)*/);
   if (!tokenMatch) return null;
@@ -505,8 +565,10 @@ export function parseAccountingNumberTS(
 
   const parsed = Number(normalized);
   if (!Number.isFinite(parsed)) return null;
-  if (parsed === 0) return 0;
-  return isNegative ? -Math.abs(parsed) : parsed;
+  const scaled = parsed * scaleFactor;
+  if (!Number.isFinite(scaled)) return null;
+  if (scaled === 0) return 0;
+  return isNegative ? -Math.abs(scaled) : scaled;
 }
 
 export function formatMetricValueCompact(
