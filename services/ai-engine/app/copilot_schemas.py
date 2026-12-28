@@ -88,7 +88,7 @@ class CopilotScenarioCard(BaseModel):
 
 class CopilotPrecomputedForecast(BaseModel):
     basis: str = Field(default="single_period_baseline", max_length=80)
-    trend_direction: str = Field(default="stabil", max_length=32)
+    trend_direction: str = Field(default="stable", max_length=32)
     historical_revenue_growth_pct_per_period: float | None = None
     scenarios: list[CopilotScenarioCard] = Field(default_factory=list, max_length=4)
 

@@ -85,7 +85,7 @@ interface UiChatMessage {
 interface ChatSessionItem {
   id: string;
   title: string;
-  groupLabel: "Hari ini" | "Sebelumnya";
+  groupLabel: "Today" | "Earlier";
   pinned?: boolean;
   updatedAt: string;
   messageCount: number;
@@ -97,31 +97,31 @@ interface ChatSessionItem {
 const FALLBACK_STARTER_PROMPTS: StarterPromptDTO[] = [
   {
     id: "fallback-profit",
-    label: "Strategi Profit",
+    label: "Profit Strategy",
     iconKey: "profit",
     prompt:
-      "Strategi paling berdampak apa yang harus saya jalankan bulan depan untuk meningkatkan profit bisnis?",
+      "What highest-impact strategy should I execute next month to grow business profitability?",
   },
   {
     id: "fallback-forecast",
-    label: "Prediksi 3 Bulan",
+    label: "3-Month Forecast",
     iconKey: "forecast",
     prompt:
-      "Berdasarkan pola data terakhir, bagaimana prediksi tren pendapatan bisnis saya 3 bulan ke depan?",
+      "Based on my latest data, how is business revenue expected to trend over the next 3 months?",
   },
   {
     id: "fallback-margin",
-    label: "Audit Margin & Biaya",
+    label: "Margin & Cost Audit",
     iconKey: "margin",
     prompt:
-      "Evaluasi rasio pengeluaran terhadap pendapatan saya dan bagian mana yang paling bisa diefisienkan.",
+      "Evaluate my expense-to-revenue ratio and highlight which cost areas have the strongest efficiency potential.",
   },
   {
     id: "fallback-risk",
-    label: "Risiko & Peluang",
+    label: "Risks & Opportunities",
     iconKey: "risk",
     prompt:
-      "Ringkas risiko cashflow utama serta peluang pertumbuhan paling realistis untuk bisnis saya sekarang.",
+      "Summarize my main cashflow risks and the most realistic growth opportunities right now.",
   },
 ];
 
@@ -145,9 +145,9 @@ function getStarterIcon(iconKey: StarterPromptIconKey) {
   }
 }
 
-function resolveGroupLabel(isoDate: string): "Hari ini" | "Sebelumnya" {
+function resolveGroupLabel(isoDate: string): "Today" | "Earlier" {
   const parsed = Date.parse(isoDate);
-  if (!Number.isFinite(parsed)) return "Sebelumnya";
+  if (!Number.isFinite(parsed)) return "Earlier";
   const now = new Date();
   const target = new Date(parsed);
   if (
@@ -155,9 +155,9 @@ function resolveGroupLabel(isoDate: string): "Hari ini" | "Sebelumnya" {
     now.getMonth() === target.getMonth() &&
     now.getDate() === target.getDate()
   ) {
-    return "Hari ini";
+    return "Today";
   }
-  return "Sebelumnya";
+  return "Earlier";
 }
 
 function toUiMessage(dto: ChatMessageDTO): UiChatMessage {
@@ -220,7 +220,7 @@ interface ChatSessionActionMenuProps {
 }
 
 /**
- * Far-right three-dot (`⋮`) action menu wrapping Pin, Edit Judul, and Hapus Riwayat.
+ * Far-right three-dot (`⋮`) action menu wrapping Pin, Rename, and Delete chat.
  * Auto-flips upward near the bottom of the scroll list to prevent overflow clipping
  * and supports full WAI-ARIA menu keyboard navigation (ArrowUp/Down, Home/End, Escape).
  */
@@ -330,8 +330,8 @@ function ChatSessionActionMenu({
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
-        aria-label={`Opsi untuk ${sessionTitle}`}
-        title="Opsi percakapan"
+        aria-label={`Options for ${sessionTitle}`}
+        title="Conversation options"
         onClick={handleTriggerClick}
         className={`jv-chat-row-more inline-flex shrink-0 items-center justify-center rounded-lg ${
           compact ? "h-8 w-8" : "h-11 w-11 rounded-xl"
@@ -346,7 +346,7 @@ function ChatSessionActionMenu({
             ref={menuRef}
             id={menuId}
             role="menu"
-            aria-label={`Aksi untuk ${sessionTitle}`}
+            aria-label={`Actions for ${sessionTitle}`}
             onKeyDown={handleMenuKeyDown}
             initial={{ opacity: 0, scale: 0.95, y: openUpward ? 6 : -6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -374,7 +374,7 @@ function ChatSessionActionMenu({
                 <Pin size={14} className="shrink-0 opacity-85" aria-hidden="true" />
               )}
               <span className="truncate">
-                {pinned ? "Lepas sematan" : "Sematkan"}
+                {pinned ? "Unpin" : "Pin"}
               </span>
             </button>
 
@@ -391,7 +391,7 @@ function ChatSessionActionMenu({
               }`}
             >
               <Pencil size={14} className="shrink-0 opacity-85" aria-hidden="true" />
-              <span className="truncate">Edit judul</span>
+              <span className="truncate">Rename</span>
             </button>
 
             <div className="jv-chat-row-menu-sep my-1" role="separator" />
@@ -409,7 +409,7 @@ function ChatSessionActionMenu({
               }`}
             >
               <Trash2 size={14} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">Hapus riwayat</span>
+              <span className="truncate">Delete chat</span>
             </button>
           </motion.div>
         )}
@@ -437,7 +437,7 @@ interface MobileHistoryDrawerBodyProps {
 /**
  * Touch-first mobile/tablet (< lg) counterpart to DesktopChatSidebar:
  * High-contrast theme-adaptive surface across all 4 dashboard palettes & light/dark modes,
- * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Edit Judul, and Hapus Riwayat.
+ * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Rename, and Delete chat.
  */
 function MobileHistoryDrawerBody({
   sessions,
@@ -483,16 +483,16 @@ function MobileHistoryDrawerBody({
 
   const pinnedItems = filteredSessions.filter((s) => s.pinned);
   const todayItems = filteredSessions.filter(
-    (s) => !s.pinned && s.groupLabel === "Hari ini"
+    (s) => !s.pinned && s.groupLabel === "Today"
   );
   const olderItems = filteredSessions.filter(
-    (s) => !s.pinned && s.groupLabel === "Sebelumnya"
+    (s) => !s.pinned && s.groupLabel === "Earlier"
   );
 
   const sections: Array<{ label: string; items: ChatSessionItem[] }> = [
-    { label: "Disematkan", items: pinnedItems },
-    { label: "Hari ini", items: todayItems },
-    { label: "Terbaru", items: olderItems },
+    { label: "Pinned", items: pinnedItems },
+    { label: "Today", items: todayItems },
+    { label: "Recent", items: olderItems },
   ].filter((sec) => sec.items.length > 0);
 
   return (
@@ -502,7 +502,7 @@ function MobileHistoryDrawerBody({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Tutup panel riwayat chat"
+          aria-label="Close chat history panel"
           className="jv-chat-dside-iconbtn inline-flex h-11 w-11 items-center justify-center rounded-xl"
         >
           <X size={18} aria-hidden="true" />
@@ -517,7 +517,7 @@ function MobileHistoryDrawerBody({
             });
           }}
           aria-pressed={searchOpen}
-          aria-label="Cari percakapan"
+          aria-label="Search conversations"
           className={`jv-chat-dside-iconbtn inline-flex h-11 w-11 items-center justify-center rounded-xl ${
             searchOpen ? "is-active" : ""
           }`}
@@ -526,7 +526,7 @@ function MobileHistoryDrawerBody({
         </button>
       </div>
 
-      {/* Primary Airy Row Action: Chat Baru + Collapsible Search */}
+      {/* Primary Airy Row Action: New Chat + Collapsible Search */}
       <div className="px-2.5 pb-2">
         <button
           type="button"
@@ -538,7 +538,7 @@ function MobileHistoryDrawerBody({
           <span className="jv-chat-dside-newicon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
             <SquarePen size={14.5} aria-hidden="true" />
           </span>
-          <span className="truncate">Chat Baru</span>
+          <span className="truncate">New Chat</span>
         </button>
 
         <AnimatePresence initial={false}>
@@ -561,8 +561,8 @@ function MobileHistoryDrawerBody({
                   type="search"
                   value={historyQuery}
                   onChange={(e) => onQueryChange(e.target.value)}
-                  placeholder="Cari percakapan..."
-                  aria-label="Cari riwayat percakapan"
+                  placeholder="Search conversations..."
+                  aria-label="Search chat history"
                   className="w-full min-w-0 bg-transparent text-[16px] font-medium text-[var(--jv-chat-sb-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-chat-sb-muted)] focus:outline-none"
                 />
               </label>
@@ -582,23 +582,23 @@ function MobileHistoryDrawerBody({
         {sessions.length === 0 ? (
           <div className="px-3 py-10 text-center">
             <p className="text-sm font-semibold text-[var(--jv-chat-sb-text)]">
-              Belum ada riwayat chat
+              No chat history yet
             </p>
             <p className="jv-chat-dside-sec-label mt-1 text-xs leading-relaxed">
-              Mulai percakapan untuk menyimpan analisis di sini.
+              Start a conversation to save your analysis here.
             </p>
           </div>
         ) : filteredSessions.length === 0 ? (
           <div className="px-3 py-10 text-center">
             <p className="text-sm font-semibold text-[var(--jv-chat-sb-text)]">
-              Tidak ada hasil cocok
+              No matching chats
             </p>
             <button
               type="button"
               onClick={() => onQueryChange("")}
               className="mt-2.5 min-h-11 px-3 text-xs font-bold text-[var(--jv-chat-sb-text)] underline underline-offset-2"
             >
-              Reset pencarian
+              Clear search
             </button>
           </div>
         ) : (
@@ -636,13 +636,13 @@ function MobileHistoryDrawerBody({
                                   setEditingDraft("");
                                 }
                               }}
-                              aria-label="Ubah nama percakapan"
+                              aria-label="Rename conversation"
                               className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--jv-primary)] bg-[var(--jv-chat-sb-menu-bg)] px-3 text-[16px] font-medium text-[var(--jv-chat-sb-text)] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => commitRename(session.id)}
-                              aria-label="Simpan judul"
+                              aria-label="Save title"
                               className="jv-chat-dside-iconbtn is-accent inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
                             >
                               <Check size={16} aria-hidden="true" />
@@ -653,7 +653,7 @@ function MobileHistoryDrawerBody({
                                 setEditingId(null);
                                 setEditingDraft("");
                               }}
-                              aria-label="Batal ubah judul"
+                              aria-label="Cancel rename"
                               className="jv-chat-dside-iconbtn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
                             >
                               <X size={16} aria-hidden="true" />
@@ -724,7 +724,8 @@ function MobileHistoryDrawerBody({
           {businessName}
         </p>
         <p className="jv-chat-dside-sec-label text-[11px] font-medium">
-          {dataSourcesCount} dokumen · {sessions.length} riwayat
+          {dataSourcesCount} {dataSourcesCount === 1 ? "document" : "documents"} ·{" "}
+          {sessions.length} {sessions.length === 1 ? "chat" : "chats"}
         </p>
       </div>
     </div>
@@ -751,7 +752,7 @@ interface DesktopChatSidebarProps {
 /**
  * Desktop-only (lg+) collapsible AI chat sidebar:
  * High-contrast theme-adaptive surface across all 4 dashboard palettes & light/dark modes,
- * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Edit Judul, and Hapus Riwayat.
+ * with a far-right three-dot (`⋮`) menu per chat row wrapping Pin, Rename, and Delete chat.
  */
 function DesktopChatSidebar({
   open,
@@ -803,21 +804,21 @@ function DesktopChatSidebar({
 
   const pinnedItems = filteredSessions.filter((s) => s.pinned);
   const todayItems = filteredSessions.filter(
-    (s) => !s.pinned && s.groupLabel === "Hari ini"
+    (s) => !s.pinned && s.groupLabel === "Today"
   );
   const olderItems = filteredSessions.filter(
-    (s) => !s.pinned && s.groupLabel === "Sebelumnya"
+    (s) => !s.pinned && s.groupLabel === "Earlier"
   );
 
   const sections: Array<{ label: string; items: ChatSessionItem[] }> = [
-    { label: "Disematkan", items: pinnedItems },
-    { label: "Hari ini", items: todayItems },
-    { label: "Terbaru", items: olderItems },
+    { label: "Pinned", items: pinnedItems },
+    { label: "Today", items: todayItems },
+    { label: "Recent", items: olderItems },
   ].filter((sec) => sec.items.length > 0);
 
   return (
     <motion.aside
-      aria-label="Sidebar riwayat chat desktop"
+      aria-label="Desktop chat history sidebar"
       initial={false}
       animate={{ width: open ? 272 : 56 }}
       transition={{ duration: 0.24, ease: SHEET_EASE }}
@@ -833,8 +834,8 @@ function DesktopChatSidebar({
               type="button"
               onClick={onToggleOpen}
               aria-expanded={false}
-              aria-label="Buka sidebar riwayat chat"
-              title="Buka sidebar"
+              aria-label="Open chat history sidebar"
+              title="Open sidebar"
               className="jv-chat-dside-iconbtn inline-flex h-10 w-10 items-center justify-center rounded-xl"
             >
               <PanelLeftOpen size={17} aria-hidden="true" />
@@ -843,8 +844,8 @@ function DesktopChatSidebar({
             <button
               type="button"
               onClick={onNewChat}
-              aria-label="Chat baru"
-              title="Chat baru"
+              aria-label="New chat"
+              title="New chat"
               className="jv-chat-dside-iconbtn is-accent inline-flex h-10 w-10 items-center justify-center rounded-xl"
             >
               <SquarePen size={16} aria-hidden="true" />
@@ -853,8 +854,8 @@ function DesktopChatSidebar({
             <button
               type="button"
               onClick={handleOpenSearchFromRail}
-              aria-label="Cari riwayat chat"
-              title="Cari riwayat"
+              aria-label="Search chat history"
+              title="Search history"
               className="jv-chat-dside-iconbtn inline-flex h-10 w-10 items-center justify-center rounded-xl"
             >
               <Search size={16} aria-hidden="true" />
@@ -864,8 +865,8 @@ function DesktopChatSidebar({
           <button
             type="button"
             onClick={onToggleOpen}
-            aria-label={`Lihat ${sessions.length} riwayat chat`}
-            title={`${sessions.length} riwayat chat`}
+            aria-label={`View ${sessions.length} ${sessions.length === 1 ? "chat" : "chats"}`}
+            title={`${sessions.length} ${sessions.length === 1 ? "chat" : "chats"}`}
             className="jv-chat-dside-iconbtn relative inline-flex h-10 w-10 items-center justify-center rounded-xl"
           >
             <History size={16} aria-hidden="true" />
@@ -889,8 +890,8 @@ function DesktopChatSidebar({
                 onToggleOpen();
               }}
               aria-expanded={true}
-              aria-label="Tutup sidebar riwayat chat"
-              title="Tutup sidebar"
+              aria-label="Collapse chat history sidebar"
+              title="Collapse sidebar"
               className="jv-chat-dside-iconbtn inline-flex h-9 w-9 items-center justify-center rounded-xl"
             >
               <PanelLeftClose size={17} aria-hidden="true" />
@@ -906,8 +907,8 @@ function DesktopChatSidebar({
                   });
                 }}
                 aria-pressed={searchOpen}
-                aria-label="Cari percakapan"
-                title="Cari percakapan"
+                aria-label="Search conversations"
+                title="Search conversations"
                 className={`jv-chat-dside-iconbtn inline-flex h-9 w-9 items-center justify-center rounded-xl ${
                   searchOpen ? "is-active" : ""
                 }`}
@@ -917,7 +918,7 @@ function DesktopChatSidebar({
             </div>
           </div>
 
-          {/* Primary Clean Row Action: Chat Baru */}
+          {/* Primary Clean Row Action: New Chat */}
           <div className="px-2.5 pb-2">
             <button
               type="button"
@@ -932,7 +933,7 @@ function DesktopChatSidebar({
               <span className="jv-chat-dside-newicon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">
                 <SquarePen size={14} aria-hidden="true" />
               </span>
-              <span className="truncate">Chat Baru</span>
+              <span className="truncate">New Chat</span>
             </button>
 
             {/* Collapsible Search Bar */}
@@ -962,8 +963,8 @@ function DesktopChatSidebar({
                           setSearchOpen(false);
                         }
                       }}
-                      placeholder="Cari percakapan..."
-                      aria-label="Cari riwayat percakapan"
+                      placeholder="Search conversations..."
+                      aria-label="Search chat history"
                       className="w-full min-w-0 bg-transparent text-[13px] font-medium text-[var(--jv-chat-sb-text)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-chat-sb-muted)] focus:outline-none"
                     />
                   </label>
@@ -983,23 +984,23 @@ function DesktopChatSidebar({
             {sessions.length === 0 ? (
               <div className="px-3 py-8 text-center">
                 <p className="text-xs font-semibold text-[var(--jv-chat-sb-text)]">
-                  Belum ada riwayat chat
+                  No chat history yet
                 </p>
                 <p className="jv-chat-dside-sec-label mt-1 text-[11.5px] leading-relaxed">
-                  Mulai percakapan untuk menyimpan analisis di sini.
+                  Start a conversation to save your analysis here.
                 </p>
               </div>
             ) : filteredSessions.length === 0 ? (
               <div className="px-3 py-8 text-center">
                 <p className="text-xs font-semibold text-[var(--jv-chat-sb-text)]">
-                  Tidak ada hasil cocok
+                  No matching chats
                 </p>
                 <button
                   type="button"
                   onClick={() => onQueryChange("")}
                   className="mt-2 text-xs font-bold text-[var(--jv-chat-sb-text)] underline underline-offset-2"
                 >
-                  Reset pencarian
+                  Clear search
                 </button>
               </div>
             ) : (
@@ -1039,14 +1040,14 @@ function DesktopChatSidebar({
                                       setEditingDraft("");
                                     }
                                   }}
-                                  aria-label="Ubah nama percakapan"
+                                  aria-label="Rename conversation"
                                   className="w-full min-w-0 rounded-lg border border-[var(--jv-primary)] bg-[var(--jv-chat-sb-menu-bg)] px-2 py-1 text-[13px] font-medium text-[var(--jv-chat-sb-text)] focus:outline-none"
                                 />
                                 <button
                                   type="button"
                                   onClick={() => commitRename(session.id)}
-                                  aria-label="Simpan judul"
-                                  title="Simpan"
+                                  aria-label="Save title"
+                                  title="Save"
                                   className="jv-chat-dside-iconbtn is-accent inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
                                 >
                                   <Check size={13.5} aria-hidden="true" />
@@ -1057,8 +1058,8 @@ function DesktopChatSidebar({
                                     setEditingId(null);
                                     setEditingDraft("");
                                   }}
-                                  aria-label="Batal ubah judul"
-                                  title="Batal"
+                                  aria-label="Cancel rename"
+                                  title="Cancel"
                                   className="jv-chat-dside-iconbtn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
                                 >
                                   <X size={13.5} aria-hidden="true" />
@@ -1129,7 +1130,8 @@ function DesktopChatSidebar({
               {businessName}
             </p>
             <p className="jv-chat-dside-sec-label text-[11px] font-medium">
-              {dataSourcesCount} dokumen · {sessions.length} riwayat
+              {dataSourcesCount} {dataSourcesCount === 1 ? "document" : "documents"} ·{" "}
+              {sessions.length} {sessions.length === 1 ? "chat" : "chats"}
             </p>
           </div>
         </div>
@@ -1409,7 +1411,7 @@ export function JovixChatbotView({
       });
 
       if (!response.ok || !response.body) {
-        let errMessage = "Gagal terhubung ke Agent. Coba kirim ulang.";
+        let errMessage = "Failed to connect to Agent. Please try sending again.";
         try {
           const errJson = (await response.json()) as { error?: string };
           if (errJson?.error) errMessage = errJson.error;
@@ -1455,7 +1457,7 @@ export function JovixChatbotView({
 
           if (eventName === "status") {
             setStatusMessage(
-              String(parsed.message ?? "Memproses analisis bisnis...")
+              String(parsed.message ?? "Processing business analysis...")
             );
             if (parsed.mascotPose === "thinking") {
               setCelebratePose("thinking");
@@ -1506,7 +1508,7 @@ export function JovixChatbotView({
             }, 6000);
           } else if (eventName === "error") {
             const msg = String(
-              parsed.message ?? "Agent gagal memproses pertanyaan ini."
+              parsed.message ?? "Agent couldn't process this question."
             );
             throw new Error(msg);
           }
@@ -1515,7 +1517,7 @@ export function JovixChatbotView({
 
       if (!receivedDone && !abortController.signal.aborted) {
         throw new Error(
-          "Koneksi streaming terputus sebelum jawaban selesai disimpan."
+          "Stream connection dropped before the response finished saving."
         );
       }
     } catch (error) {
@@ -1537,7 +1539,7 @@ export function JovixChatbotView({
       setChatError(
         error instanceof Error
           ? error.message
-          : "Gagal memproses pertanyaan. Silakan coba lagi."
+          : "Failed to process your question. Please try again."
       );
       setLastFailedSubmit({ prompt: cleanPrompt, inputMode: data.inputMode });
       setDraft(cleanPrompt);
@@ -1579,7 +1581,7 @@ export function JovixChatbotView({
         { method: "GET", cache: "no-store" }
       );
       if (!res.ok) {
-        setChatError("Gagal memuat riwayat percakapan ini.");
+        setChatError("Failed to load this conversation.");
         return;
       }
       const payload = (await res.json()) as {
@@ -1599,7 +1601,7 @@ export function JovixChatbotView({
         )
       );
     } catch {
-      setChatError("Tidak dapat terhubung untuk memuat riwayat percakapan.");
+      setChatError("Unable to connect to load conversation history.");
     } finally {
       setMessagesLoading(false);
     }
@@ -1637,7 +1639,7 @@ export function JovixChatbotView({
           )
         )
       );
-      setChatError("Gagal memperbarui sematan percakapan.");
+      setChatError("Failed to update pinned status.");
     }
   };
 
@@ -1667,7 +1669,7 @@ export function JovixChatbotView({
           s.id === sessionId ? { ...s, title: target.title } : s
         )
       );
-      setChatError("Gagal mengubah judul percakapan.");
+      setChatError("Failed to rename conversation.");
     }
   };
 
@@ -1688,7 +1690,7 @@ export function JovixChatbotView({
       if (!res.ok) throw new Error("Delete failed");
     } catch {
       setSessions(snapshot);
-      setChatError("Gagal menghapus riwayat percakapan.");
+      setChatError("Failed to delete conversation.");
     }
   };
 
@@ -1780,11 +1782,11 @@ export function JovixChatbotView({
               onClick={() => setMobileDrawerOpen(true)}
               aria-expanded={mobileDrawerOpen}
               aria-controls="jv-agent-mobile-sidebar"
-              aria-label="Buka panel chat baru dan riwayat"
+              aria-label="Open new chat and history panel"
               className="jv-chat-action-btn inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold"
             >
               <PanelLeftOpen size={15} aria-hidden="true" />
-              <span>Riwayat</span>
+              <span>History</span>
               {sessions.length > 0 && (
                 <span className="jv-chat-count-pill inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-bold">
                   {sessions.length}
@@ -1795,8 +1797,8 @@ export function JovixChatbotView({
             <button
               type="button"
               onClick={handleNewChat}
-              aria-label="Mulai chat baru"
-              title="Chat baru"
+              aria-label="Start new chat"
+              title="New chat"
               className="jv-chat-action-btn inline-flex h-11 w-11 items-center justify-center rounded-full"
             >
               <SquarePen size={16} aria-hidden="true" />
@@ -1818,7 +1820,7 @@ export function JovixChatbotView({
                       className="animate-spin text-[var(--jv-primary)]"
                       aria-hidden="true"
                     />
-                    <span>Memuat riwayat percakapan tersimpan...</span>
+                    <span>Loading saved conversation history...</span>
                   </div>
                 )}
 
@@ -1924,7 +1926,7 @@ export function JovixChatbotView({
                                     </span>
                                   </div>
                                   <p className="mt-1 font-mono text-xs font-semibold text-[var(--jv-primary-ink)]">
-                                    Omzet:{" "}
+                                    Revenue:{" "}
                                     {formatScenarioAmount(
                                       sc.projected_revenue,
                                       currency
@@ -1932,7 +1934,7 @@ export function JovixChatbotView({
                                   </p>
                                   {sc.projected_profit !== null && (
                                     <p className="font-mono text-[11px] text-[var(--jv-muted)]">
-                                      Laba:{" "}
+                                      Profit:{" "}
                                       {formatScenarioAmount(
                                         sc.projected_profit,
                                         currency
@@ -1994,7 +1996,7 @@ export function JovixChatbotView({
                         <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--jv-primary)]" />
                         <span>
                           {statusMessage ??
-                            `Agent sedang menganalisis konteks ${businessName}...`}
+                            `Agent is analyzing ${businessName}'s context...`}
                         </span>
                       </div>
                     </motion.div>
@@ -2022,13 +2024,13 @@ export function JovixChatbotView({
                       className="inline-flex min-h-8 items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity hover:opacity-90"
                     >
                       <RotateCcw size={12} aria-hidden="true" />
-                      <span>Coba Lagi</span>
+                      <span>Retry</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setChatError(null)}
-                    aria-label="Tutup pesan error"
+                    aria-label="Dismiss error message"
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-rose-500/15"
                   >
                     <X size={13} aria-hidden="true" />
@@ -2053,11 +2055,11 @@ export function JovixChatbotView({
                 onCancel={handleCancel}
                 mascotPoseOverride={derivedPoseOverride}
                 showWelcome={!hasConversation}
-                title={`Apa yang ingin dianalisis untuk ${businessName}?`}
+                title={`What would you like to analyze for ${businessName}?`}
                 placeholder={
                   hasConversation
-                    ? "Lanjutkan pertanyaan atau bicara..."
-                    : "Tanya strategi, prediksi bisnis, atau bicara..."
+                    ? "Ask a follow-up or speak..."
+                    : "Ask for strategy, forecasts, or speak..."
                 }
               />
             </div>
@@ -2089,7 +2091,7 @@ export function JovixChatbotView({
             )}
             {sessionsLoading && !hasConversation && (
               <p className="jv-faint mt-2 text-center text-[11px]">
-                Menyinkronkan riwayat percakapan aman Anda...
+                Syncing your secure chat history...
               </p>
             )}
           </div>
@@ -2097,7 +2099,7 @@ export function JovixChatbotView({
       </motion.section>
 
       {/* =====================================================================
-          MOBILE / TABLET LEFT SLIDE-OVER CHAT SIDEBAR (Chat Baru + Riwayat)
+          MOBILE / TABLET LEFT SLIDE-OVER CHAT SIDEBAR (New Chat + History)
          ===================================================================== */}
       <AnimatePresence>
         {mobileDrawerOpen && (
@@ -2118,7 +2120,7 @@ export function JovixChatbotView({
               id="jv-agent-mobile-sidebar"
               role="dialog"
               aria-modal="true"
-              aria-label="Panel chat baru dan riwayat"
+              aria-label="New chat and history panel"
               initial={{ opacity: 0, x: -280 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -280 }}

@@ -35,7 +35,7 @@ export function forecastBusinessTrendTS(
     return {
       status: "insufficient_data",
       reason:
-        "Belum ada angka pendapatan terverifikasi pada workspace ini untuk menghitung proyeksi kuantitatif.",
+        "No verified revenue figures are available in this workspace yet to calculate a quantitative projection.",
       scenarios: [],
     };
   }
@@ -83,28 +83,28 @@ export function forecastBusinessTrendTS(
   const specs: Array<[string, number, number, string]> =
     basis === "single_period_baseline"
       ? [
-          ["Konservatif", -0.04, 0.02, "Asumsi tekanan permintaan -4%/periode dan biaya +2%/periode."],
-          ["Baseline", 0, 0, "Mempertahankan run-rate terverifikasi saat ini (butuh >=2 periode untuk tren historis)."],
-          ["Optimis", 0.06, -0.015, "Pertumbuhan +6%/periode disertai efisiensi biaya -1.5%/periode."],
+          ["Conservative", -0.04, 0.02, "Assumes -4%/period demand pressure and +2%/period cost inflation."],
+          ["Baseline", 0, 0, "Maintains current verified run-rate (requires >=2 periods for historical trend)."],
+          ["Optimistic", 0.06, -0.015, "Assumes +6%/period growth with -1.5%/period cost efficiency."],
         ]
       : [
           [
-            "Konservatif",
+            "Conservative",
             Math.max(-0.22, revGrowth - 0.04),
             Math.min(0.25, expGrowth + 0.02),
-            `Perlambatan -4 poin persentase dari tren historis (${(revGrowth * 100).toFixed(1)}%/periode).`,
+            `Deceleration of -4 percentage points below historical trend (${(revGrowth * 100).toFixed(1)}%/period).`,
           ],
           [
             "Baseline",
             revGrowth,
             expGrowth,
-            `Kelanjutan tren rata-rata tertimbang ${series.length} periode terakhir (${(revGrowth * 100).toFixed(1)}%/periode).`,
+            `Continuation of the weighted average trend across the last ${series.length} periods (${(revGrowth * 100).toFixed(1)}%/period).`,
           ],
           [
-            "Optimis",
+            "Optimistic",
             Math.min(0.3, revGrowth + 0.045),
             Math.max(-0.15, expGrowth - 0.015),
-            "Akselerasi +4.5 poin persentase di atas tren historis dengan disiplin biaya.",
+            "Acceleration of +4.5 percentage points above historical trend with cost discipline.",
           ],
         ];
 
@@ -115,7 +115,7 @@ export function forecastBusinessTrendTS(
     const projMargin = projProfit !== null && projRev > 0 ? (projProfit / projRev) * 100 : null;
     return {
       name,
-      horizon_label: `+${horizon} periode`,
+      horizon_label: `+${horizon} ${horizon === 1 ? "period" : "periods"}`,
       projected_revenue: round2(projRev),
       projected_expenses: round2(projExp),
       projected_profit: round2(projProfit),
@@ -125,7 +125,7 @@ export function forecastBusinessTrendTS(
   });
 
   const trendDirection =
-    revGrowth >= 0.02 ? "naik" : revGrowth <= -0.02 ? "turun" : "stabil";
+    revGrowth >= 0.02 ? "up" : revGrowth <= -0.02 ? "down" : "stable";
 
   return {
     status: "ok",
@@ -149,7 +149,7 @@ export function runWhatIfSimulationTS(
   if (baseRev === null || baseExp === null) {
     return {
       status: "insufficient_data",
-      reason: "Simulasi what-if membutuhkan angka pendapatan dan pengeluaran terverifikasi.",
+      reason: "What-if simulation requires verified revenue and expense figures.",
     };
   }
 
@@ -189,13 +189,13 @@ export function runWhatIfSimulationTS(
   }
 
   const scenario: ChatScenarioCardDTO = {
-    name: `What-If (${matchedCategory ?? "Total"} ${expPct >= 0 ? "+" : ""}${expPct.toFixed(1)}% biaya, ${revPct >= 0 ? "+" : ""}${revPct.toFixed(1)}% omzet)`,
-    horizon_label: "Per periode",
+    name: `What-If (${matchedCategory ?? "Total"} ${expPct >= 0 ? "+" : ""}${expPct.toFixed(1)}% cost, ${revPct >= 0 ? "+" : ""}${revPct.toFixed(1)}% revenue)`,
+    horizon_label: "Per period",
     projected_revenue: round2(simRev),
     projected_expenses: round2(simExp),
     projected_profit: round2(simProfit),
     projected_margin_pct: round2(simMargin),
-    assumption: `Simulasi perubahan omzet ${revPct >= 0 ? "+" : ""}${revPct.toFixed(1)}% dan biaya ${matchedCategory ?? "total"} ${expPct >= 0 ? "+" : ""}${expPct.toFixed(1)}%.`,
+    assumption: `Simulates a ${revPct >= 0 ? "+" : ""}${revPct.toFixed(1)}% revenue change and ${expPct >= 0 ? "+" : ""}${expPct.toFixed(1)}% ${matchedCategory ?? "total"} cost change.`,
   };
 
   return {
@@ -235,24 +235,29 @@ export function buildDeterministicFollowUpsTS(
   const lower = userMessage.toLowerCase();
   const out: string[] = [];
 
-  if (digest.expense_breakdown.length > 0 && !lower.includes("simulasi")) {
+  if (
+    digest.expense_breakdown.length > 0 &&
+    !lower.includes("simula") &&
+    !lower.includes("cost") &&
+    !lower.includes("biaya")
+  ) {
     const biggest = [...digest.expense_breakdown].sort((a, b) => b.amount - a.amount)[0];
-    out.push(`Simulasikan efisiensi biaya ${biggest.category} sebesar 10%`);
+    out.push(`Simulate a 10% cost reduction in ${biggest.category}`);
   }
   if (digest.top_product_name && !lower.includes(digest.top_product_name.toLowerCase())) {
-    out.push(`Bagaimana meningkatkan margin ${digest.top_product_name}?`);
+    out.push(`How can I improve ${digest.top_product_name}'s margin?`);
   }
-  if (digest.warnings.length > 0 && !lower.includes("risiko")) {
-    out.push(`Tindak lanjut untuk catatan: ${digest.warnings[0].title.slice(0, 42)}`);
+  if (digest.warnings.length > 0 && !lower.includes("risk") && !lower.includes("risiko")) {
+    out.push(`Action plan for alert: ${digest.warnings[0].title.slice(0, 42)}`);
   }
   if (digest.locked_metrics.length > 0 && out.length < 3) {
-    out.push(`Data apa untuk membuka metrik ${digest.locked_metrics[0].label}?`);
+    out.push(`What data unlocks the ${digest.locked_metrics[0].label} metric?`);
   }
   if (out.length < 2) {
-    out.push(`Proyeksikan tren omzet ${digest.business_name} 3 bulan ke depan`);
+    out.push(`Forecast ${digest.business_name}'s revenue for the next 3 months`);
   }
   if (out.length < 3) {
-    out.push(`Prioritas aksi minggu ini untuk bisnis ${digest.industry_label} saya`);
+    out.push(`Top action priorities for my ${digest.industry_label} business this week`);
   }
   return out.slice(0, 3);
 }

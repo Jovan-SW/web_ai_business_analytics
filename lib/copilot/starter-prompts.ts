@@ -33,31 +33,31 @@ export function buildPersonalizedStarterPrompts(
   ) {
     prompts.push({
       id: "margin-gap",
-      label: `Kejar Margin ${derived.targetMarginPct.toFixed(0)}%`,
+      label: `Reach ${derived.targetMarginPct.toFixed(0)}% Margin`,
       iconKey: "target",
-      prompt: `Net margin ${biz} saat ini ${formatPercent(derived.netMarginPct)}, masih di bawah target ${formatPercent(derived.targetMarginPct)}. Strategi paling realistis apa untuk menutup selisih ini di industri ${ind}?`,
+      prompt: `${biz}'s net margin is currently ${formatPercent(derived.netMarginPct)}, below the ${formatPercent(derived.targetMarginPct)} target. What are the most realistic strategies to close this gap in ${ind}?`,
     });
   } else if (derived.cashAndTarget.topProductName) {
     const product = derived.cashAndTarget.topProductName;
     prompts.push({
       id: "top-product",
-      label: clampLabel(`Skala ${product}`),
+      label: clampLabel(`Scale ${product}`),
       iconKey: "product",
-      prompt: `Produk unggulan ${biz} adalah "${product}". Bagaimana strategi meningkatkan kontribusi margin dan repeat order untuk produk ini sekaligus menjaga diversifikasi bisnis ${ind} saya?`,
+      prompt: `${biz}'s top product is "${product}". How can I grow its margin contribution and repeat orders while keeping my ${ind} business diversified?`,
     });
   } else if (derived.primaryGoal) {
     prompts.push({
       id: "primary-goal",
-      label: clampLabel(`Strategi ${biz}`),
+      label: clampLabel(`${biz} Growth Plan`),
       iconKey: "profit",
-      prompt: `Tujuan utama ${biz} adalah "${derived.primaryGoal.slice(0, 120)}". Susun rencana aksi 30–90 hari berbasis data dashboard saya untuk mencapainya.`,
+      prompt: `${biz}'s primary goal is "${derived.primaryGoal.slice(0, 120)}". Build a 30–90 day action plan grounded in my dashboard numbers to achieve it.`,
     });
   } else {
     prompts.push({
       id: "profit-strategy",
-      label: `Strategi ${clampLabel(ind, 18)}`,
+      label: clampLabel(`${ind} Strategy`),
       iconKey: "profit",
-      prompt: `Strategi paling berdampak apa yang harus saya jalankan bulan depan untuk meningkatkan profitabilitas ${biz} (${ind}) berdasarkan angka terverifikasi saya?`,
+      prompt: `What highest-impact strategy should I execute next month to grow ${biz}'s profitability (${ind}) based on my verified figures?`,
     });
   }
 
@@ -65,23 +65,23 @@ export function buildPersonalizedStarterPrompts(
   if (derived.periodSeries.length >= 2) {
     prompts.push({
       id: "forecast-trend",
-      label: `Prediksi ${derived.periodSeries.length} Periode`,
+      label: `${derived.periodSeries.length}-Period Forecast`,
       iconKey: "forecast",
-      prompt: `Berdasarkan tren ${derived.periodSeries.length} periode terakhir ${biz} (${cur}), apakah pendapatan 3 bulan ke depan cenderung naik atau turun? Buatkan proyeksi Konservatif, Baseline, dan Optimis.`,
+      prompt: `Based on ${biz}'s last ${derived.periodSeries.length} periods (${cur}), is revenue trending up or down over the next 3 months? Build Conservative, Baseline, and Optimistic projections.`,
     });
   } else if (derived.monthlyRevenue !== null) {
     prompts.push({
       id: "forecast-baseline",
-      label: "Prediksi 3 Bulan",
+      label: "3-Month Forecast",
       iconKey: "forecast",
-      prompt: `Dengan baseline omzet ${formatMoneyShort(derived.monthlyRevenue, cur)}, bagaimana proyeksi pendapatan dan laba ${biz} 3 bulan ke depan beserta faktor risiko utamanya?`,
+      prompt: `Starting from a revenue baseline of ${formatMoneyShort(derived.monthlyRevenue, cur)}, what is ${biz}'s 3-month revenue and profit forecast, and what are the key risk factors?`,
     });
   } else {
     prompts.push({
       id: "forecast-readiness",
-      label: "Proyeksi & Target",
+      label: "Forecast & Targets",
       iconKey: "forecast",
-      prompt: `Untuk bisnis ${ind} seperti ${biz}, KPI apa yang paling menentukan apakah performa 3 bulan ke depan akan naik atau turun, dan data apa yang perlu saya lengkapi dulu?`,
+      prompt: `For a ${ind} business like ${biz}, which KPIs best predict whether the next 3 months will trend up or down, and what data should I add first?`,
     });
   }
 
@@ -91,9 +91,9 @@ export function buildPersonalizedStarterPrompts(
     const biggest = sorted[0];
     prompts.push({
       id: "expense-audit",
-      label: clampLabel(`Efisiensi ${biggest.category}`),
+      label: clampLabel(`Optimize ${biggest.category}`),
       iconKey: "margin",
-      prompt: `Pos biaya terbesar ${biz} adalah ${biggest.category} (${formatMoneyShort(biggest.amount, cur)}). Simulasikan dampak efisiensi 10% di pos ini terhadap laba bersih dan margin saya.`,
+      prompt: `${biz}'s largest expense is ${biggest.category} (${formatMoneyShort(biggest.amount, cur)}). Simulate the impact of a 10% efficiency improvement here on my net profit and margin.`,
     });
   } else if (derived.salesChannelStreams.length >= 2) {
     const topChannel = [...derived.salesChannelStreams].sort(
@@ -101,23 +101,23 @@ export function buildPersonalizedStarterPrompts(
     )[0];
     prompts.push({
       id: "channel-mix",
-      label: clampLabel(`Kanal ${topChannel.name}`),
+      label: clampLabel(`${topChannel.name} Mix`),
       iconKey: "margin",
-      prompt: `Kanal penjualan utama ${biz} adalah ${topChannel.name} (${topChannel.sharePct.toFixed(0)}%). Apakah ketergantungan kanal ini aman, dan bagaimana mengoptimalkan bauran kanal penjualan saya?`,
+      prompt: `${biz}'s primary sales channel is ${topChannel.name} (${topChannel.sharePct.toFixed(0)}%). Is this channel concentration healthy, and how should I optimize my sales channel mix?`,
     });
   } else if (derived.monthlyExpenses !== null && derived.monthlyRevenue !== null) {
     prompts.push({
       id: "cost-ratio",
-      label: "Simulasi Efisiensi 10%",
+      label: "10% Efficiency Sim",
       iconKey: "margin",
-      prompt: `Evaluasi rasio biaya ${biz} (${derived.expenseRatioPct !== null ? formatPercent(derived.expenseRatioPct) : "terverifikasi"}) dan simulasikan dampak penghematan biaya 10% terhadap net margin.`,
+      prompt: `Evaluate ${biz}'s expense ratio (${derived.expenseRatioPct !== null ? formatPercent(derived.expenseRatioPct) : "verified"}) and simulate how a 10% cost reduction impacts net margin.`,
     });
   } else {
     prompts.push({
       id: "audit-structure",
-      label: "Audit Struktur Biaya",
+      label: "Cost Structure Audit",
       iconKey: "margin",
-      prompt: `Bantu saya mengaudit pos biaya paling kritis untuk model bisnis ${derived.businessModel.toUpperCase()} di industri ${ind} agar margin ${biz} lebih sehat.`,
+      prompt: `Help me audit the most critical cost drivers for a ${derived.businessModel.toUpperCase()} model in ${ind} so ${biz} can maintain healthier margins.`,
     });
   }
 
@@ -126,38 +126,38 @@ export function buildPersonalizedStarterPrompts(
     const warn = derived.verificationWarnings[0];
     prompts.push({
       id: "warning-review",
-      label: "Audit Catatan Risiko",
+      label: "Review Risk Alerts",
       iconKey: "risk",
-      prompt: `Dashboard ${biz} menandai catatan "${warn.title}". Jelaskan dampaknya ke keputusan bisnis saya dan langkah perbaikan yang harus diprioritaskan.`,
+      prompt: `${biz}'s dashboard flagged "${warn.title}". Explain how this affects my business decisions and which corrective steps I should prioritize.`,
     });
   } else if (derived.cashAndTarget.runwayMonths !== null) {
     prompts.push({
       id: "cash-runway",
-      label: `Runway ${derived.cashAndTarget.runwayMonths.toFixed(1)} Bln`,
+      label: `${derived.cashAndTarget.runwayMonths.toFixed(1)} Mo Runway`,
       iconKey: "risk",
-      prompt: `Dengan posisi kas ${biz} saat ini (estimasi runway ${derived.cashAndTarget.runwayMonths.toFixed(1)} bulan), risiko cashflow apa yang paling perlu diantisipasi kuartal ini?`,
+      prompt: `Given ${biz}'s current cash position (estimated ${derived.cashAndTarget.runwayMonths.toFixed(1)} months of runway), what cashflow risks should I prepare for this quarter?`,
     });
   } else if (derived.keyChallenges) {
     prompts.push({
       id: "key-challenges",
-      label: "Solusi Tantangan Utama",
+      label: "Solve Top Challenge",
       iconKey: "risk",
-      prompt: `Tantangan utama ${biz} saat ini: "${derived.keyChallenges.slice(0, 140)}". Apa langkah konkret paling efektif minggu ini untuk mengatasinya berdasarkan data saya?`,
+      prompt: `${biz}'s top challenge right now: "${derived.keyChallenges.slice(0, 140)}". What concrete actions should I take this week based on my data?`,
     });
   } else if (derived.lockedMetrics.length > 0) {
     const locked = derived.lockedMetrics[0];
     prompts.push({
       id: "unlock-kpi",
-      label: clampLabel(`Buka ${locked.label}`),
+      label: clampLabel(`Unlock ${locked.label}`),
       iconKey: "unlock",
-      prompt: `Mengapa metrik "${locked.label}" penting untuk bisnis ${ind} seperti ${biz}, dan data apa yang perlu saya lengkapi agar analisisnya terbuka penuh?`,
+      prompt: `Why does "${locked.label}" matter for a ${ind} business like ${biz}, and what data do I need to add to unlock full analysis?`,
     });
   } else {
     prompts.push({
       id: "risk-opportunity",
-      label: "Risiko & Peluang",
+      label: "Risks & Opportunities",
       iconKey: "risk",
-      prompt: `Ringkas 3 risiko bisnis terbesar dan 3 peluang pertumbuhan paling realistis untuk ${biz} (${ind}) saat ini.`,
+      prompt: `Summarize the 3 biggest business risks and 3 most realistic growth opportunities for ${biz} (${ind}) right now.`,
     });
   }
 

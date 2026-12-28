@@ -34,3 +34,21 @@ export function hasValidAudioMagicBytes(buf: Uint8Array, normalizedMime: string)
       return false;
   }
 }
+
+/**
+ * Sniffs a verified audio container MIME type purely from binary magic bytes.
+ * Used ONLY when a mobile browser/WebView omits `File.type` (empty or `application/octet-stream`).
+ */
+export function detectAudioMimeFromMagicBytes(buf: Uint8Array): string | null {
+  const candidates = [
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg",
+    "audio/wav",
+    "audio/mpeg",
+  ] as const;
+  for (const mime of candidates) {
+    if (hasValidAudioMagicBytes(buf, mime)) return mime;
+  }
+  return null;
+}

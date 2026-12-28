@@ -133,7 +133,7 @@ function toMessageDTO(row: RawChatMessageRow): ChatMessageDTO {
 
 export function deriveChatSessionTitle(prompt: string): string {
   const cleaned = prompt.trim().replace(/\s+/g, " ");
-  if (!cleaned) return "Percakapan Baru";
+  if (!cleaned) return "New Conversation";
   if (cleaned.length <= 56) return cleaned;
   return `${cleaned.slice(0, 55).trimEnd()}…`;
 }
@@ -195,7 +195,7 @@ export async function createChatSession(params: {
   title?: string;
   contextVersionHash?: string;
 }): Promise<ChatSessionRecord> {
-  const safeTitle = (params.title?.trim() || "Percakapan Baru").slice(0, 160);
+  const safeTitle = (params.title?.trim() || "New Conversation").slice(0, 160);
   const safeHash = (params.contextVersionHash || "").slice(0, 128);
 
   const [rows] = await runAsUser(params.userId, (txn) => [
@@ -679,7 +679,7 @@ export async function createSessionAndPersistFirstTurn(params: {
   session: ChatSessionSummaryDTO;
 }> {
   const sessionId = crypto.randomUUID();
-  const safeTitle = (params.title.trim() || "Percakapan Baru").slice(0, 160);
+  const safeTitle = (params.title.trim() || "New Conversation").slice(0, 160);
   const blocksJson = JSON.stringify(params.structuredBlocks ?? {});
   const usageJson = params.tokenUsage ? JSON.stringify(params.tokenUsage) : null;
 

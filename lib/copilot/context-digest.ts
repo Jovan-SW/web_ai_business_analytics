@@ -24,20 +24,20 @@ import type {
 } from "./types";
 
 const INDUSTRY_STRATEGIC_LENS: Record<string, string> = {
-  fnb: "Fokus F&B/Cafe: food cost (COGS %), menu engineering margin tinggi, average ticket size, efisiensi komisi delivery (GoFood/GrabFood/ShopeeFood), waste bahan baku, dan repeat visit pelanggan.",
+  fnb: "F&B/Cafe focus: food cost (COGS %), high-margin menu engineering, average ticket size, delivery commission efficiency (GoFood/GrabFood/ShopeeFood), ingredient waste, and repeat customer visits.",
   retail:
-    "Fokus Retail/Toko Fisik: gross margin per kategori SKU, perputaran stok (inventory turnover), rasio biaya sewa & staf toko (OpEx), deadstock, dan basket size.",
+    "Retail/Physical Store focus: gross margin per SKU category, inventory turnover, store rent & payroll OpEx ratio, deadstock control, and basket size.",
   ecommerce:
-    "Fokus E-Commerce/Brand Online: GMV, blended ROAS, contribution margin setelah COGS + biaya admin marketplace + iklan, repeat order rate, dan strategi bundling.",
-  saas: "Fokus SaaS/Software: MRR/ARR, net revenue retention, monthly churn, CAC vs LTV, burn multiple, efisiensi cloud/engineering, dan cash runway.",
+    "E-Commerce/Online Brand focus: GMV, blended ROAS, contribution margin after COGS + marketplace fees + ad spend, repeat order rate, and bundling strategy.",
+  saas: "SaaS/Software focus: MRR/ARR, net revenue retention, monthly churn, CAC vs LTV, burn multiple, cloud/engineering efficiency, and cash runway.",
   services:
-    "Fokus Jasa/Agency: delivery margin setelah biaya tim/kontraktor, utilisasi tim, rasio retainer vs proyek sekali jalan, dan kecepatan penagihan piutang (DSO).",
+    "Agency/Services focus: delivery margin after team/contractor costs, team utilization, retainer vs one-off project mix, and accounts receivable collection speed (DSO).",
   manufacturing:
-    "Fokus Manufaktur/Produksi: unit COGS bahan baku & tenaga kerja pabrik, efisiensi batch/yield, kapasitas produksi, ketepatan pengiriman, dan perputaran modal kerja.",
+    "Manufacturing/Production focus: unit COGS across raw materials & factory labor, batch/yield efficiency, production capacity, on-time fulfillment, and working capital turnover.",
   healthcare:
-    "Fokus Klinik/Healthcare: revenue per visit, tingkat kunjungan ulang pasien, biaya bahan medis habis pakai, rasio bagi hasil tenaga medis, dan okupansi jadwal.",
+    "Clinic/Healthcare focus: revenue per visit, repeat patient visits, medical consumables cost, practitioner revenue-share ratio, and appointment schedule occupancy.",
   other:
-    "Fokus Bisnis Umum: struktur unit economics, pendorong omzet utama, pengendalian pos biaya terbesar, proteksi margin bersih, dan stabilitas arus kas.",
+    "General Business focus: unit economics structure, primary revenue drivers, controlling the largest cost categories, protecting net margin, and cashflow stability.",
 };
 
 function clampText(value: string | null | undefined, maxLen: number): string | null {
@@ -455,7 +455,7 @@ export function buildCopilotContextDigest(params: {
   if (forecast3m.status === "ok" && forecast3m.scenarios.length > 0) {
     digest.precomputed_forecast_3m = {
       basis: forecast3m.basis ?? "single_period_baseline",
-      trend_direction: forecast3m.trend_direction ?? "stabil",
+      trend_direction: forecast3m.trend_direction ?? "stable",
       historical_revenue_growth_pct_per_period:
         forecast3m.historical_revenue_growth_pct_per_period ?? null,
       scenarios: forecast3m.scenarios,
@@ -502,18 +502,18 @@ export function buildContextDeltaMessage(
   digest?: CopilotWorkspaceDigestPayload
 ): string {
   const lines: string[] = [
-    `Dashboard bisnis "${derived.businessName}" (${derived.industryLabel}, ${derived.currency}) baru saja diperbarui.`,
+    `The business dashboard for "${derived.businessName}" (${derived.industryLabel}, ${derived.currency}) was just updated.`,
   ];
 
   const metrics: string[] = [];
   if (derived.monthlyRevenue !== null) {
-    metrics.push(`Omzet: ${formatMoneyShort(derived.monthlyRevenue, derived.currency)}`);
+    metrics.push(`Revenue: ${formatMoneyShort(derived.monthlyRevenue, derived.currency)}`);
   }
   if (derived.monthlyExpenses !== null) {
-    metrics.push(`Pengeluaran: ${formatMoneyShort(derived.monthlyExpenses, derived.currency)}`);
+    metrics.push(`Expenses: ${formatMoneyShort(derived.monthlyExpenses, derived.currency)}`);
   }
   if (derived.monthlyProfit !== null) {
-    metrics.push(`Laba bersih: ${formatMoneyShort(derived.monthlyProfit, derived.currency)}`);
+    metrics.push(`Net profit: ${formatMoneyShort(derived.monthlyProfit, derived.currency)}`);
   }
   if (derived.netMarginPct !== null) {
     metrics.push(`Net margin: ${formatPercent(derived.netMarginPct)}`);
@@ -523,14 +523,14 @@ export function buildContextDeltaMessage(
   }
   if (derived.cashAndTarget.cashOnHand !== null) {
     metrics.push(
-      `Kas tersedia: ${formatMoneyShort(derived.cashAndTarget.cashOnHand, derived.currency)}`
+      `Cash on hand: ${formatMoneyShort(derived.cashAndTarget.cashOnHand, derived.currency)}`
     );
   }
   if (derived.cashAndTarget.runwayMonths !== null) {
-    metrics.push(`Runway: ${derived.cashAndTarget.runwayMonths.toFixed(1)} bln`);
+    metrics.push(`Runway: ${derived.cashAndTarget.runwayMonths.toFixed(1)} mo`);
   }
   if (metrics.length > 0) {
-    lines.push(`KPI Utama Terbaru: ${metrics.join(" | ")}.`);
+    lines.push(`Latest Core KPIs: ${metrics.join(" | ")}.`);
   }
 
   const overrides = digest?.user_overrides ?? [];
@@ -539,7 +539,7 @@ export function buildContextDeltaMessage(
       .slice(0, 5)
       .map((o) => `${o.label}=${o.display_value} (${o.override_type})`)
       .join(", ");
-    lines.push(`Edit/Override Manual User Aktif: ${overrideText}.`);
+    lines.push(`Active User Manual Overrides: ${overrideText}.`);
   }
 
   const tiles = digest?.dashboard_kpi_tiles ?? [];
@@ -548,24 +548,24 @@ export function buildContextDeltaMessage(
       .slice(0, 4)
       .map((t) => `${t.label}: ${t.display_value}`)
       .join(" | ");
-    lines.push(`Kartu KPI Dashboard Saat Ini: ${tileText}.`);
+    lines.push(`Current Dashboard KPI Tiles: ${tileText}.`);
   }
 
   const activeDocs = digest?.document_names ?? [];
   lines.push(
-    `Dokumen aktif (${derived.documentCount}): ${
-      activeDocs.length > 0 ? activeDocs.slice(0, 5).join(", ") : "belum ada dokumen"
-    }; periode historis: ${derived.periodSeries.length}; konflik: ${derived.metricConflicts.length}; peringatan: ${derived.verificationWarnings.length}.`
+    `Active documents (${derived.documentCount}): ${
+      activeDocs.length > 0 ? activeDocs.slice(0, 5).join(", ") : "no documents yet"
+    }; historical periods: ${derived.periodSeries.length}; conflicts: ${derived.metricConflicts.length}; warnings: ${derived.verificationWarnings.length}.`
   );
 
   if (digest?.analysis_sync?.status === "processing") {
     lines.push(
-      `Status sinkronisasi AI dokumen: sedang memproses (${digest.analysis_sync.job_status ?? "running"}).`
+      `Document AI sync status: currently processing (${digest.analysis_sync.job_status ?? "running"}).`
     );
   }
 
   lines.push(
-    "WAJIB gunakan 100% angka terbaru di atas dan di <WORKSPACE_CONTEXT_DIGEST> sebagai satu-satunya sumber kebenaran; abaikan angka lama pada riwayat percakapan sebelumnya jika berbeda."
+    "MUST use 100% of the updated figures above and inside <WORKSPACE_CONTEXT_DIGEST> as the sole source of truth; ignore older figures from previous conversation turns if they differ."
   );
 
   return lines.join("\n").slice(0, 2200);

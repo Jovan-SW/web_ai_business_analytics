@@ -6,9 +6,9 @@ import {
   AlertCircle,
   ArrowUp,
   Brain,
-  Check,
   Loader2,
   Mic,
+  Square,
   X,
 } from "lucide-react";
 import { SharkMascotSvg } from "@/components/dashboard/copilot/SharkMascotSvg";
@@ -52,42 +52,14 @@ export interface AiMascotInputProps {
 }
 
 const MAX_DICTATION_DURATION_MS = 90_000;
-const MAX_DICTATION_BYTES = 3_800_000; // Auto-commit safely below 4 MB server cap
+const MAX_DICTATION_BYTES = 3_800_000; // Auto-stop safely below 4 MB server cap
+const MIN_DICTATION_BYTES = 400;
 
-interface BrowserSpeechAlternative {
-  transcript: string;
-}
-
-interface BrowserSpeechResult {
-  readonly isFinal: boolean;
-  readonly length: number;
-  [index: number]: BrowserSpeechAlternative;
-}
-
-interface BrowserSpeechEvent {
-  readonly results: ArrayLike<BrowserSpeechResult>;
-}
-
-interface BrowserSpeechRecognitionInstance {
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: BrowserSpeechEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-}
-
-type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognitionInstance;
-
-function getBrowserSpeechRecognitionCtor(): BrowserSpeechRecognitionConstructor | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: BrowserSpeechRecognitionConstructor;
-    webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
-  };
-  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+function formatRecordingDuration(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
 function joinSpeechSegments(base: string, addition: string): string {
@@ -112,6 +84,20 @@ function pickSupportedAudioMime(): string {
   return "";
 }
 
+function normalizeClientAudioMime(
+  recorderMime: string,
+  preferredMime: string
+): string {
+  const raw = (recorderMime || preferredMime || "audio/webm").trim();
+  if (raw.toLowerCase().startsWith("video/")) {
+    return `audio/${raw.slice(6)}`;
+  }
+  if (raw.toLowerCase().startsWith("audio/")) {
+    return raw;
+  }
+  return preferredMime || "audio/webm";
+}
+
 export function AiMascotInput({
   onSubmit,
   onCancel,
@@ -120,8 +106,8 @@ export function AiMascotInput({
   onChange: onControlledChange,
   mascotPoseOverride = null,
   disabled = false,
-  placeholder = "Tanya strategi, prediksi bisnis, atau klik mikrofon...",
-  title = "Ada yang bisa Agent bantu analisis hari ini?",
+  placeholder = "Ask for strategy, forecasts, or use the mic...",
+  title = "What can Agent help you analyze today?",
   subtitle = "",
   showWelcome = true,
   enableVoice = true,
@@ -145,30 +131,29 @@ export function AiMascotInput({
 
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [isInputEngaged, setIsInputEngaged] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const [micLevel, setMicLevel] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const visualizerCanvasRef = useRef<HTMLCanvasElement>(null);
   const sharkMascotRef = useRef<SharkMascotGsapHandle>(null);
   const sendTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Monotonic dictation session counter eliminates every Start / Stop / Cancel race condition
+  // Monotonic dictation session counter eliminates every Start / Stop race condition
   const dictationSessionIdRef = useRef(0);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const meterRafRef = useRef<number | null>(null);
+  const waveHistoryRef = useRef<number[]>([]);
   const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speechRecognitionRef = useRef<BrowserSpeechRecognitionInstance | null>(null);
+  const recordingTickRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const transcribeAbortRef = useRef<AbortController | null>(null);
 
   const audioChunksRef = useRef<Blob[]>([]);
   const audioBytesTotalRef = useRef(0);
   const audioMimeRef = useRef<string>("audio/webm");
-  const transcribeInFlightRef = useRef(false);
-  const speechEnergyDetectedRef = useRef(false);
-  const nativeTranscriptRef = useRef("");
 
   const isListeningRef = useRef(false);
   const usedVoiceRef = useRef(false);
@@ -184,21 +169,13 @@ export function AiMascotInput({
     controlledProcessing !== undefined ? controlledProcessing : internalSending;
 
   const cleanupMediaResources = useCallback(() => {
+    if (recordingTickRef.current) {
+      clearTimeout(recordingTickRef.current);
+      recordingTickRef.current = null;
+    }
     if (maxDurationTimerRef.current) {
       clearTimeout(maxDurationTimerRef.current);
       maxDurationTimerRef.current = null;
-    }
-    if (speechRecognitionRef.current) {
-      const rec = speechRecognitionRef.current;
-      speechRecognitionRef.current = null;
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      try {
-        rec.stop();
-      } catch {
-        // Ignore if already stopped
-      }
     }
     if (meterRafRef.current !== null) {
       cancelAnimationFrame(meterRafRef.current);
@@ -212,17 +189,56 @@ export function AiMascotInput({
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
     }
-    setMicLevel(0);
+    waveHistoryRef.current = [];
+    setRecordingSeconds(0);
   }, []);
 
-  const uploadAudioForTranscription = useCallback(
-    async (sessionId: number) => {
-      if (sessionId !== dictationSessionIdRef.current) return;
-      if (audioChunksRef.current.length === 0) return;
+  const dispatchPrompt = useCallback(
+    async (cleanPrompt: string, inputMode: "text" | "voice") => {
+      if (disabled || !cleanPrompt) return;
+      setIsInputEngaged(false);
+      setVoiceError(null);
+      usedVoiceRef.current = false;
 
-      const mime = audioMimeRef.current || "audio/webm";
-      const blob = new Blob(audioChunksRef.current, { type: mime });
-      if (blob.size < 1200) return;
+      const submitData: ChatSubmitData = {
+        prompt: cleanPrompt,
+        inputMode,
+      };
+
+      if (onSubmit) {
+        setInternalSending(true);
+        try {
+          await onSubmit(submitData);
+        } finally {
+          setInternalSending(false);
+          if (!isControlledValue) setInternalPrompt("");
+        }
+      } else {
+        setInternalSending(true);
+        sendTimeoutRef.current = setTimeout(() => {
+          setInternalSending(false);
+          if (!isControlledValue) setInternalPrompt("");
+          sendTimeoutRef.current = null;
+        }, 1600);
+      }
+    },
+    [disabled, isControlledValue, onSubmit]
+  );
+
+  const uploadAudioForTranscription = useCallback(
+    async (sessionId: number, chunks: Blob[], mime: string) => {
+      if (sessionId !== dictationSessionIdRef.current) return;
+
+      const blob = new Blob(chunks, { type: mime });
+      if (chunks.length === 0 || blob.size < MIN_DICTATION_BYTES) {
+        if (sessionId === dictationSessionIdRef.current) {
+          setIsTranscribing(false);
+          setVoiceError(
+            "Recording was too short. Please speak a bit longer and try again."
+          );
+        }
+        return;
+      }
 
       if (transcribeAbortRef.current) {
         transcribeAbortRef.current.abort();
@@ -230,7 +246,6 @@ export function AiMascotInput({
 
       const controller = new AbortController();
       transcribeAbortRef.current = controller;
-      transcribeInFlightRef.current = true;
       setIsTranscribing(true);
 
       try {
@@ -251,29 +266,49 @@ export function AiMascotInput({
         if (sessionId !== dictationSessionIdRef.current) return;
 
         if (!resp.ok) {
-          let msg = "Gagal mengubah suara menjadi teks. Coba ulangi.";
+          let msg = "Couldn't convert speech to text. Please try again.";
           try {
             const errJson = (await resp.json()) as { error?: string };
             if (errJson?.error) msg = errJson.error;
           } catch {
-            // Ignore
+            // Ignore non-JSON response
           }
           setVoiceError(msg);
           return;
         }
 
-        const data = (await resp.json()) as { transcript?: string };
+        const data = (await resp.json()) as {
+          transcript?: string;
+          detectedLanguage?: string | null;
+        };
         if (sessionId !== dictationSessionIdRef.current) return;
 
         const cleanText = (data.transcript ?? "").trim();
         if (cleanText) {
+          setVoiceError(null);
           usedVoiceRef.current = true;
-          handlePromptChange(
-            joinSpeechSegments(committedBaseRef.current, cleanText)
+          const mergedPrompt = joinSpeechSegments(
+            committedBaseRef.current,
+            cleanText
           );
-          if (textareaRef.current) {
-            textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
-          }
+          handlePromptChange(mergedPrompt);
+          window.requestAnimationFrame(() => {
+            const el = textareaRef.current;
+            if (el) {
+              el.focus();
+              const end = mergedPrompt.length;
+              try {
+                el.setSelectionRange(end, end);
+              } catch {
+                // Ignore selection errors on unsupported elements
+              }
+              el.scrollTop = el.scrollHeight;
+            }
+          });
+        } else {
+          setVoiceError(
+            "No speech detected. Please speak clearly and try again."
+          );
         }
       } catch (err) {
         if (
@@ -283,14 +318,13 @@ export function AiMascotInput({
           setVoiceError(
             err instanceof Error
               ? err.message
-              : "Koneksi transkripsi suara terputus."
+              : "Voice transcription connection dropped."
           );
         }
       } finally {
         if (transcribeAbortRef.current === controller) {
           transcribeAbortRef.current = null;
         }
-        transcribeInFlightRef.current = false;
         if (sessionId === dictationSessionIdRef.current) {
           setIsTranscribing(false);
         }
@@ -300,44 +334,43 @@ export function AiMascotInput({
   );
 
   /**
-   * Stops recording cleanly, turns off mic hardware, commits live browser speech
-   * immediately when available, or performs a single bounded `/transcribe` call on Done.
+   * Stops voice recording, turns off the microphone immediately, and transcribes
+   * the recorded audio into the composer input so the user can review and send.
    */
-  const stopAndCommitListening = useCallback(() => {
+  const stopRecordingAndTranscribe = useCallback(() => {
     const activeSessionId = dictationSessionIdRef.current;
     isListeningRef.current = false;
     setIsListening(false);
 
-    const hasNativeSpeech = nativeTranscriptRef.current.trim().length > 0;
     const recorder = mediaRecorderRef.current;
     mediaRecorderRef.current = null;
     if (recorder && recorder.state !== "inactive") {
+      setIsTranscribing(true);
+      const mimeSnapshot = audioMimeRef.current || "audio/webm";
       recorder.onstop = () => {
+        const chunksSnapshot = audioChunksRef.current.slice();
+        audioChunksRef.current = [];
+        audioBytesTotalRef.current = 0;
         cleanupMediaResources();
         if (activeSessionId !== dictationSessionIdRef.current) return;
-        if (hasNativeSpeech) {
-          usedVoiceRef.current = true;
-          handlePromptChange(
-            joinSpeechSegments(
-              committedBaseRef.current,
-              nativeTranscriptRef.current
-            )
-          );
-          return;
-        }
-        if (audioChunksRef.current.length > 0) {
-          void uploadAudioForTranscription(activeSessionId);
-        }
+        void uploadAudioForTranscription(
+          activeSessionId,
+          chunksSnapshot,
+          mimeSnapshot
+        );
       };
       try {
         recorder.stop();
       } catch {
         cleanupMediaResources();
+        if (activeSessionId === dictationSessionIdRef.current) {
+          setIsTranscribing(false);
+        }
       }
     } else {
       cleanupMediaResources();
     }
-  }, [cleanupMediaResources, handlePromptChange, uploadAudioForTranscription]);
+  }, [cleanupMediaResources, uploadAudioForTranscription]);
 
   /**
    * Cancels microphone dictation IMMEDIATELY: aborts any active upload,
@@ -354,27 +387,11 @@ export function AiMascotInput({
       usedVoiceRef.current = false;
       audioChunksRef.current = [];
       audioBytesTotalRef.current = 0;
-      nativeTranscriptRef.current = "";
-      speechEnergyDetectedRef.current = false;
-
-      if (speechRecognitionRef.current) {
-        const rec = speechRecognitionRef.current;
-        speechRecognitionRef.current = null;
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        try {
-          rec.abort();
-        } catch {
-          // Ignore abort errors
-        }
-      }
 
       if (transcribeAbortRef.current) {
         transcribeAbortRef.current.abort();
         transcribeAbortRef.current = null;
       }
-      transcribeInFlightRef.current = false;
 
       const recorder = mediaRecorderRef.current;
       mediaRecorderRef.current = null;
@@ -421,18 +438,19 @@ export function AiMascotInput({
   }, [cancelListening, isListening, isTranscribing]);
 
   useEffect(() => {
-    if (textareaRef.current) {
+    if (!isListening && !isTranscribing && textareaRef.current) {
       textareaRef.current.style.height = "auto";
       const scrollH = textareaRef.current.scrollHeight;
       const newHeight = Math.max(38, Math.min(scrollH, 152));
       textareaRef.current.style.height = `${newHeight}px`;
     }
-  }, [promptText]);
+  }, [promptText, isListening, isTranscribing]);
 
   /**
-   * Starts real-time, auto-language microphone dictation via `MediaRecorder` +
-   * live RMS audio meter + incremental `/api/dashboard/chat/transcribe` streaming.
-   * Works identically across Chrome, Edge, Brave, Firefox, and Safari in ALL languages.
+   * Starts voice recording via `MediaRecorder` + live audio level meter & timer.
+   * When the user clicks Stop, the complete recording is sent once to
+   * `/api/dashboard/chat/transcribe` (any-language verbatim ASR) and placed
+   * directly into the input box so the user can review and send.
    */
   const startListening = useCallback(async () => {
     if (disabled || isTranscribing || isListeningRef.current) return;
@@ -443,7 +461,7 @@ export function AiMascotInput({
       typeof MediaRecorder === "undefined"
     ) {
       setVoiceError(
-        "Browser Anda belum mendukung akses mikrofon. Gunakan Chrome, Edge, Firefox, atau Safari terbaru."
+        "Your browser doesn't support microphone access. Try the latest Chrome, Edge, Firefox, or Safari."
       );
       return;
     }
@@ -457,8 +475,7 @@ export function AiMascotInput({
     committedBaseRef.current = latestPromptRef.current.trim();
     audioChunksRef.current = [];
     audioBytesTotalRef.current = 0;
-    nativeTranscriptRef.current = "";
-    speechEnergyDetectedRef.current = false;
+    setRecordingSeconds(0);
 
     setIsListening(true);
     isListeningRef.current = true;
@@ -472,7 +489,7 @@ export function AiMascotInput({
         },
       });
 
-      // If user clicked Cancel while the browser permission dialog was open, release immediately
+      // If user clicked Cancel or Stop while permission prompt was open, release immediately
       if (
         !isListeningRef.current ||
         mySessionId !== dictationSessionIdRef.current
@@ -483,7 +500,10 @@ export function AiMascotInput({
 
       mediaStreamRef.current = stream;
 
-      // Live audio RMS meter + speech-activity detector
+      // Real-time 60fps Canvas Audio Visualizer (zero React re-renders per frame)
+      waveHistoryRef.current = [];
+      let analyser: AnalyserNode | null = null;
+      let timeData: Uint8Array<ArrayBuffer> | null = null;
       try {
         const AudioCtx =
           window.AudioContext ||
@@ -492,44 +512,130 @@ export function AiMascotInput({
         if (AudioCtx) {
           const ctx = new AudioCtx();
           const source = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
+          analyser = ctx.createAnalyser();
           analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.72;
           source.connect(analyser);
           audioContextRef.current = ctx;
-
-          const dataArr = new Uint8Array(analyser.frequencyBinCount);
-          const tick = () => {
-            if (
-              !isListeningRef.current ||
-              mySessionId !== dictationSessionIdRef.current
-            ) {
-              return;
-            }
-            analyser.getByteTimeDomainData(dataArr);
-            let sumSq = 0;
-            for (let i = 0; i < dataArr.length; i++) {
-              const norm = (dataArr[i] - 128) / 128;
-              sumSq += norm * norm;
-            }
-            const rms = Math.sqrt(sumSq / dataArr.length);
-            if (rms > 0.014) {
-              speechEnergyDetectedRef.current = true;
-            }
-            setMicLevel(Math.min(1, rms * 5.8));
-            meterRafRef.current = requestAnimationFrame(tick);
-          };
-          meterRafRef.current = requestAnimationFrame(tick);
+          timeData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
         }
       } catch {
-        // Optional progressive audio meter enhancement
+        // Fallback gentle ambient wave if AudioContext is unavailable
       }
+
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let lastSampleMs = 0;
+      let smoothAmp = 0.08;
+
+      const drawVisualizer = (nowMs: number) => {
+        if (
+          !isListeningRef.current ||
+          mySessionId !== dictationSessionIdRef.current
+        ) {
+          return;
+        }
+
+        let liveAmp = 0.14;
+        if (analyser && timeData) {
+          analyser.getByteTimeDomainData(timeData);
+          let sumSq = 0;
+          for (let i = 0; i < timeData.length; i++) {
+            const norm = (timeData[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / timeData.length);
+          // Perceptual curve makes both quiet laptop mics and loud voices expressive
+          liveAmp = Math.min(1, Math.pow(Math.min(1, rms * 6.4), 0.75));
+        } else {
+          liveAmp = 0.18 + Math.abs(Math.sin(nowMs / 320)) * 0.22;
+        }
+
+        smoothAmp = smoothAmp * 0.62 + liveAmp * 0.38;
+
+        const canvas = visualizerCanvasRef.current;
+        if (canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, Math.round(rect.width));
+          const cssH = Math.max(1, Math.round(rect.height));
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          const targetW = Math.round(cssW * dpr);
+          const targetH = Math.round(cssH * dpr);
+          if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+          }
+
+          const g = canvas.getContext("2d");
+          if (g) {
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
+            g.clearRect(0, 0, cssW, cssH);
+
+            const barWidth = 3;
+            const barGap = 3.5;
+            const step = barWidth + barGap;
+            const slotCount = Math.max(8, Math.floor((cssW - 2) / step));
+
+            // Push a new rolling bar sample every ~42ms (Voice Memos / ChatGPT cadence)
+            if (!reducedMotion && nowMs - lastSampleMs >= 42) {
+              lastSampleMs = nowMs;
+              const history = waveHistoryRef.current;
+              history.push(Math.max(0.06, smoothAmp));
+              if (history.length > slotCount) {
+                history.splice(0, history.length - slotCount);
+              }
+            }
+
+            const history = waveHistoryRef.current;
+            const midY = cssH / 2;
+            const maxBarH = Math.max(10, cssH - 8);
+            const minBarH = 3;
+            const startX = cssW - slotCount * step + barGap * 0.5;
+
+            for (let i = 0; i < slotCount; i++) {
+              const historyIdx = history.length - slotCount + i;
+              const amp = reducedMotion
+                ? 0.18 + smoothAmp * 0.45
+                : historyIdx >= 0
+                  ? history[historyIdx]
+                  : 0.05;
+
+              const barH = Math.max(minBarH, Math.min(maxBarH, minBarH + amp * (maxBarH - minBarH)));
+              const x = startX + i * step;
+              const y = midY - barH / 2;
+              const radius = barWidth / 2;
+
+              // Subtle edge feathering on the far left for smooth rolling exit
+              const edgeFade = Math.min(1, (i + 1) / 4);
+              const isSpoken = historyIdx >= 0 && amp > 0.11;
+              const alpha = (isSpoken ? 0.42 + amp * 0.56 : 0.22) * edgeFade;
+
+              g.fillStyle = `rgba(225, 29, 72, ${alpha.toFixed(3)})`;
+              g.beginPath();
+              if (typeof g.roundRect === "function") {
+                g.roundRect(x, y, barWidth, barH, radius);
+              } else {
+                g.rect(x, y, barWidth, barH);
+              }
+              g.fill();
+            }
+          }
+        }
+
+        meterRafRef.current = requestAnimationFrame(drawVisualizer);
+      };
+      meterRafRef.current = requestAnimationFrame(drawVisualizer);
 
       const preferredMime = pickSupportedAudioMime();
       const recorder = preferredMime
         ? new MediaRecorder(stream, { mimeType: preferredMime })
         : new MediaRecorder(stream);
 
-      audioMimeRef.current = recorder.mimeType || preferredMime || "audio/webm";
+      audioMimeRef.current = normalizeClientAudioMime(
+        recorder.mimeType,
+        preferredMime
+      );
       recorder.ondataavailable = (ev: BlobEvent) => {
         if (
           ev.data &&
@@ -542,63 +648,43 @@ export function AiMascotInput({
             audioBytesTotalRef.current >= MAX_DICTATION_BYTES &&
             isListeningRef.current
           ) {
-            stopAndCommitListening();
+            stopRecordingAndTranscribe();
           }
         }
       };
 
       mediaRecorderRef.current = recorder;
-      recorder.start(800);
+      recorder.start(250);
 
-      // Zero-quota progressive browser SpeechRecognition for instant live preview;
-      // falls back to a single final `/api/dashboard/chat/transcribe` call on Done.
-      const SpeechCtor = getBrowserSpeechRecognitionCtor();
-      if (SpeechCtor) {
-        try {
-          const recognition = new SpeechCtor();
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.onresult = (event: BrowserSpeechEvent) => {
-            if (
-              !isListeningRef.current ||
-              mySessionId !== dictationSessionIdRef.current
-            ) {
-              return;
-            }
-            const parts: string[] = [];
-            for (let i = 0; i < event.results.length; i++) {
-              const res = event.results[i];
-              const chunk = res?.[0]?.transcript?.trim();
-              if (chunk) parts.push(chunk);
-            }
-            const combined = parts.join(" ").trim();
-            if (combined) {
-              nativeTranscriptRef.current = combined;
-              usedVoiceRef.current = true;
-              handlePromptChange(
-                joinSpeechSegments(committedBaseRef.current, combined)
-              );
-              if (textareaRef.current) {
-                textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
-              }
-            }
-          };
-          recognition.onerror = () => {
-            // Silent fallback to single on-stop `/api/dashboard/chat/transcribe`
-          };
-          speechRecognitionRef.current = recognition;
-          recognition.start();
-        } catch {
-          // Browser disallowed SpeechRecognition; MediaRecorder fallback handles Done
+      // Sequential 1s elapsed timer (stops cleanly on Stop/Cancel/unmount)
+      const startedAt = Date.now();
+      const scheduleElapsedTick = () => {
+        if (
+          !isListeningRef.current ||
+          mySessionId !== dictationSessionIdRef.current
+        ) {
+          return;
         }
-      }
+        recordingTickRef.current = setTimeout(() => {
+          recordingTickRef.current = null;
+          if (
+            !isListeningRef.current ||
+            mySessionId !== dictationSessionIdRef.current
+          ) {
+            return;
+          }
+          setRecordingSeconds(Math.floor((Date.now() - startedAt) / 1000));
+          scheduleElapsedTick();
+        }, 1000);
+      };
+      scheduleElapsedTick();
 
       maxDurationTimerRef.current = setTimeout(() => {
         if (
           isListeningRef.current &&
           mySessionId === dictationSessionIdRef.current
         ) {
-          stopAndCommitListening();
+          stopRecordingAndTranscribe();
         }
       }, MAX_DICTATION_DURATION_MS);
     } catch (err) {
@@ -612,22 +698,21 @@ export function AiMascotInput({
         errName === "PermissionDeniedError"
       ) {
         setVoiceError(
-          "Izin mikrofon ditolak browser. Klik ikon gembok di address bar lalu izinkan akses mikrofon."
+          "Microphone permission was blocked. Click the lock icon in your address bar to allow microphone access."
         );
       } else if (errName === "NotFoundError") {
         setVoiceError(
-          "Perangkat mikrofon tidak ditemukan. Pastikan mikrofon terhubung."
+          "No microphone detected. Make sure a microphone is connected."
         );
       } else {
-        setVoiceError("Tidak dapat mengakses mikrofon saat ini.");
+        setVoiceError("Unable to access your microphone right now.");
       }
     }
   }, [
     cleanupMediaResources,
     disabled,
-    handlePromptChange,
     isTranscribing,
-    stopAndCommitListening,
+    stopRecordingAndTranscribe,
   ]);
 
   const hasDraftText = promptText.trim().length > 0;
@@ -661,52 +746,12 @@ export function AiMascotInput({
                 : "idle";
 
   const handleSend = async () => {
-    if (disabled || !promptText.trim() || isSending || isTranscribing) return;
-    setIsInputEngaged(false);
-    if (isListening) {
-      // Stop hardware mic without discarding current text and immediately submit
-      dictationSessionIdRef.current += 1;
-      isListeningRef.current = false;
-      setIsListening(false);
-      const recorder = mediaRecorderRef.current;
-      mediaRecorderRef.current = null;
-      if (recorder) {
-        recorder.ondataavailable = null;
-        recorder.onstop = null;
-        if (recorder.state !== "inactive") {
-          try {
-            recorder.stop();
-          } catch {
-            // Ignore
-          }
-        }
-      }
-      cleanupMediaResources();
-    }
-    setVoiceError(null);
-
-    const submitData: ChatSubmitData = {
-      prompt: promptText.trim(),
-      inputMode: usedVoiceRef.current ? "voice" : "text",
-    };
-    usedVoiceRef.current = false;
-
-    if (onSubmit) {
-      setInternalSending(true);
-      try {
-        await onSubmit(submitData);
-      } finally {
-        setInternalSending(false);
-        if (!isControlledValue) setInternalPrompt("");
-      }
-    } else {
-      setInternalSending(true);
-      sendTimeoutRef.current = setTimeout(() => {
-        setInternalSending(false);
-        if (!isControlledValue) setInternalPrompt("");
-        sendTimeoutRef.current = null;
-      }, 1600);
-    }
+    if (disabled || isSending || isListening || isTranscribing) return;
+    if (!promptText.trim()) return;
+    await dispatchPrompt(
+      promptText.trim(),
+      usedVoiceRef.current ? "voice" : "text"
+    );
   };
 
   const handleCancelGeneration = () => {
@@ -719,7 +764,11 @@ export function AiMascotInput({
     onCancel?.();
   };
 
-  const canSubmit = !disabled && !isTranscribing && Boolean(promptText.trim());
+  const canSubmit =
+    !disabled &&
+    !isListening &&
+    !isTranscribing &&
+    Boolean(promptText.trim());
 
   return (
     <LayoutGroup id={layoutGroupId}>
@@ -729,11 +778,11 @@ export function AiMascotInput({
         {/* Persistent SR live status region */}
         <span className="sr-only" role="status" aria-live="polite">
           {isListening
-            ? "Mikrofon aktif, sedang mendengarkan suara Anda"
+            ? "Microphone active, listening to your voice"
             : isTranscribing
-              ? "Sedang memproses transkripsi suara"
+              ? "Processing voice transcription"
               : isSending
-                ? "Agent sedang menganalisis pertanyaan Anda"
+                ? "Agent is analyzing your question"
                 : ""}
         </span>
 
@@ -758,7 +807,7 @@ export function AiMascotInput({
                 layoutId="jovix-shark-mascot-container"
                 onClick={() => sharkMascotRef.current?.triggerSpin()}
                 onPointerEnter={() => sharkMascotRef.current?.triggerGreet()}
-                aria-label="Agent Hammerhead Mascot — klik untuk berputar"
+                aria-label="Agent Hammerhead Mascot — click to spin"
                 className="mb-1.5 shrink-0 cursor-pointer border-0 bg-transparent p-0 focus-visible:rounded-3xl focus-visible:outline-2 focus-visible:outline-[var(--jv-primary)] sm:mb-2"
               >
                 <span className="jv-chat-mascot-hero block">
@@ -802,7 +851,7 @@ export function AiMascotInput({
                   transition={{ type: "spring", stiffness: 300, damping: 26 }}
                   onClick={() => sharkMascotRef.current?.triggerSpin()}
                   onPointerEnter={() => sharkMascotRef.current?.triggerGreet()}
-                  aria-label="Agent Hammerhead Mascot — klik untuk berputar"
+                  aria-label="Agent Hammerhead Mascot — click to spin"
                   className="pointer-events-auto block cursor-pointer border-0 bg-transparent p-0 focus-visible:rounded-2xl focus-visible:outline-2 focus-visible:outline-[var(--jv-primary)]"
                 >
                   <span className="jv-chat-mascot-perch block">
@@ -823,147 +872,91 @@ export function AiMascotInput({
                 disabled ? "cursor-not-allowed opacity-60" : ""
               } ${className}`}
             >
-            {/* Compact Auto-Resizing Textarea (16px on mobile prevents iOS Safari auto-zoom) */}
-            <textarea
-              ref={textareaRef}
-              value={promptText}
-              onFocus={() => setIsInputEngaged(true)}
-              onClick={() => setIsInputEngaged(true)}
-              onBlur={() => setIsInputEngaged(false)}
-              onChange={(e) => {
-                setIsInputEngaged(true);
-                if (isListening) {
-                  committedBaseRef.current = e.target.value;
-                }
-                handlePromptChange(e.target.value);
-              }}
-              disabled={disabled}
-              rows={1}
-              aria-label="Tanya Agent tentang bisnis Anda"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSend();
-                }
-              }}
-              placeholder={
-                isListening
-                  ? "Bicara dalam bahasa apa saja... suara otomatis menjadi teks"
-                  : isTranscribing
-                    ? "Menyempurnakan transkripsi suara..."
-                    : isSending
-                      ? "Agent sedang menganalisis..."
-                      : placeholder
-              }
-              className="jv-scroll max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1.5 pl-1 text-[16px] font-medium leading-snug text-[var(--jv-text,#18221E)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-faint,#66756F)] focus:outline-none sm:text-[15px]"
-              style={{ minHeight: "38px" }}
-            />
+            {/* Left Surface: Transforms smoothly into Full-Width Audio Visualizer while recording */}
+            {isListening ? (
+              <div
+                className="flex h-[38px] min-w-0 flex-1 items-center gap-2.5 pl-1 pr-1.5"
+                role="status"
+                aria-label={`Recording audio, ${formatRecordingDuration(recordingSeconds)} elapsed`}
+              >
+                <span className="inline-flex shrink-0 items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.65)] motion-safe:animate-pulse" />
+                  <span className="font-mono text-xs font-semibold tabular-nums text-rose-600 dark:text-rose-300">
+                    {formatRecordingDuration(recordingSeconds)}
+                  </span>
+                </span>
+                <canvas
+                  ref={visualizerCanvasRef}
+                  aria-hidden="true"
+                  className="h-[34px] min-w-0 flex-1"
+                />
+              </div>
+            ) : isTranscribing ? (
+              <div
+                className="flex h-[38px] min-w-0 flex-1 items-center gap-2.5 pl-1.5 text-sm font-medium text-[var(--jv-muted,#4B5953)]"
+                role="status"
+                aria-label="Converting voice to text"
+              >
+                <Loader2
+                  size={16}
+                  className="shrink-0 animate-spin text-[var(--jv-primary)] motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+                <span className="truncate">Converting voice to text...</span>
+              </div>
+            ) : (
+              /* Compact Auto-Resizing Textarea (16px on mobile prevents iOS Safari auto-zoom) */
+              <textarea
+                ref={textareaRef}
+                value={promptText}
+                onFocus={() => setIsInputEngaged(true)}
+                onClick={() => setIsInputEngaged(true)}
+                onBlur={() => setIsInputEngaged(false)}
+                onChange={(e) => {
+                  setIsInputEngaged(true);
+                  handlePromptChange(e.target.value);
+                }}
+                disabled={disabled}
+                rows={1}
+                aria-label="Ask Agent about your business"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                placeholder={isSending ? "Agent is analyzing..." : placeholder}
+                className="jv-scroll max-h-36 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1.5 pl-1 text-[16px] font-medium leading-snug text-[var(--jv-text,#18221E)] caret-[var(--jv-primary)] placeholder:text-[var(--jv-faint,#66756F)] focus:outline-none sm:text-[15px]"
+                style={{ minHeight: "38px" }}
+              />
+            )}
 
-            {/* Inline Voice Controls (Active: Wave + Cancel + Done | Idle: Mic) + Send */}
+            {/* Inline Voice Control (Recording: Stop only | Idle: Mic) + Send */}
             <div className="flex shrink-0 items-center gap-1.5">
               <AnimatePresence mode="popLayout" initial={false}>
-                {(isListening || isTranscribing) && enableVoice ? (
-                  <motion.div
-                    key="voice-active-controls"
-                    initial={{ opacity: 0, scale: 0.92, x: 6 }}
-                    animate={{ opacity: 1, scale: 1, x: 0 }}
-                    exit={{ opacity: 0, scale: 0.92, x: 6 }}
-                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="flex items-center gap-1.5"
+                {isListening && enableVoice ? (
+                  <motion.button
+                    key="voice-stop-btn"
+                    type="button"
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    onClick={stopRecordingAndTranscribe}
+                    disabled={disabled}
+                    aria-label="Stop recording"
+                    title="Stop recording & convert to text"
+                    className="jv-chat-mic-btn is-listening inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 max-sm:w-11 max-sm:px-0"
                   >
-                    {/* Live Voice-Reactive Waveform / Finalizing Spinner */}
-                    <div
-                      className="jv-chat-wave flex h-10 items-center gap-1 rounded-xl px-2.5 max-sm:h-11 max-sm:px-2"
+                    <Square
+                      size={12}
+                      className="fill-current"
                       aria-hidden="true"
-                    >
-                      {isTranscribing ? (
-                        <Loader2
-                          size={15}
-                          className="animate-spin text-rose-600 dark:text-rose-300"
-                        />
-                      ) : (
-                        [
-                          { min: 4, max: 13, duration: 0.44, scale: 0.75 },
-                          { min: 6, max: 18, duration: 0.54, scale: 1.0 },
-                          { min: 8, max: 20, duration: 0.38, scale: 1.15 },
-                          { min: 5, max: 15, duration: 0.48, scale: 0.9 },
-                          { min: 4, max: 11, duration: 0.42, scale: 0.7 },
-                        ].map((bar, i) => {
-                          const liveH =
-                            micLevel > 0.02
-                              ? Math.max(
-                                  bar.min,
-                                  Math.min(
-                                    bar.max,
-                                    Math.round(
-                                      bar.min +
-                                        micLevel *
-                                          (bar.max - bar.min) *
-                                          bar.scale
-                                    )
-                                  )
-                                )
-                              : null;
-                          return (
-                            <motion.span
-                              key={i}
-                              className="w-1 rounded-full bg-rose-500"
-                              animate={
-                                liveH !== null
-                                  ? { height: `${liveH}px`, opacity: 1 }
-                                  : {
-                                      height: [
-                                        `${bar.min}px`,
-                                        `${bar.max}px`,
-                                        `${bar.min}px`,
-                                      ],
-                                      opacity: [0.68, 1, 0.68],
-                                    }
-                              }
-                              transition={
-                                liveH !== null
-                                  ? { duration: 0.08 }
-                                  : {
-                                      duration: bar.duration,
-                                      repeat: Infinity,
-                                      ease: "easeInOut",
-                                      delay: i * 0.08,
-                                    }
-                              }
-                            />
-                          );
-                        })
-                      )}
-                    </div>
-
-                    {/* Dedicated Cancel Microphone Button (Aborts recording & restores previous input) */}
-                    <button
-                      type="button"
-                      onClick={() => cancelListening(true)}
-                      disabled={disabled}
-                      aria-label="Batalkan rekaman mikrofon"
-                      title="Batalkan rekaman suara (Esc)"
-                      className="jv-chat-mic-cancel inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 max-sm:w-11 max-sm:px-0"
-                    >
-                      <X size={15} strokeWidth={2.3} aria-hidden="true" />
-                      <span className="hidden sm:inline">Batal</span>
-                    </button>
-
-                    {/* Done / Stop Microphone Button (Stops recording & keeps transcribed text) */}
-                    {isListening && (
-                      <button
-                        type="button"
-                        onClick={stopAndCommitListening}
-                        disabled={disabled}
-                        aria-label="Selesai merekam suara"
-                        title="Selesai merekam & simpan teks"
-                        className="jv-chat-mic-done inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 max-sm:w-11"
-                      >
-                        <Check size={16} strokeWidth={2.5} aria-hidden="true" />
-                      </button>
-                    )}
-                  </motion.div>
+                    />
+                    <span className="hidden sm:inline">Stop</span>
+                  </motion.button>
                 ) : (
+                  !isTranscribing &&
                   enableVoice && (
                     <motion.button
                       key="voice-idle-mic"
@@ -975,8 +968,8 @@ export function AiMascotInput({
                       onClick={() => void startListening()}
                       disabled={disabled}
                       aria-pressed={false}
-                      aria-label="Nyalakan mikrofon"
-                      title="Nyalakan mikrofon (suara ke teks real-time)"
+                      aria-label="Start voice recording"
+                      title="Record voice (auto-detects any language)"
                       className="jv-chat-mic-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-11 max-sm:w-11"
                     >
                       <Mic size={17} aria-hidden="true" />
@@ -991,8 +984,8 @@ export function AiMascotInput({
                   isSending ? handleCancelGeneration : () => void handleSend()
                 }
                 disabled={!isSending && !canSubmit}
-                title={isSending ? "Batalkan analisis" : "Kirim pesan"}
-                aria-label={isSending ? "Batalkan pesan" : "Kirim pesan"}
+                title={isSending ? "Stop analysis" : "Send message"}
+                aria-label={isSending ? "Stop response" : "Send message"}
                 className={`jv-chat-send-btn inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all max-sm:h-11 max-sm:w-11 ${
                   isSending
                     ? "is-sending"
@@ -1037,7 +1030,7 @@ export function AiMascotInput({
                 <button
                   type="button"
                   onClick={() => setVoiceError(null)}
-                  aria-label="Tutup peringatan mikrofon"
+                  aria-label="Dismiss microphone notice"
                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg hover:bg-amber-500/15"
                 >
                   <X size={13} aria-hidden="true" />

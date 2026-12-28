@@ -38,8 +38,8 @@ def forecast_business_trend(
         return {
             "status": "insufficient_data",
             "reason": (
-                "Belum ada angka pendapatan terverifikasi pada workspace ini untuk "
-                "menghitung proyeksi kuantitatif."
+                "No verified revenue figures are available in this workspace yet to "
+                "calculate a quantitative projection."
             ),
             "missing_inputs": ["monthly_revenue", "monthly_expenses"],
             "scenarios": [],
@@ -81,29 +81,29 @@ def forecast_business_trend(
     # Build 3 deterministic scenarios compounded over `horizon` periods
     if basis == "single_period_baseline":
         scenario_specs = [
-            ("Konservatif", -0.04, 0.02, "Asumsi tekanan permintaan -4%/periode dan inflasi biaya +2%/periode."),
-            ("Baseline", 0.00, 0.00, "Mempertahankan run-rate terverifikasi saat ini (butuh >=2 periode untuk tren historis)."),
-            ("Optimis", 0.06, -0.015, "Eksekusi strategi pertumbuhan +6%/periode disertai efisiensi biaya -1.5%/periode."),
+            ("Conservative", -0.04, 0.02, "Assumes -4%/period demand pressure and +2%/period cost inflation."),
+            ("Baseline", 0.00, 0.00, "Maintains current verified run-rate (requires >=2 periods for historical trend)."),
+            ("Optimistic", 0.06, -0.015, "Assumes +6%/period growth execution with -1.5%/period cost efficiency."),
         ]
     else:
         scenario_specs = [
             (
-                "Konservatif",
+                "Conservative",
                 max(-0.22, rev_growth_rate - 0.04),
                 min(0.25, exp_growth_rate + 0.02),
-                f"Perlambatan -4 poin persentase dari tren historis ({rev_growth_rate * 100:.1f}%/periode).",
+                f"Deceleration of -4 percentage points below historical trend ({rev_growth_rate * 100:.1f}%/period).",
             ),
             (
                 "Baseline",
                 rev_growth_rate,
                 exp_growth_rate,
-                f"Kelanjutan tren rata-rata tertimbang {len(series)} periode terakhir ({rev_growth_rate * 100:.1f}%/periode).",
+                f"Continuation of the weighted average trend across the last {len(series)} periods ({rev_growth_rate * 100:.1f}%/period).",
             ),
             (
-                "Optimis",
+                "Optimistic",
                 min(0.30, rev_growth_rate + 0.045),
                 max(-0.15, exp_growth_rate - 0.015),
-                f"Akselerasi +4.5 poin persentase di atas tren historis dengan disiplin biaya.",
+                "Acceleration of +4.5 percentage points above historical trend with cost discipline.",
             ),
         ]
 
@@ -120,7 +120,7 @@ def forecast_business_trend(
         scenarios.append(
             CopilotScenarioCard(
                 name=name,
-                horizon_label=f"+{horizon} periode",
+                horizon_label=f"+{horizon} {'period' if horizon == 1 else 'periods'}",
                 projected_revenue=_round2(proj_rev),
                 projected_expenses=_round2(proj_exp),
                 projected_profit=_round2(proj_profit),
@@ -129,11 +129,11 @@ def forecast_business_trend(
             ).model_dump()
         )
 
-    trend_direction = "stabil"
+    trend_direction = "stable"
     if rev_growth_rate >= 0.02:
-        trend_direction = "naik"
+        trend_direction = "up"
     elif rev_growth_rate <= -0.02:
-        trend_direction = "turun"
+        trend_direction = "down"
 
     return {
         "status": "ok",
@@ -169,7 +169,7 @@ def run_what_if_simulation(
         return {
             "status": "insufficient_data",
             "reason": (
-                "Simulasi what-if membutuhkan angka pendapatan dan pengeluaran terverifikasi."
+                "What-if simulation requires verified revenue and expense figures."
             ),
             "missing_inputs": [
                 key
@@ -213,17 +213,17 @@ def run_what_if_simulation(
 
     scenario = CopilotScenarioCard(
         name=(
-            f"What-If ({matched_category or 'Total'} {clamped_exp_pct:+.1f}% biaya, "
-            f"{clamped_rev_pct:+.1f}% omzet)"
+            f"What-If ({matched_category or 'Total'} {clamped_exp_pct:+.1f}% cost, "
+            f"{clamped_rev_pct:+.1f}% revenue)"
         ),
-        horizon_label="Per periode",
+        horizon_label="Per period",
         projected_revenue=_round2(sim_rev),
         projected_expenses=_round2(sim_exp),
         projected_profit=_round2(sim_profit),
         projected_margin_pct=_round2(sim_margin),
         assumption=(
-            f"Simulasi perubahan omzet {clamped_rev_pct:+.1f}% dan biaya "
-            f"{matched_category or 'total'} {clamped_exp_pct:+.1f}%."
+            f"Simulates a {clamped_rev_pct:+.1f}% revenue change and "
+            f"{clamped_exp_pct:+.1f}% {matched_category or 'total'} cost change."
         ),
     )
 
@@ -271,32 +271,32 @@ def build_deterministic_follow_ups(
 
     if digest.expense_breakdown:
         top_cat = max(digest.expense_breakdown, key=lambda x: x.amount)
-        if "simulasi" not in lower and "biaya" not in lower:
-            suggestions.append(f"Simulasikan efisiensi biaya {top_cat.category} sebesar 10%")
+        if "simula" not in lower and "cost" not in lower and "biaya" not in lower:
+            suggestions.append(f"Simulate a 10% cost reduction in {top_cat.category}")
 
     if digest.top_product_name and digest.top_product_name.lower() not in lower:
-        suggestions.append(f"Bagaimana mengoptimalkan margin {digest.top_product_name}?")
+        suggestions.append(f"How can I improve {digest.top_product_name}'s margin?")
 
-    if digest.warnings and "risiko" not in lower:
-        suggestions.append(f"Tindak lanjut untuk catatan: {digest.warnings[0].title[:45]}")
+    if digest.warnings and "risk" not in lower and "risiko" not in lower:
+        suggestions.append(f"Action plan for alert: {digest.warnings[0].title[:45]}")
 
     if digest.locked_metrics and len(suggestions) < 3:
         suggestions.append(
-            f"Data apa untuk membuka metrik {digest.locked_metrics[0].label}?"
+            f"What data unlocks the {digest.locked_metrics[0].label} metric?"
         )
 
     if digest.target_margin_pct is not None and len(suggestions) < 3:
         suggestions.append(
-            f"Rencana 30 hari menuju target margin {digest.target_margin_pct:.0f}% di {digest.business_name}"
+            f"30-day plan to reach {digest.target_margin_pct:.0f}% margin at {digest.business_name}"
         )
 
     if len(suggestions) < 2:
         suggestions.append(
-            f"Proyeksikan tren omzet {digest.business_name} 3 bulan ke depan"
+            f"Forecast {digest.business_name}'s revenue for the next 3 months"
         )
     if len(suggestions) < 3:
         suggestions.append(
-            f"Prioritas aksi minggu ini untuk bisnis {digest.industry_label} saya"
+            f"Top action priorities for my {digest.industry_label} business this week"
         )
 
     return suggestions[:3]

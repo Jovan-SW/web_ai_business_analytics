@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   const retryAfterSec = checkUserRateLimit(sessionUser.id);
   if (retryAfterSec !== null) {
     return NextResponse.json(
-      { error: "Terlalu banyak permintaan dalam waktu singkat. Coba sebentar lagi." },
+      { error: "Too many requests in a short time. Please try again shortly." },
       {
         status: 429,
         headers: {
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
   const rawMessage = typeof input.message === "string" ? input.message.trim() : "";
   if (!rawMessage || rawMessage.length > 4000) {
     return NextResponse.json(
-      { error: "Pesan harus berisi 1 hingga 4.000 karakter." },
+      { error: "Message must be between 1 and 4,000 characters." },
       { status: 422, headers: NO_STORE_HEADERS }
     );
   }
@@ -150,14 +150,14 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("[chat/stream] failed loading workspace state", error);
     return NextResponse.json(
-      { error: "Gagal memuat konteks bisnis Anda." },
+      { error: "Failed to load your business context." },
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 
   if (!state.workspace) {
     return NextResponse.json(
-      { error: "Workspace bisnis belum ditemukan. Selesaikan onboarding terlebih dahulu." },
+      { error: "Business workspace not found. Complete onboarding first." },
       { status: 404, headers: NO_STORE_HEADERS }
     );
   }
@@ -173,7 +173,7 @@ export async function POST(request: Request) {
     const persistedRecentTurns = await countRecentUserChatMessages(sessionUser.id, 60);
     if (persistedRecentTurns >= RATE_LIMIT_MAX_REQUESTS) {
       return NextResponse.json(
-        { error: "Terlalu banyak permintaan dalam waktu singkat. Coba sebentar lagi." },
+        { error: "Too many requests in a short time. Please try again shortly." },
         {
           status: 429,
           headers: {
@@ -216,7 +216,7 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[chat/stream] failed loading chat session", error);
       return NextResponse.json(
-        { error: "Gagal membuka sesi percakapan." },
+        { error: "Failed to open conversation session." },
         { status: 500, headers: NO_STORE_HEADERS }
       );
     }
@@ -273,7 +273,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Percakapan ini masih memproses respons sebelumnya. Tunggu hingga selesai sebelum mengirim pesan baru.",
+          "This conversation is still processing the previous response. Please wait until it finishes before sending another message.",
       },
       { status: 409, headers: NO_STORE_HEADERS }
     );
@@ -308,7 +308,7 @@ export async function POST(request: Request) {
         // Immediately signal server-verified thinking pose so mascot responds on frame 1
         controller.enqueue(
           formatSseFrame("status", {
-            message: `Agent sedang menganalisis konteks ${derived.businessName}...`,
+            message: `Agent is analyzing ${derived.businessName}'s context...`,
             mascotPose: "thinking",
           })
         );
@@ -406,8 +406,8 @@ export async function POST(request: Request) {
             formatSseFrame("error", {
               code: abortController.signal.aborted ? "AI_TIMEOUT" : "INCOMPLETE_STREAM",
               message: abortController.signal.aborted
-                ? "Permintaan analisis melebihi batas waktu. Coba pertanyaan yang lebih singkat."
-                : "Respons AI berhenti sebelum selesai. Coba kirim ulang.",
+                ? "The analysis request timed out. Try asking a shorter question."
+                : "The AI response stopped before completing. Please try sending again.",
               status: abortController.signal.aborted ? 504 : 502,
             })
           );
@@ -431,8 +431,8 @@ export async function POST(request: Request) {
             formatSseFrame("error", {
               code: isTimeout ? "AI_TIMEOUT" : "INTERNAL_CHAT_ERROR",
               message: isTimeout
-                ? "Permintaan analisis melebihi batas waktu. Coba pertanyaan yang lebih singkat."
-                : "Terjadi kesalahan saat menyimpan atau memproses percakapan.",
+                ? "The analysis request timed out. Try asking a shorter question."
+                : "An error occurred while saving or processing the conversation.",
               status: isTimeout ? 504 : 500,
               mascotPose: "caution",
             })

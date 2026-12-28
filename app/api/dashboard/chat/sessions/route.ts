@@ -168,7 +168,7 @@ export async function POST(request: Request) {
     const created = await createChatSession({
       userId: sessionUser.id,
       workspaceId: state.workspace.id,
-      title: title || "Percakapan Baru",
+      title: title || "New Conversation",
       contextVersionHash,
     });
 
