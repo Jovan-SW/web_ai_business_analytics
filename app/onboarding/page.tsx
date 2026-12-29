@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   title: "Workspace Onboarding — Jovix AI",
   description:
     "Upload your business PDF or fill in guided business details to prepare your interactive Jovix AI dashboard.",
+  robots: { index: false, follow: false },
 };
 
 export default function OnboardingPage() {

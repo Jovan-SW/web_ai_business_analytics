@@ -6,6 +6,10 @@ import {
   verifyInternalCallbackSecret,
 } from "@/lib/neon/ai-jobs";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+} as const;
+
 /**
  * Internal webhook invoked by Python FastAPI (`services/ai-engine`) to report
  * progress and deliver structured AI extraction results into Neon Postgres under RLS.
@@ -15,7 +19,7 @@ export async function POST(request: Request) {
   if (!verifyInternalCallbackSecret(secretHeader)) {
     return NextResponse.json(
       { error: "Unauthorized internal callback." },
-      { status: 401 }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -25,7 +29,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Callback payload must be valid JSON." },
-      { status: 400 }
+      { status: 400, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -33,7 +37,7 @@ export async function POST(request: Request) {
   if (!parsed) {
     return NextResponse.json(
       { error: "Invalid callback payload schema." },
-      { status: 422 }
+      { status: 422, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -42,7 +46,7 @@ export async function POST(request: Request) {
     if (!outcome.found) {
       return NextResponse.json(
         { error: "Ingestion job not found for user/workspace." },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -53,13 +57,13 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { ok: true, updated: outcome.updated },
-      { status: 200 }
+      { status: 200, headers: NO_STORE_HEADERS }
     );
   } catch (error) {
     console.error("[api/internal/ai/callback] update failed", error);
     return NextResponse.json(
       { error: "Unable to persist AI callback result." },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

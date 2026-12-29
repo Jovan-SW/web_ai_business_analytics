@@ -39,6 +39,24 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: "/api/auth/(.*)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, no-store, max-age=0",
+          },
+        ],
+      },
+      {
+        source: "/api/onboarding/upload",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "private, no-store, max-age=0",
+          },
+        ],
+      },
+      {
         source: "/sw.js",
         headers: [
           {
@@ -52,10 +70,6 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value: "default-src 'self'; script-src 'self'",
-          },
-          {
-            key: "X-Content-Type-Options",
-            value: "nosniff",
           },
         ],
       },

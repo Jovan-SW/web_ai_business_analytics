@@ -110,18 +110,28 @@ function getModelChain(): string[] {
 
 function isNetworkUnreachableError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
+  if (err.name === "TimeoutError" || err.name === "AbortError") {
+    return true;
+  }
   const cause = (err as { cause?: { code?: string } }).cause;
   const code = cause?.code ?? "";
   if (
     code === "ECONNREFUSED" ||
     code === "ECONNRESET" ||
     code === "ENOTFOUND" ||
-    code === "UND_ERR_CONNECT_TIMEOUT"
+    code === "EAI_AGAIN" ||
+    code === "UND_ERR_CONNECT_TIMEOUT" ||
+    code === "UND_ERR_HEADERS_TIMEOUT" ||
+    code === "UND_ERR_SOCKET"
   ) {
     return true;
   }
   const msg = err.message.toLowerCase();
-  return msg.includes("fetch failed") || msg.includes("econnrefused");
+  return (
+    msg.includes("fetch failed") ||
+    msg.includes("econnrefused") ||
+    msg.includes("timed out")
+  );
 }
 
 /**
@@ -800,6 +810,20 @@ export async function* streamCopilotFromEngine(
   const engineUrl = `${getAiEngineUrl()}/internal/v1/chat/stream`;
 
   if (internalSecret.length >= 16) {
+    if (signal.aborted) return;
+    // Bound only the initial connection/headers handshake (12s) so a sleeping/slow
+    // sidecar falls back swiftly to Direct Interactions API without cutting off
+    // active SSE responses once headers arrive.
+    const connectController = new AbortController();
+    const onParentAbort = () => connectController.abort();
+    signal.addEventListener("abort", onParentAbort, { once: true });
+    let handshakeTimedOut = false;
+    let emittedAnyToClient = false;
+    const handshakeTimer = setTimeout(() => {
+      handshakeTimedOut = true;
+      connectController.abort();
+    }, 12_000);
+
     try {
       const response = await fetch(engineUrl, {
         method: "POST",
@@ -819,11 +843,11 @@ export async function* streamCopilotFromEngine(
           workspace_digest: req.workspaceDigest,
           fallback_history: req.fallbackHistory,
         }),
-        signal,
+        signal: connectController.signal,
       });
+      clearTimeout(handshakeTimer);
 
       if (response.ok && response.body) {
-        let emittedAnyToClient = false;
         let transientFailureBeforeEmit = false;
 
         for await (const sse of iterateSseStream(response.body, signal)) {
@@ -888,22 +912,27 @@ export async function* streamCopilotFromEngine(
       }
     } catch (err) {
       if (signal.aborted) return;
-      if (!isNetworkUnreachableError(err)) {
+      if (emittedAnyToClient || (!handshakeTimedOut && !isNetworkUnreachableError(err))) {
         console.error("[copilot-bridge] FastAPI chat request failed", err);
         yield {
           event: "error",
           data: {
-            code: "AI_ENGINE_ERROR",
-            message: "An error occurred while contacting the AI service.",
+            code: emittedAnyToClient ? "UPSTREAM_STREAM_ERROR" : "AI_ENGINE_ERROR",
+            message: emittedAnyToClient
+              ? "AI streaming connection dropped. Please try sending again."
+              : "An error occurred while contacting the AI service.",
             status: 502,
           },
         };
         return;
       }
-      // FastAPI sidecar unreachable — transparently fall back to direct Google Interactions REST API
+      // FastAPI sidecar unreachable or waking up slowly — transparently fall back to direct Google Interactions REST API
       console.warn(
-        "[copilot-bridge] Python AI Engine unreachable, falling back to direct Google Interactions API."
+        "[copilot-bridge] Python AI Engine unreachable or timed out during handshake, falling back to direct Google Interactions API."
       );
+    } finally {
+      clearTimeout(handshakeTimer);
+      signal.removeEventListener("abort", onParentAbort);
     }
   }
 

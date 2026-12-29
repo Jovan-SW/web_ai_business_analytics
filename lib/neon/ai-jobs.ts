@@ -45,7 +45,9 @@ import {
 const ASSETS_BUCKET = "assets";
 const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes short-lived URL
 const ACTIVE_JOB_COOLDOWN_MS = 90_000; // Prevent double-submit quota burn
-const FASTAPI_DISPATCH_TIMEOUT_MS = 20_000;
+const FASTAPI_DISPATCH_TIMEOUT_MS = 18_000;
+const FASTAPI_DISPATCH_RETRY_DELAY_MS = 2_500;
+const FASTAPI_DISPATCH_MAX_ATTEMPTS = 2;
 const MAX_INGEST_JOBS_PER_MINUTE = 6;
 
 export class AiRateLimitError extends Error {
@@ -1333,38 +1335,70 @@ export async function prepareWorkspaceAiAnalysis(
       documents: presignedDocuments,
     };
 
-    try {
-      const response = await fetch(`${getAiEngineUrl()}/internal/v1/ingest`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Internal-Secret": internalSecret,
-        },
-        body: JSON.stringify(aiPayload),
-        signal: AbortSignal.timeout(FASTAPI_DISPATCH_TIMEOUT_MS),
-      });
+    const engineIngestUrl = `${getAiEngineUrl()}/internal/v1/ingest`;
+    let lastHttpStatus: number | null = null;
+    let lastNetworkError: unknown = null;
 
-      if (!response.ok) {
+    for (let attempt = 1; attempt <= FASTAPI_DISPATCH_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        const response = await fetch(engineIngestUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Internal-Secret": internalSecret,
+          },
+          body: JSON.stringify(aiPayload),
+          signal: AbortSignal.timeout(FASTAPI_DISPATCH_TIMEOUT_MS),
+        });
+
+        if (response.ok) {
+          return job;
+        }
+
+        lastHttpStatus = response.status;
+        const isTransientWakeup =
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504;
+
+        if (isTransientWakeup && attempt < FASTAPI_DISPATCH_MAX_ATTEMPTS) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, FASTAPI_DISPATCH_RETRY_DELAY_MS)
+          );
+          continue;
+        }
+
         const failed = await markJobFailed(
           user.id,
           job.id,
           `AI_ENGINE_HTTP_${response.status}`,
-          "The Python AI engine rejected or could not queue this job. Please retry."
+          isTransientWakeup
+            ? "The AI engine is waking up or temporarily busy. Please click Re-analyze in a moment."
+            : "The AI engine rejected or could not queue this job. Please retry."
         );
         return failed ?? job;
+      } catch (err) {
+        lastNetworkError = err;
+        if (attempt < FASTAPI_DISPATCH_MAX_ATTEMPTS) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, FASTAPI_DISPATCH_RETRY_DELAY_MS)
+          );
+          continue;
+        }
       }
-
-      return job;
-    } catch (err) {
-      console.error("[ai-jobs] failed reaching FastAPI AI engine", err);
-      const failed = await markJobFailed(
-        user.id,
-        job.id,
-        "AI_ENGINE_UNREACHABLE",
-        "Python AI engine is currently offline. Start services/ai-engine (FastAPI) and click Re-analyze."
-      );
-      return failed ?? job;
     }
+
+    console.error("[ai-jobs] failed reaching FastAPI AI engine", {
+      lastHttpStatus,
+      error: lastNetworkError,
+    });
+    const failed = await markJobFailed(
+      user.id,
+      job.id,
+      "AI_ENGINE_UNREACHABLE",
+      "The AI analysis engine is waking up or temporarily unreachable. Please click Re-analyze in a moment."
+    );
+    return failed ?? job;
   };
 
   return { job, dispatch };

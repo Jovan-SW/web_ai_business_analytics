@@ -30,7 +30,7 @@ const NO_STORE_HEADERS = {
 } as const;
 
 const INTERACTION_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6-day conservative Interactions API chain TTL
-const STREAM_TIMEOUT_MS = 75_000;
+const STREAM_TIMEOUT_MS = 55_000; // Stay cleanly below Vercel's maxDuration=60 so timeout SSE & lock cleanup always settle
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 
