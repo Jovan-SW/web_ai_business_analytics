@@ -1526,6 +1526,12 @@ async function tryApplyMetricOverrideOnce(
       };
     }
   } else if (mutation.action === "map_unmapped") {
+    // Prevent double-counting the same unmapped document figure under two different KPI keys
+    for (const [existingKey, existingMapped] of Object.entries(mappedUnmappedItems)) {
+      if (existingMapped.unmappedId === mutation.mapping.unmappedId) {
+        delete mappedUnmappedItems[existingKey];
+      }
+    }
     mappedUnmappedItems[mutation.metricKey] = {
       ...mutation.mapping,
       value: Math.round(mutation.mapping.value * 100) / 100,

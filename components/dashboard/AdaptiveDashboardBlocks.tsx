@@ -409,6 +409,8 @@ export function VerificationWarningBanner({
 /* ── 3. Verified Highlights & Substituted Analytics Card ────────────────── */
 export function VerifiedHighlightsCard({
   metrics,
+  allVerifiedMetrics,
+  mappedTargets,
   unmappedItems,
   diagnostics,
   currency,
@@ -417,6 +419,8 @@ export function VerifiedHighlightsCard({
   isSaving,
 }: {
   metrics: VerifiedMetricDTO[];
+  allVerifiedMetrics?: VerifiedMetricDTO[];
+  mappedTargets?: Record<string, { originalLabel: string; unmappedId: string }>;
   unmappedItems: UnmappedItemDTO[];
   diagnostics: DocumentDiagnosticsDTO | null;
   currency: CurrencyCode;
@@ -425,8 +429,78 @@ export function VerifiedHighlightsCard({
   isSaving: boolean;
 }) {
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string>>({});
+  const [mappingItemId, setMappingItemId] = useState<string | null>(null);
 
   const editableKeyOptions = Object.values(CANONICAL_METRIC_META).filter((m) => !m.isDerivedOnly);
+  const editableKeySet = new Set(editableKeyOptions.map((opt) => opt.key));
+  const verifiedKeySet = new Set(
+    (allVerifiedMetrics ?? metrics).map((m) => m.key)
+  );
+  const mappedKeySet = new Set(Object.keys(mappedTargets ?? {}));
+
+  // Prioritize newly user-mapped metrics so clicking Map immediately reveals the mapped card above
+  const orderedMetrics = [...metrics].sort((a, b) => {
+    const aMapped = a.sourceType === "user_mapped_item" ? 0 : 1;
+    const bMapped = b.sourceType === "user_mapped_item" ? 0 : 1;
+    return aMapped - bMapped;
+  });
+
+  // Assign distinct, non-colliding default targets across visible unmapped rows so
+  // clicking Map on consecutive rows never silently overwrites & bounces back an earlier item.
+  const visibleUnmapped = unmappedItems.slice(0, 4);
+  const assignedDefaults = new Set<string>();
+  const resolvedTargetByItemId: Record<string, string> = {};
+  for (const item of visibleUnmapped) {
+    const explicit = selectedTargets[item.id];
+    if (explicit && editableKeySet.has(explicit)) {
+      resolvedTargetByItemId[item.id] = explicit;
+      assignedDefaults.add(explicit);
+      continue;
+    }
+
+    const suggested = item.suggestedMetricKey;
+    if (
+      suggested &&
+      editableKeySet.has(suggested) &&
+      !mappedKeySet.has(suggested) &&
+      !assignedDefaults.has(suggested)
+    ) {
+      resolvedTargetByItemId[item.id] = suggested;
+      assignedDefaults.add(suggested);
+      continue;
+    }
+
+    const nextFresh =
+      editableKeyOptions.find(
+        (opt) =>
+          !mappedKeySet.has(opt.key) &&
+          !verifiedKeySet.has(opt.key) &&
+          !assignedDefaults.has(opt.key)
+      )?.key ??
+      editableKeyOptions.find(
+        (opt) => !mappedKeySet.has(opt.key) && !assignedDefaults.has(opt.key)
+      )?.key ??
+      editableKeyOptions.find((opt) => !assignedDefaults.has(opt.key))?.key ??
+      "operating_expenses";
+
+    resolvedTargetByItemId[item.id] = nextFresh;
+    assignedDefaults.add(nextFresh);
+  }
+
+  const handleMapClick = async (chosenKey: string, item: UnmappedItemDTO) => {
+    setMappingItemId(item.id);
+    try {
+      await onMapUnmapped(chosenKey, item);
+      setSelectedTargets((prev) => {
+        if (!(item.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
+    } finally {
+      setMappingItemId((cur) => (cur === item.id ? null : cur));
+    }
+  };
 
   return (
     <div className="flex h-full flex-col justify-between gap-4">
@@ -449,9 +523,9 @@ export function VerifiedHighlightsCard({
       </header>
 
       <div className="space-y-3">
-        {metrics.length > 0 && (
+        {orderedMetrics.length > 0 && (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {metrics.slice(0, 6).map((rec) => (
+            {orderedMetrics.slice(0, 8).map((rec) => (
               <button
                 key={rec.key}
                 type="button"
@@ -461,11 +535,15 @@ export function VerifiedHighlightsCard({
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="jv-faint jv-z2 truncate text-[12.5px] font-semibold">{rec.label}</p>
-                  {rec.needsReview && (
+                  {rec.sourceType === "user_mapped_item" ? (
+                    <span className="jv-z3 shrink-0 rounded-full bg-[var(--jv-primary-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--jv-primary-ink)]">
+                      Mapped
+                    </span>
+                  ) : rec.needsReview ? (
                     <span className="jv-z3 shrink-0 text-[11px] font-bold text-[var(--jv-warn)]">
                       Review
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 <p className="jv-z4 mt-1 font-mono text-[19px] font-bold leading-tight">
                   {rec.displayValue}
@@ -476,15 +554,15 @@ export function VerifiedHighlightsCard({
           </div>
         )}
 
-        {unmappedItems.length > 0 && (
+        {visibleUnmapped.length > 0 && (
           <div className="rounded-2xl border border-[var(--jv-line)] bg-[var(--jv-surface-2)] p-3.5">
             <p className="text-[12.5px] font-bold uppercase tracking-wider text-[var(--jv-primary-ink)]">
               Additional Verified Figures in Document ({unmappedItems.length})
             </p>
             <div className="mt-2.5 space-y-2">
-              {unmappedItems.slice(0, 4).map((item) => {
-                const chosenKey =
-                  selectedTargets[item.id] ?? item.suggestedMetricKey ?? "operating_expenses";
+              {visibleUnmapped.map((item) => {
+                const chosenKey = resolvedTargetByItemId[item.id] ?? "operating_expenses";
+                const isRowMapping = mappingItemId === item.id;
                 return (
                   <div
                     key={item.id}
@@ -503,24 +581,37 @@ export function VerifiedHighlightsCard({
                       <select
                         aria-label={`Map ${item.originalLabel} to KPI`}
                         value={chosenKey}
+                        disabled={isSaving}
                         onChange={(e) =>
                           setSelectedTargets((prev) => ({ ...prev, [item.id]: e.target.value }))
                         }
                         className="jv-input !min-h-[34px] !py-1 text-xs"
                       >
-                        {editableKeyOptions.map((opt) => (
-                          <option key={opt.key} value={opt.key}>
-                            {opt.label}
-                          </option>
-                        ))}
+                        {editableKeyOptions.map((opt) => {
+                          const existingMapped = mappedTargets?.[opt.key];
+                          const suffix = existingMapped
+                            ? ` (replaces "${existingMapped.originalLabel.slice(0, 16)}")`
+                            : verifiedKeySet.has(opt.key)
+                              ? " (override)"
+                              : "";
+                          return (
+                            <option key={opt.key} value={opt.key}>
+                              {opt.label}
+                              {suffix}
+                            </option>
+                          );
+                        })}
                       </select>
                       <button
                         type="button"
                         disabled={isSaving}
-                        onClick={() => void onMapUnmapped(chosenKey, item)}
-                        className="jv-btn jv-btn-sm jv-btn-ink shrink-0"
+                        onClick={() => void handleMapClick(chosenKey, item)}
+                        className="jv-btn jv-btn-sm jv-btn-ink shrink-0 disabled:opacity-65"
                       >
-                        Map
+                        {isRowMapping && (
+                          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                        )}
+                        {isRowMapping ? "Mapping..." : "Map"}
                       </button>
                     </div>
                   </div>
@@ -540,6 +631,8 @@ export function DocumentSummaryModeView({
   diagnostics,
   completeness,
   adaptiveTiles,
+  allVerifiedMetrics,
+  mappedTargets,
   unmappedItems,
   currency,
   onInspectTile,
@@ -551,6 +644,8 @@ export function DocumentSummaryModeView({
   diagnostics: DocumentDiagnosticsDTO | null;
   completeness: CompletenessSummaryDTO;
   adaptiveTiles: AdaptiveKpiTileItem[];
+  allVerifiedMetrics?: VerifiedMetricDTO[];
+  mappedTargets?: Record<string, { originalLabel: string; unmappedId: string }>;
   unmappedItems: UnmappedItemDTO[];
   currency: CurrencyCode;
   onInspectTile: (tile: AdaptiveKpiTileItem) => void;
@@ -625,6 +720,8 @@ export function DocumentSummaryModeView({
         <div className="mt-5">
           <VerifiedHighlightsCard
             metrics={[]}
+            allVerifiedMetrics={allVerifiedMetrics}
+            mappedTargets={mappedTargets}
             unmappedItems={unmappedItems}
             diagnostics={diagnostics}
             currency={currency}
@@ -664,6 +761,7 @@ export function LockedMetricsQuickActionPanel({
   const [draftValues, setDraftValues] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [mappingBtnKey, setMappingBtnKey] = useState<string | null>(null);
 
   if (lockedMetrics.length === 0 && unmappedItems.length === 0) {
     return null;
@@ -773,20 +871,36 @@ export function LockedMetricsQuickActionPanel({
 
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Action 1: 1-click Map from verified unmapped document items */}
-                    {fallbackUnmapped.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        disabled={isSaving}
-                        onClick={() => void onMapUnmapped(primaryInputKey, item)}
-                        className="jv-btn jv-btn-sm"
-                        title={`Map "${item.originalLabel}" (${item.sourceReference}) to ${CANONICAL_METRIC_META[primaryInputKey]?.label ?? primaryInputKey}`}
-                      >
-                        <Link2 size={13} aria-hidden="true" />
-                        Map &ldquo;{item.originalLabel.slice(0, 22)}&rdquo; (
-                        {formatMetricValueCompact(item.value, item.unit, currency)})
-                      </button>
-                    ))}
+                    {fallbackUnmapped.map((item) => {
+                      const btnKey = `${lm.key}:${item.id}`;
+                      const isRowMapping = mappingBtnKey === btnKey;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={isSaving}
+                          onClick={async () => {
+                            setMappingBtnKey(btnKey);
+                            try {
+                              await onMapUnmapped(primaryInputKey, item);
+                            } finally {
+                              setMappingBtnKey((cur) => (cur === btnKey ? null : cur));
+                            }
+                          }}
+                          className="jv-btn jv-btn-sm disabled:opacity-65"
+                          title={`Map "${item.originalLabel}" (${item.sourceReference}) to ${CANONICAL_METRIC_META[primaryInputKey]?.label ?? primaryInputKey}`}
+                        >
+                          {isRowMapping ? (
+                            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Link2 size={13} aria-hidden="true" />
+                          )}
+                          {isRowMapping
+                            ? "Mapping..."
+                            : `Map "${item.originalLabel.slice(0, 22)}" (${formatMetricValueCompact(item.value, item.unit, currency)})`}
+                        </button>
+                      );
+                    })}
 
                     {/* Action 2: Inline Micro-Manual Input for ONLY missing variables */}
                     {lm.requiredInputs.length > 0 && (

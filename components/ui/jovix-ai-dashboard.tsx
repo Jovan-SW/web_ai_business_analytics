@@ -69,6 +69,7 @@ import { FloatingSharkMascot } from "@/components/dashboard/copilot/FloatingShar
 import { JovixChatbotView } from "@/components/dashboard/copilot/JovixChatbotView";
 import { SharkMascotSvg } from "@/components/dashboard/copilot/SharkMascotSvg";
 import { buildPersonalizedStarterPrompts } from "@/lib/copilot/starter-prompts";
+import { CANONICAL_METRIC_META } from "@/lib/dashboard/accounting-engine";
 import type {
   DataSourceDTO,
   UserProfileDTO,
@@ -627,6 +628,14 @@ export function JovixAiDashboard({
 
   const handleMapUnmappedItem = useCallback(
     async (targetKey: string, item: UnmappedItemDTO): Promise<void> => {
+      const targetLabel = CANONICAL_METRIC_META[targetKey]?.label ?? targetKey;
+      const previousMapped =
+        workspace.detailedProfile?.metricOverrides?.mappedUnmappedItems?.[targetKey];
+      const successMsg =
+        previousMapped && previousMapped.unmappedId !== item.id
+          ? `Replaced ${targetLabel} with "${item.originalLabel}" ("${previousMapped.originalLabel}" returned to unmapped)`
+          : `Mapped "${item.originalLabel}" to ${targetLabel}`;
+
       await applyMetricOverrideRequest(
         {
           action: "map_unmapped",
@@ -640,10 +649,10 @@ export function JovixAiDashboard({
           pageNumber: item.pageNumber,
           periodColumn: item.periodColumn,
         },
-        `Mapped "${item.originalLabel}" and unlocked dependent KPIs`
+        successMsg
       );
     },
-    [applyMetricOverrideRequest]
+    [applyMetricOverrideRequest, workspace.detailedProfile?.metricOverrides?.mappedUnmappedItems]
   );
 
   const handleResolveConflict = useCallback(
@@ -1608,6 +1617,8 @@ export function JovixAiDashboard({
                     diagnostics={derived.documentDiagnostics}
                     completeness={derived.completeness}
                     adaptiveTiles={derived.adaptiveKpiTiles}
+                    allVerifiedMetrics={derived.verifiedMetrics}
+                    mappedTargets={workspace.detailedProfile?.metricOverrides?.mappedUnmappedItems}
                     unmappedItems={derived.unmappedItems}
                     currency={derived.currency}
                     onInspectTile={openProvenanceFromTile}
@@ -1841,6 +1852,8 @@ export function JovixAiDashboard({
                         >
                           <VerifiedHighlightsCard
                             metrics={extraVerifiedForHighlights.length > 0 ? extraVerifiedForHighlights : derived.verifiedMetrics}
+                            allVerifiedMetrics={derived.verifiedMetrics}
+                            mappedTargets={workspace.detailedProfile?.metricOverrides?.mappedUnmappedItems}
                             unmappedItems={derived.unmappedItems}
                             diagnostics={derived.documentDiagnostics}
                             currency={derived.currency}
@@ -1938,6 +1951,8 @@ export function JovixAiDashboard({
                         >
                           <VerifiedHighlightsCard
                             metrics={extraVerifiedForHighlights}
+                            allVerifiedMetrics={derived.verifiedMetrics}
+                            mappedTargets={workspace.detailedProfile?.metricOverrides?.mappedUnmappedItems}
                             unmappedItems={derived.unmappedItems}
                             diagnostics={derived.documentDiagnostics}
                             currency={derived.currency}
