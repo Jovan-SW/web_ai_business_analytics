@@ -15,6 +15,7 @@ import {
   getNavUserDisplay,
   type NavbarSessionUser,
 } from "./NavAuthActions";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 interface MobileMenuProps {
   isOpen: boolean;
@@ -201,6 +202,11 @@ export function MobileMenu({
                   <span>Open AI Dashboard</span>
                 </Link>
 
+                <PwaInstallButton
+                  variant="mobile-menu"
+                  onActionComplete={onClose}
+                />
+
                 <div className="grid grid-cols-2 gap-2.5">
                   <Link
                     href="/onboarding"
@@ -229,6 +235,10 @@ export function MobileMenu({
           })()
         ) : (
           <div className="mt-5 pt-4 border-t border-[#18221E]/10 flex flex-col gap-2.5">
+            <PwaInstallButton
+              variant="mobile-menu"
+              onActionComplete={onClose}
+            />
             <Link
               href="/sign-in"
               onClick={onClose}

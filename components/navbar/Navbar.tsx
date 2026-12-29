@@ -11,6 +11,7 @@ import {
   type NavbarSessionUser,
 } from "./NavAuthActions";
 import { MobileMenu } from "./MobileMenu";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
@@ -58,22 +59,29 @@ export function Navbar() {
             </div>
 
             {/* Center: Quiet, Disciplined Nav Links */}
-            <div className="hidden md:flex items-center justify-center flex-1 px-8">
+            <div className="hidden md:flex items-center justify-center flex-1 px-3 lg:px-8">
               <NavLinks />
             </div>
 
-            {/* Right Edge: Auth Actions (Desktop) */}
-            <div className="hidden md:flex items-center">
+            {/* Right Edge: PWA Install + Auth Actions (Desktop) */}
+            <div className="hidden md:flex items-center gap-2 lg:gap-2.5">
+              <PwaInstallButton variant="navbar" />
+              <span
+                aria-hidden="true"
+                className="hidden lg:block h-4 w-px bg-[#18221E]/12"
+              />
               <NavAuthActions user={sessionUser} />
             </div>
 
-            {/* Mobile / Tablet Controls (under 768px): Primary CTA / Account Pill + Menu Button */}
-            <div className="flex md:hidden items-center gap-2.5">
+            {/* Mobile / Tablet Controls (under 768px): Install App + Primary CTA / Account Pill + Menu Button */}
+            <div className="flex md:hidden items-center gap-2">
+              <PwaInstallButton variant="navbar-icon" />
+
               {mobileUserDisplay ? (
                 <Link
                   href="/dashboard"
                   aria-label={`Open dashboard for ${mobileUserDisplay.displayName}`}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#18221E]/12 bg-white py-1 pl-1.5 pr-3 text-[13px] font-semibold text-[#18221E] shadow-2xs transition-all duration-150 hover:border-[#134E4A]/40 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 sm:gap-2 rounded-full border border-[#18221E]/12 bg-white py-1 pl-1.5 pr-2.5 sm:pr-3 text-[13px] font-semibold text-[#18221E] shadow-2xs transition-all duration-150 hover:border-[#134E4A]/40 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
                 >
                   <span
                     aria-hidden="true"
@@ -81,14 +89,14 @@ export function Navbar() {
                   >
                     {mobileUserDisplay.initials}
                   </span>
-                  <span className="max-w-[96px] truncate">
+                  <span className="max-w-[72px] sm:max-w-[96px] truncate">
                     {mobileUserDisplay.displayName}
                   </span>
                 </Link>
               ) : (
                 <Link
                   href="/sign-up"
-                  className="inline-flex min-h-[42px] items-center justify-center px-3.5 py-2 text-[13px] font-semibold text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
+                  className="inline-flex min-h-[44px] items-center justify-center px-3 sm:px-3.5 py-2 text-[13px] font-semibold text-white bg-[#134E4A] hover:bg-[#0F3F3C] active:scale-[0.98] rounded-lg shadow-xs transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#134E4A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F7F5F0]"
                 >
                   Get started
                 </Link>

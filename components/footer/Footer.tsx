@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Mail, ArrowUpRight } from "lucide-react";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 export function Footer() {
   return (
@@ -20,6 +21,9 @@ export function Footer() {
               Continuous decision intelligence for modern business workflows. Connect data sources,
               audit margin leaks, and execute growth strategies with total confidence.
             </p>
+            <div className="pt-1.5">
+              <PwaInstallButton variant="footer" />
+            </div>
             <div className="pt-2">
               <p className="text-xs font-mono text-[#F7F5F0]/50 uppercase tracking-wider">
                 Author &amp; Engineering
