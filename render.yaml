@@ -5,7 +5,7 @@ services:
     rootDir: services/ai-engine
     dockerfilePath: ./Dockerfile
     region: singapore
-    plan: starter
+    plan: free
     healthCheckPath: /health
     autoDeploy: true
     envVars:
