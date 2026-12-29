@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "jovix-pwa-";
-const STATIC_CACHE = `${CACHE_PREFIX}static-v1`;
+const STATIC_CACHE = `${CACHE_PREFIX}static-v2`;
 
 const PRECACHE_ASSETS = [
   "/icons/icon-192x192.png",
