@@ -505,7 +505,16 @@ export function JovixAiDashboard({
         return;
       }
       setLatestJob(payload.job);
-      showToast("AI engine is reading your latest workspace data...");
+      if (payload.job.status === "failed") {
+        showToast(
+          sanitizeAiCopy(
+            payload.job.errorMessage,
+            "AI analysis could not start right now. Please try again."
+          )
+        );
+      } else {
+        showToast("AI engine is reading your latest workspace data...");
+      }
     } catch {
       showToast("Network error starting AI analysis");
     } finally {
@@ -1408,10 +1417,14 @@ export function JovixAiDashboard({
                   type="button"
                   onClick={() => void handleRunAiAnalysis()}
                   disabled={isTriggeringAi}
-                  className="jv-btn jv-btn-sm jv-btn-ink"
+                  className="jv-btn jv-btn-sm jv-btn-ink disabled:opacity-65"
                 >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  Retry AI Analysis
+                  {isTriggeringAi ? (
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={14} aria-hidden="true" />
+                  )}
+                  {isTriggeringAi ? "Retrying..." : "Retry AI Analysis"}
                 </button>
               </motion.div>
             )}

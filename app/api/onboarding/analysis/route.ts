@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   if (!sessionUser) {
     return NextResponse.json(
       { error: "Authentication required." },
-      { status: 401 }
+      { status: 401, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
     if (!targetWorkspaceId) {
       return NextResponse.json(
         { error: "Save your business profile first before running AI analysis." },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 

@@ -3,6 +3,10 @@ import {
   forecastBusinessTrendTS,
   runWhatIfSimulationTS,
 } from "./deterministic-tools";
+import {
+  getSanitizedInternalApiSecret,
+  resolveAiEngineConfig,
+} from "@/lib/neon/ai-engine-config";
 import type {
   ChatInputMode,
   ChatScenarioCardDTO,
@@ -74,14 +78,8 @@ export type CopilotBridgeEvent =
       };
     };
 
-function getAiEngineUrl(): string {
-  return (process.env.AI_ENGINE_URL || "http://127.0.0.1:8000")
-    .trim()
-    .replace(/\/+$/, "");
-}
-
 function getInternalApiSecret(): string {
-  return (process.env.INTERNAL_API_SECRET || "").trim();
+  return getSanitizedInternalApiSecret();
 }
 
 function getModelChain(): string[] {
@@ -807,9 +805,10 @@ export async function* streamCopilotFromEngine(
   signal: AbortSignal
 ): AsyncGenerator<CopilotBridgeEvent> {
   const internalSecret = getInternalApiSecret();
-  const engineUrl = `${getAiEngineUrl()}/internal/v1/chat/stream`;
+  const engineConfig = resolveAiEngineConfig();
 
-  if (internalSecret.length >= 16) {
+  if (internalSecret.length >= 16 && engineConfig.ok) {
+    const engineUrl = `${engineConfig.baseUrl}/internal/v1/chat/stream`;
     if (signal.aborted) return;
     // Bound only the initial connection/headers handshake (12s) so a sleeping/slow
     // sidecar falls back swiftly to Direct Interactions API without cutting off

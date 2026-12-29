@@ -267,3 +267,15 @@ def test_qa_review_extraction_prompt_and_schemas_require_series_and_breakdown_qu
     ws = WorkspaceContextInput(business_name="Kopi Nusantara", industry="fnb")
     prompt = build_extraction_prompt(ws, [])
     assert "period_series" in prompt and "expense_breakdown" in prompt and "sales_channels" in prompt
+
+
+def test_config_sanitizes_quoted_env_and_bare_callback_url(monkeypatch) -> None:
+    """Self-healing config strips accidental wrapping quotes and normalizes bare host callback URLs."""
+    from app.config import _clean_env, _normalize_callback_base_url
+
+    monkeypatch.setenv("INTERNAL_API_SECRET", '"super-secret-value-123456"')
+    assert _clean_env("INTERNAL_API_SECRET") == "super-secret-value-123456"
+
+    assert _normalize_callback_base_url("jovix-teal.vercel.app") == "https://jovix-teal.vercel.app"
+    assert _normalize_callback_base_url("https://jovix-teal.vercel.app/api/internal/ai/callback") == "https://jovix-teal.vercel.app"
+    assert _normalize_callback_base_url("127.0.0.1:3000/") == "http://127.0.0.1:3000"

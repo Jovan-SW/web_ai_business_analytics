@@ -151,6 +151,14 @@ export function AiAnalysisPreview({
       if (data.job.resultPayload) {
         setAnalysis(data.job.resultPayload);
       }
+      if (data.job.status === "failed") {
+        setTriggerError(
+          sanitizeStatusCopy(
+            data.job.errorMessage,
+            "AI analysis could not start right now. Please try again."
+          )
+        );
+      }
     } catch {
       setTriggerError("Network error while contacting AI engine.");
     } finally {

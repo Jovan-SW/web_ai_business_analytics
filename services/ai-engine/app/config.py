@@ -74,21 +74,43 @@ class Settings:
         return f"{base}/api/internal/ai/callback"
 
 
+def _clean_env(name: str, default: str = "") -> str:
+    val = os.getenv(name, default).strip()
+    while len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        val = val[1:-1].strip()
+    return val
+
+
+def _normalize_callback_base_url(raw: str) -> str:
+    val = (raw or "").strip()
+    if not val:
+        return "http://127.0.0.1:3000"
+    if "://" not in val:
+        scheme = "http" if val.startswith(("localhost", "127.0.0.1", "[::1]")) else "https"
+        val = f"{scheme}://{val}"
+    parsed = urlparse(val)
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return val.rstrip("/")
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     allowed_scheme, allowed_host, allowed_port = _extract_storage_origin(
-        os.getenv("ALLOWED_STORAGE_HOST") or os.getenv("AWS_ENDPOINT_URL_S3") or ""
+        _clean_env("ALLOWED_STORAGE_HOST") or _clean_env("AWS_ENDPOINT_URL_S3") or ""
     )
 
     return Settings(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_primary_model=os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.8-flash").strip(),
-        gemini_lite_model=os.getenv("GEMINI_LITE_MODEL", "gemini-3.1-flash-lite").strip(),
-        gemini_fallback_model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip(),
-        gemini_chat_model=os.getenv("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite").strip(),
+        gemini_api_key=_clean_env("GEMINI_API_KEY"),
+        gemini_primary_model=_clean_env("GEMINI_PRIMARY_MODEL", "gemini-3.8-flash"),
+        gemini_lite_model=_clean_env("GEMINI_LITE_MODEL", "gemini-3.1-flash-lite"),
+        gemini_fallback_model=_clean_env("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"),
+        gemini_chat_model=_clean_env("GEMINI_CHAT_MODEL", "gemini-3.5-flash-lite"),
         gemini_chat_max_output_tokens=_parse_int("GEMINI_CHAT_MAX_OUTPUT_TOKENS", 1400, 256, 4096),
-        internal_api_secret=os.getenv("INTERNAL_API_SECRET", "").strip(),
-        next_app_callback_url=os.getenv("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000").strip(),
+        internal_api_secret=_clean_env("INTERNAL_API_SECRET"),
+        next_app_callback_url=_normalize_callback_base_url(
+            _clean_env("NEXT_APP_CALLBACK_URL", "http://127.0.0.1:3000")
+        ),
         allowed_storage_host=allowed_host,
         allowed_storage_scheme=allowed_scheme,
         allowed_storage_port=allowed_port,

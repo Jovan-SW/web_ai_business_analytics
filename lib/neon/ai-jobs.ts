@@ -8,6 +8,10 @@ import {
 } from "./rls";
 import { isObjectStorageConfigured, s3 } from "./storage";
 import { invalidateWorkspaceChatChains } from "./chat-store";
+import {
+  getSanitizedInternalApiSecret,
+  resolveAiEngineConfig,
+} from "./ai-engine-config";
 import type {
   AiBusinessAnalysisDTO,
   CompletenessSummaryDTO,
@@ -154,12 +158,8 @@ const VALID_CLASSIFICATIONS = new Set<string>([
 ]);
 const VALID_SEVERITIES = new Set<string>(["info", "warning", "error"]);
 
-function getAiEngineUrl(): string {
-  return (process.env.AI_ENGINE_URL || "http://127.0.0.1:8000").trim().replace(/\/+$/, "");
-}
-
 function getInternalApiSecret(): string {
-  return (process.env.INTERNAL_API_SECRET || "").trim();
+  return getSanitizedInternalApiSecret();
 }
 
 export function verifyInternalCallbackSecret(providedHeader: string | null): boolean {
@@ -1335,7 +1335,21 @@ export async function prepareWorkspaceAiAnalysis(
       documents: presignedDocuments,
     };
 
-    const engineIngestUrl = `${getAiEngineUrl()}/internal/v1/ingest`;
+    const engineConfig = resolveAiEngineConfig();
+    if (!engineConfig.ok) {
+      console.error("[ai-jobs] invalid AI_ENGINE_URL configuration", {
+        code: engineConfig.code,
+      });
+      const failed = await markJobFailed(
+        user.id,
+        job.id,
+        engineConfig.code,
+        engineConfig.userMessage
+      );
+      return failed ?? job;
+    }
+
+    const engineIngestUrl = `${engineConfig.baseUrl}/internal/v1/ingest`;
     let lastHttpStatus: number | null = null;
     let lastNetworkError: unknown = null;
 
@@ -1368,13 +1382,20 @@ export async function prepareWorkspaceAiAnalysis(
           continue;
         }
 
+        const httpErrorMessage =
+          response.status === 401
+            ? "AI engine authentication mismatch (INTERNAL_API_SECRET). Ensure Vercel and Railway share the exact same secret."
+            : response.status === 503
+              ? "AI engine is missing GEMINI_API_KEY or waking up. Check Railway service variables and retry."
+              : isTransientWakeup
+                ? "The AI engine is waking up or temporarily busy. Please click Retry AI Analysis in a moment."
+                : "The AI engine rejected or could not queue this job. Please retry.";
+
         const failed = await markJobFailed(
           user.id,
           job.id,
           `AI_ENGINE_HTTP_${response.status}`,
-          isTransientWakeup
-            ? "The AI engine is waking up or temporarily busy. Please click Re-analyze in a moment."
-            : "The AI engine rejected or could not queue this job. Please retry."
+          httpErrorMessage
         );
         return failed ?? job;
       } catch (err) {
@@ -1388,15 +1409,39 @@ export async function prepareWorkspaceAiAnalysis(
       }
     }
 
+    const causeObj =
+      lastNetworkError instanceof Error
+        ? ((lastNetworkError as { cause?: { code?: string } }).cause ?? null)
+        : null;
+    const causeCode = causeObj?.code ?? "";
+    const errName =
+      lastNetworkError instanceof Error ? lastNetworkError.name : "unknown";
+
+    let networkErrorCode = "AI_ENGINE_UNREACHABLE";
+    let networkErrorMessage =
+      "The AI analysis engine is waking up or temporarily unreachable. Please click Retry AI Analysis in a moment.";
+
+    if (causeCode === "ENOTFOUND" || causeCode === "EAI_AGAIN") {
+      networkErrorCode = "AI_ENGINE_DNS_ERROR";
+      networkErrorMessage =
+        "Cannot resolve AI Engine hostname. Verify AI_ENGINE_URL in Vercel matches your active Railway domain.";
+    } else if (errName === "TimeoutError" || errName === "AbortError") {
+      networkErrorCode = "AI_ENGINE_DISPATCH_TIMEOUT";
+      networkErrorMessage =
+        "AI engine took too long to wake up. Wait a few seconds and click Retry AI Analysis.";
+    }
+
     console.error("[ai-jobs] failed reaching FastAPI AI engine", {
+      host: engineConfig.host,
       lastHttpStatus,
-      error: lastNetworkError,
+      errName,
+      causeCode,
     });
     const failed = await markJobFailed(
       user.id,
       job.id,
-      "AI_ENGINE_UNREACHABLE",
-      "The AI analysis engine is waking up or temporarily unreachable. Please click Re-analyze in a moment."
+      networkErrorCode,
+      networkErrorMessage
     );
     return failed ?? job;
   };
