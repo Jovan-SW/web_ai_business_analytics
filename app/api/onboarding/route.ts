@@ -13,6 +13,8 @@ import {
   validateOnboardingPayload,
 } from "@/lib/onboarding/schema";
 
+export const maxDuration = 60;
+
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
 } as const;

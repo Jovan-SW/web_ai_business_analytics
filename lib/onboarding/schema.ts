@@ -190,7 +190,7 @@ export const GOAL_SUGGESTIONS: readonly string[] = [
 ] as const;
 
 export const ALLOWED_UPLOAD_EXTENSIONS = [".pdf", ".csv", ".xlsx"] as const;
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB (safely under Vercel's 4.5 MB serverless body limit)
 
 export const ALLOWED_MIME_TYPES = new Set<string>([
   "application/pdf",

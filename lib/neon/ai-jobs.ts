@@ -45,7 +45,7 @@ import {
 const ASSETS_BUCKET = "assets";
 const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes short-lived URL
 const ACTIVE_JOB_COOLDOWN_MS = 90_000; // Prevent double-submit quota burn
-const FASTAPI_DISPATCH_TIMEOUT_MS = 3_500;
+const FASTAPI_DISPATCH_TIMEOUT_MS = 20_000;
 const MAX_INGEST_JOBS_PER_MINUTE = 6;
 
 export class AiRateLimitError extends Error {

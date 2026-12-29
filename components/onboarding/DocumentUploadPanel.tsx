@@ -97,7 +97,7 @@ export function DocumentUploadPanel({
     }
 
     if (file.size > MAX_UPLOAD_BYTES) {
-      setLocalError("File size must be 10 MB or smaller.");
+      setLocalError("File size must be 4 MB or smaller.");
       return;
     }
 
@@ -260,7 +260,7 @@ export function DocumentUploadPanel({
               : "Drop your business PDF, CSV, or Excel file"}
           </h3>
           <p className="mt-1 max-w-md text-[13.5px] leading-relaxed text-[#18221E]/65">
-            Financial statements, P&amp;L reports, POS sales exports, or monthly summaries. Maximum 10 MB per file.
+            Financial statements, P&amp;L reports, POS sales exports, or monthly summaries. Maximum 4 MB per file.
           </p>
 
           <button

@@ -6,12 +6,14 @@ import {
 } from "@/lib/copilot/audio-validation";
 import { parseTranscribeModelOutput } from "@/lib/copilot/transcribe-parser";
 
+export const maxDuration = 60;
+
 const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
 } as const;
 
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024; // 4 MB cap (~2-3 minutes WebM Opus)
-const MAX_MULTIPART_BYTES = 5 * 1024 * 1024; // Guard against oversized multipart envelopes before parsing
+const MAX_MULTIPART_BYTES = 4_400_000; // Guard safely below Vercel's 4.5 MB serverless body limit
 const TRANSCRIBE_TOTAL_TIMEOUT_MS = 25_000;
 const TRANSCRIBE_HOP_TIMEOUT_MS = 12_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;

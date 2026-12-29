@@ -2,7 +2,18 @@ import type { Metadata, Viewport } from "next";
 import { PwaRegistrar } from "@/components/pwa/PwaRegistrar";
 import "./globals.css";
 
+function resolveMetadataBase(): URL | undefined {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return undefined;
+  try {
+    return new URL(raw);
+  } catch {
+    return undefined;
+  }
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: "Jovix AI — Real-Time Business Analysis & Workflow Integration",
   description: "Connect business data, detect operational bottlenecks, and get instant executive recommendations to scale your margins.",
   applicationName: "Jovix AI",

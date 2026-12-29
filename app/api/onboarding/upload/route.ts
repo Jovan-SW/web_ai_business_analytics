@@ -18,6 +18,8 @@ import type { IngestionJobDTO } from "@/lib/onboarding/ai-types";
 
 const ASSETS_BUCKET = "assets";
 
+export const maxDuration = 60;
+
 type DetectedSourceType = "pdf" | "csv" | "xlsx";
 
 function sanitizeFileName(rawName: string): string {
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
 
   if (fileEntry.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json(
-      { error: "File exceeds the 10 MB size limit." },
+      { error: "File exceeds the 4 MB size limit." },
       { status: 413 }
     );
   }
